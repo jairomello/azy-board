@@ -50,7 +50,7 @@ import { BoardContextHeader, BoardStatusRail } from '../../components/BoardConte
 import { countsForProgress, isProgressLeafType, itemsAdvance, type ItemType } from '@azy-board/domain'
 import { createCardAdvance, toProgressColumns } from './model/cardAdvance'
 import { subtasksProgressByParent } from './model/subtaskProgress'
-import { useBoardPreferences } from './hooks/useBoardPreferences'
+import { persistBoardView, readBoardView, useBoardPreferences } from './hooks/useBoardPreferences'
 import { useBoardData } from './hooks/useBoardData'
 import { BoardLanes } from './components/BoardLanes'
 import { UnifiedBoard } from './components/UnifiedBoard'
@@ -176,7 +176,20 @@ export default function BoardPage() {
     toggleStory,
   } = useBoardPreferences(projectId)
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null)
-  const [view, setView] = useState<BoardView>('kanban')
+  // P1 — a visão escolhida é lembrada por projeto (spec board-view-state-per-project).
+  // `setView` continua livre para o Azy Agent, que não grava preferência;
+  // a escolha do usuário passa por `chooseView`.
+  const [view, setView] = useState<BoardView>(() => readBoardView(projectId))
+  const viewProjectRef = useRef(projectId)
+  useEffect(() => {
+    if (viewProjectRef.current === projectId) return
+    viewProjectRef.current = projectId
+    setView(readBoardView(projectId))
+  }, [projectId])
+  const chooseView = useCallback((next: BoardView) => {
+    setView(next)
+    persistBoardView(projectId, next)
+  }, [projectId])
   // T92 — busca no header, independente da visão. Não entra em BoardFilterState:
   // limpar a busca restaura a visão filtrada sem mexer nos filtros.
   const [searchQuery, setSearchQuery] = useState('')
@@ -693,7 +706,7 @@ export default function BoardPage() {
       commandBar={(
         <BoardCommandBar
           view={view}
-          onViewChange={setView}
+          onViewChange={chooseView}
           density={density}
           onDensityChange={setDensity}
            modules={modules}
@@ -750,7 +763,7 @@ export default function BoardPage() {
             <span className="text-muted-foreground">{tBoard('planningGapTotal', { count: pinnedResult.totalDistinct, capturedAt: pinnedResult.capturedAt })}</span>
             {pinnedResult.hiddenCount > 0 && <span className="text-muted-foreground">{tBoard('planningGapHidden', { count: pinnedResult.hiddenCount })}</span>}
             <span className="ml-auto flex items-center gap-2">
-              <button type="button" className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted" onClick={() => setView('tree')}>{tBoard('planningGapViewTree')}</button>
+              <button type="button" className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted" onClick={() => chooseView('tree')}>{tBoard('planningGapViewTree')}</button>
               <button type="button" className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted" onClick={restorePinnedView}>{tBoard('planningGapRestore')}</button>
             </span>
           </div>
