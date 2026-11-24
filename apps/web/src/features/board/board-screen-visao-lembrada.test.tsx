@@ -11,6 +11,8 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '../../i18n'
 import type { Column, ItemData, Module } from './model/types'
+import { VIEW_COMMAND_SCHEMA_VERSION, type AssistantViewCommand } from '@azy-board/assistant-contracts'
+import { applyViewCommand } from '../../lib/assistantViewStore'
 
 configure({ asyncUtilTimeout: 5000 })
 // A tela inteira montada é pesada: com a máquina carregada um teste longo passa dos 5 s padrão.
@@ -329,5 +331,81 @@ describe('BoardScreen — visão lembrada por projeto (P1)', () => {
     await waitFor(() => expect(pressionado(t('viewUnified'))).toBe('true'))
     act(() => { irPara('/projects/p3/board') })
     await waitFor(() => expect(pressionado(t('viewBoard'))).toBe('true'))
+  })
+})
+
+function comando(parcial: Partial<AssistantViewCommand> & Pick<AssistantViewCommand, 'type'>): AssistantViewCommand {
+  return { schemaVersion: VIEW_COMMAND_SCHEMA_VERSION, commandId: crypto.randomUUID(), ...parcial } as AssistantViewCommand
+}
+
+describe('BoardScreen — visão lembrada sem flash e com o Azy Agent (P1)', () => {
+  test('na montagem, a primeira renderização já usa a visão gravada', async () => {
+    localStorage.setItem('board-view:p1', 'tree')
+    renderBoard()
+    await waitFor(() => expect(pressionado(t('viewTree'))).toBe('true'))
+    expect(propsDaCasca[0]?.assistantScreen).toBe('project-board-tree')
+    expect(propsDaCasca.some(props => props.assistantScreen === 'project-board-kanban')).toBe(false)
+  })
+
+  test('na troca de projeto, a visão do projeto anterior não chega a ser montada no novo', async () => {
+    localStorage.setItem('board-view:p1', 'tree')
+    localStorage.setItem('board-view:p2', 'unified')
+    let irPara: (rota: string) => void = () => {}
+    function Navegador() {
+      irPara = useNavigate()
+      return null
+    }
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/projects/p1/board']}>
+          <Navegador />
+          <Routes>
+            <Route path="/projects/:projectId/board" element={<BoardPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(pressionado(t('viewTree'))).toBe('true'))
+    const antes = propsDaCasca.length
+    requisicoes.length = 0
+    act(() => { irPara('/projects/p2/board') })
+    await waitFor(() => expect(document.querySelector('[data-board-layout="unified"]')).not.toBeNull())
+    const depois = propsDaCasca.slice(antes).map(props => props.assistantScreen)
+    expect(depois).not.toContain('project-board-tree')
+    expect(requisicoes.some(([, url]) => url.includes('/projects/p2/items/tree'))).toBe(false)
+  })
+
+  test('comando do Azy Agent troca a visão sem gravar; a escolha seguinte do usuário grava mesmo com a sessão ativa', async () => {
+    localStorage.setItem('board-view:p1', 'unified')
+    renderBoard()
+    await waitFor(() => expect(pressionado(t('viewUnified'))).toBe('true'))
+    act(() => { applyViewCommand('p1', comando({ type: 'set_view', view: { mode: 'tree', activeModuleId: null } })) })
+    await waitFor(() => expect(pressionado(t('viewTree'))).toBe('true'))
+    expect(localStorage.getItem('board-view:p1')).toBe('unified')
+    expect(sessionStorage.getItem('azy-board:view-session:p1')).not.toBeNull()
+
+    fireEvent.click(botaoDaBarra(t('viewBoard')))
+    await boardMontado()
+    expect(localStorage.getItem('board-view:p1')).toBe('kanban')
+  })
+
+  test('"Ver na árvore" da faixa de lacunas grava a Árvore como escolha do usuário', async () => {
+    renderBoard()
+    await boardMontado()
+    act(() => {
+      applyViewCommand('p1', comando({ type: 'open_planning_result', planningResult: {
+        resultId: 'r1', itemIds: ['task-1'], ancestorIds: ['epic-1', 'story-1'], hiddenCount: 0,
+        totalDistinct: 1, capturedAt: '2026-11-24T12:00:00.000Z', labelKey: 'planning-gap:points', group: 'points',
+      } }))
+    })
+    const botao = await waitFor(() => {
+      const alvo = [...document.querySelectorAll('button')].find(b => b.textContent === t('planningGapViewTree'))
+      expect(alvo).not.toBeUndefined()
+      return alvo as HTMLButtonElement
+    })
+    fireEvent.click(botao)
+    await waitFor(() => expect(pressionado(t('viewTree'))).toBe('true'))
+    expect(localStorage.getItem('board-view:p1')).toBe('tree')
   })
 })

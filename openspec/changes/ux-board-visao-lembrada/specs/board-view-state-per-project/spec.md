@@ -26,5 +26,13 @@ O sistema SHALL armazenar modo de visualização, densidade e módulo ativo do B
 - **THEN** o board abre em Board, a troca de visão continua funcionando e nenhum erro é exibido
 
 #### Scenario: Comando do Azy Agent não vira preferência
-- **WHEN** um comando do Azy Agent troca a visão ou há sessão do agente ativa no projeto
+- **WHEN** um comando do Azy Agent troca a visão
 - **THEN** a visão aplicada vale só para a aba e não é gravada como preferência durável
+
+#### Scenario: Escolha do usuário com sessão do agente ativa
+- **WHEN** o usuário escolhe uma visão pela barra ou por "Ver na árvore" enquanto há sessão do Azy Agent ativa na aba
+- **THEN** a escolha é gravada como preferência, porque foi feita pelo usuário
+
+#### Scenario: Troca de projeto sem visão intermediária
+- **WHEN** o usuário troca de projeto sem recarregar a página
+- **THEN** a primeira renderização do novo projeto já usa a visão gravada dele, sem montar a visão do projeto anterior

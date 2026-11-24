@@ -13,7 +13,7 @@
 //   - hooks/useBoardArchiving                → arquivamento/restauração
 //   - hooks/useBoardFilterValidation         → coerência dos filtros vs catálogos
 //   - hooks/useBoardAgentSession             → comandos de visão, foco e snapshot (T16–T19)
-import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
 import { useParams, useSearchParams, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -177,19 +177,23 @@ export default function BoardPage() {
   } = useBoardPreferences(projectId)
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null)
   // P1 — a visão escolhida é lembrada por projeto (spec board-view-state-per-project).
-  // `setView` continua livre para o Azy Agent, que não grava preferência;
-  // a escolha do usuário passa por `chooseView`.
-  const [view, setView] = useState<BoardView>(() => readBoardView(projectId))
-  const viewProjectRef = useRef(projectId)
-  useEffect(() => {
-    if (viewProjectRef.current === projectId) return
-    viewProjectRef.current = projectId
-    setView(readBoardView(projectId))
-  }, [projectId])
+  // O estado guarda o projeto dono da visão: na troca de projeto sem desmontar, a
+  // visão do novo projeto é derivada ainda neste render, sem montar a visão do
+  // projeto anterior. `setView` fica para o Azy Agent (não grava preferência);
+  // a escolha do usuário passa por `chooseView`, que grava.
+  const [viewState, setViewState] = useState<{ projectId: string | undefined; view: BoardView }>(() => ({ projectId, view: readBoardView(projectId) }))
+  let view = viewState.view
+  if (viewState.projectId !== projectId) {
+    view = readBoardView(projectId)
+    setViewState({ projectId, view })
+  }
+  const setView = useCallback<Dispatch<SetStateAction<BoardView>>>(next => {
+    setViewState(previous => ({ ...previous, view: typeof next === 'function' ? next(previous.view) : next }))
+  }, [])
   const chooseView = useCallback((next: BoardView) => {
     setView(next)
     persistBoardView(projectId, next)
-  }, [projectId])
+  }, [projectId, setView])
   // T92 — busca no header, independente da visão. Não entra em BoardFilterState:
   // limpar a busca restaura a visão filtrada sem mexer nos filtros.
   const [searchQuery, setSearchQuery] = useState('')

@@ -44,10 +44,10 @@ describe('persistBoardView', () => {
     expect(localStorage.length).toBe(0)
   })
 
-  test('com sessão do Azy Agent ativa no projeto, não grava (como os filtros)', () => {
+  test('grava mesmo com sessão do Azy Agent ativa: só a escolha do usuário chega aqui', () => {
     sessionStorage.setItem('azy-board:view-session:p1', '{}')
     persistBoardView('p1', 'tree')
-    expect(localStorage.getItem('board-view:p1')).toBeNull()
+    expect(localStorage.getItem('board-view:p1')).toBe('tree')
   })
 })
 

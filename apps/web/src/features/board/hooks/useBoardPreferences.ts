@@ -45,11 +45,13 @@ export function readBoardView(projectId: string | undefined): BoardView {
 }
 
 /**
- * Grava a visão escolhida pelo usuário. Como os filtros (Card T17), com overlay
- * de sessão do Azy Agent ativo no projeto a escolha não vira preferência durável.
+ * Grava a visão escolhida pelo usuário (barra do board ou "Ver na árvore").
+ * Só é chamada para escolhas do usuário: a visão aplicada por comando do Azy
+ * Agent passa por `setView` e não chega aqui, por isso grava mesmo com sessão
+ * do agente ativa na aba.
  */
 export function persistBoardView(projectId: string | undefined, view: BoardView): void {
-  if (!projectId || hasViewSessionOverlay(projectId)) return
+  if (!projectId) return
   try { localStorage.setItem(`board-view:${projectId}`, view) } catch {}
 }
 
