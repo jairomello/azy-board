@@ -10,7 +10,7 @@ const labels: ActiveFilterLabels = {
     authorId: 'Author', costCenterId: 'Cost center', updatedWithin: 'Updated', status: 'Status', types: 'Type', tagIds: 'Tags',
   },
   empty: { sprintId: 'No sprint', versionId: 'No version', assigneeId: 'Unassigned', authorId: 'No author', costCenterId: 'No cost center' },
-  noCatalog: { sprintId: 'No sprints', versionId: 'No versions' },
+  noCatalog: { sprintId: 'No sprints', versionId: 'No versions', costCenterId: 'No cost centers' },
   priorityValues: { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', CRITICAL: 'Critical' },
   statusValues: { NOT_STARTED: 'Not started', PLANNED: 'Planned', IN_PROGRESS: 'In progress', IN_HOMOLOGATION: 'In homologation', BLOCKED: 'Blocked', DONE: 'Done', CANCELLED: 'Cancelled' },
   typeValues: { TASK: 'Task', BUG: 'Bug' },

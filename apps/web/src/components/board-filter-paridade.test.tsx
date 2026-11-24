@@ -11,6 +11,7 @@
 // O painel antigo é a cópia congelada em `test/fixtures/BoardFiltersLegado.tsx`.
 import { screen } from '../test/setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
+import * as bunTest from 'bun:test'
 import { fireEvent, render, within } from '@testing-library/react'
 import { useState } from 'react'
 import i18n from '../i18n'
@@ -20,6 +21,12 @@ import { BoardFiltersLegado } from '../test/fixtures/BoardFiltersLegado'
 import { EMPTY_FILTER_VALUE } from '../features/board/model/types'
 
 const t = (key: string) => i18n.t(key, { ns: 'board' })
+
+// Cada teste percorre todos os valores de um campo montando os dois painéis
+// dezenas de vezes: com a máquina carregada (carga > 14 na refutação) alguns
+// passam dos 5 s padrão sem nada de errado. Mesmo limite das ligações do BoardScreen.
+const { setDefaultTimeout } = bunTest as unknown as { setDefaultTimeout: (ms: number) => void }
+setDefaultTimeout(20000)
 
 const neutros: BoardFilterState = {
   moduleId: '', sprintId: '', assigneeId: '', types: [], tagIds: [], versionId: '', priority: '', status: '',
@@ -247,5 +254,71 @@ describe('P6 — paridade: os rápidos são atalhos dos mesmos valores', () => {
   test('Bloqueados = marcar o status Bloqueada (soma aos já marcados)', () => {
     const inicial = { ...partida('status'), status: 'DONE' }
     expect(rapido(inicial, 'blocked')).toEqual(ultimo(viaLegado(inicial, [['status', 'filterStatus', 'BLOCKED']])))
+  })
+})
+
+// Refutação do P6 (M02): paridade de RÓTULO + valor. O rótulo visível de cada
+// opção no popover novo tem de ser o mesmo do controle que, no painel antigo,
+// gravava aquele valor — campo a campo, na mesma ordem. O par (valor, rótulo) do
+// painel antigo é descoberto pelo comportamento: aciona-se cada controle a
+// partir do estado neutro e lê-se qual campo/valor foi gravado.
+describe('P6 — paridade: rótulo de cada valor igual ao do painel antigo', () => {
+  type Par = [valor: string, rotulo: string]
+  const CHAVES = [...ESCALARES.map(([campo]) => campo), ...MULTIPLOS.map(([campo]) => campo)] as Array<keyof BoardFilterState>
+
+  function valorGravado(estado: BoardFilterState): { campo: string; valor: string } {
+    const mudou = CHAVES.filter(chave => JSON.stringify(estado[chave]) !== JSON.stringify(neutros[chave]))
+    expect(mudou).toHaveLength(1)
+    const campo = mudou[0]!
+    const bruto = estado[campo]
+    return { campo, valor: Array.isArray(bruto) ? String(bruto[0]) : String(bruto) }
+  }
+
+  function paresDoLegado(): Record<string, Par[]> {
+    const pares: Record<string, Par[]> = {}
+    const anotar = (estado: BoardFilterState | undefined, rotulo: string) => {
+      const { campo, valor } = valorGravado(estado!)
+      ;(pares[campo] ??= []).push([valor, rotulo.trim()])
+    }
+    const mudancas: BoardFilterState[] = []
+    // Estado fixo no neutro: cada acionamento parte do neutro.
+    const { unmount } = render(<BoardFiltersLegado {...CATALOGOS} filters={neutros} onChange={next => mudancas.push(next)} />)
+    for (const select of screen.getAllByRole('combobox') as HTMLSelectElement[]) {
+      for (const option of Array.from(select.options)) {
+        if (option.value === '' || option.disabled) continue
+        fireEvent.change(select, { target: { value: option.value } })
+        anotar(ultimo(mudancas), option.textContent ?? '')
+      }
+    }
+    for (const caixa of screen.getAllByRole('checkbox')) {
+      fireEvent.click(caixa)
+      anotar(ultimo(mudancas), caixa.closest('label')?.textContent ?? '')
+    }
+    for (const botao of screen.getAllByRole('button').filter((item: HTMLElement) => item.hasAttribute('aria-pressed'))) {
+      fireEvent.click(botao)
+      anotar(ultimo(mudancas), botao.textContent ?? '')
+    }
+    unmount()
+    return pares
+  }
+
+  function paresDoNovo(): Record<string, Par[]> {
+    const pares: Record<string, Par[]> = {}
+    const { unmount } = render(<Novo inicial={neutros} mudancas={[]} />)
+    for (const campo of CHAVES) {
+      abrirCampo(campo)
+      pares[campo] = noPopover().getAllByRole('option').map(option => [option.getAttribute('data-value') ?? '', (option.textContent ?? '').trim()] as Par)
+    }
+    unmount()
+    return pares
+  }
+
+  test('todo campo: mesmos valores, mesma ordem e mesmo rótulo visível', () => {
+    const antigo = paresDoLegado()
+    const novo = paresDoNovo()
+    expect(Object.keys(antigo).sort()).toEqual([...CHAVES].sort())
+    for (const campo of CHAVES) {
+      expect({ campo, pares: novo[campo] }).toEqual({ campo, pares: antigo[campo] })
+    }
   })
 })

@@ -25,3 +25,17 @@
 - [x] 4.3 Testes de caracterização do P0 e contratos textuais levados ao novo caminho sem perder asserções (comentários "P6:").
 - [x] 4.4 Prova de mutação no código novo, todas reprovadas.
 - [x] 4.5 `bun run check`, `bun run openspec:validate`, `bun run check:docs`, `bun run check:i18n`, `bun run check:frontend-tests` verdes.
+
+## 5. Correções da refutação
+
+Refutação do P6 (testes de componente e navegador real). Cada item tem teste que reprovava antes da correção e mutação de prova (todas reprovadas).
+
+- [x] 5.1 D1 — Esc, ↑/↓ e Enter depois de "Limpar" (nível 2) e "Limpar tudo" (rodapé): quando o botão focado some, o foco volta à busca ou à lista (`useLayoutEffect` no `BoardFilterPopover`); o popover tem `tabIndex=-1`, então clique numa área sem foco não leva o foco ao `<body>`.
+- [x] 5.2 D2 — "Desfazer" do × e do "Limpar tudo" vale só no projeto de origem: a ação confere o projeto atual e a troca de projeto descarta o toast (`toast` devolve o id; `dismiss(id)` novo no `ToastProvider`).
+- [x] 5.3 D3 — campo com valor fora da lista de Campos (Módulo com módulos ocultos e `moduleId` do Azy Agent): aparece em "Em uso" e o chip abre o nível 2 do campo (`describeField` na barra); sem valor, continua fora.
+- [x] 5.4 Centro de Custo sem cadastro mostra "Nenhum centro de custo cadastrado" (não selecionável), equivalente à opção desabilitada do select antigo; o teste de `boardFilterFields` passou a verificar o que o nome dele promete.
+- [x] 5.5 Contagem = o que a tela mostra (`selectVisibleBoardCards`): histórias exibidas como card, aba de módulo ativa com Módulos em abas, Unificado; sem contagem na Árvore.
+- [x] 5.6 Contagem por faceta nos campos de vários valores mantida e explicada: rótulo acessível e título "N cards com este valor, considerando os outros filtros".
+- [x] 5.7 Resumo compacto em portal no `<body>` com posição fixa (`popoverBelow`, agora em `popoverPosition.ts`), dentro da tela em 768 e 1024 px.
+- [x] 5.8 Lacunas de teste fechadas: paridade de rótulo + valor de todo campo contra o painel congelado (M02), contagem com recorte fixado (M04), Desfazer do "Limpar tudo" só com campos de conteúdo (M05), × do campo aberto fecha o popover (M10), resumo compacto fecha ao editar (M11) e conta campos (M12), Esc não vaza para modal atrás (M06).
+- [x] 5.9 Verificação: `bun run check` (2741 testes), `openspec:validate`, `check:i18n`, `check:frontend-tests`, `check:docs` verdes; arquivos tocados com `--randomize --seed=111` e `--seed=112`. O teste de paridade ganhou limite de 20 s (como as ligações do BoardScreen): sob carga alta da máquina, os laços exaustivos passavam dos 5 s padrão.

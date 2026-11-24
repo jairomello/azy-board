@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CalendarRange,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
 import {
+  FILTER_FIELD_ORDER,
   clearFilterField,
   filterValueLabel,
   filtersWithOnlyValue,
@@ -39,10 +40,22 @@ import {
  * Bloqueados) e Campos. Com texto, lista os campos e os valores que casam; a
  * linha "Campo › Valor" alterna o valor sem trocar de nível.
  * Nível 2: valores do campo com caixa (vários valores) ou rádio (um valor) e a
- * contagem de cards que o valor traria com os demais filtros aplicados.
+ * contagem por faceta: quantos cards têm aquele valor, considerando os OUTROS
+ * campos (num campo de vários valores, não é a união com o que já está marcado).
+ * Sem `countCardsForFilters` (visão Árvore) não há contagem.
  *
  * Teclado: ↑/↓ movem a linha ativa, Enter aciona, Backspace com a busca vazia
  * volta ao nível 1 e Esc fecha (quem abre devolve o foco ao botão Filtros).
+ * O teclado é tratado no próprio popover, então o foco nunca pode cair no
+ * <body> enquanto ele está aberto (refutação do P6, D1): se o botão focado some
+ * ("Limpar" do campo, "Limpar tudo" do rodapé), o foco volta à busca ou à lista;
+ * clique numa área sem foco dentro dele foca o próprio popover (tabIndex -1).
+ *
+ * Campo com valor fora da lista oferecida (refutação do P6, D3) — por exemplo,
+ * Módulo com os módulos ocultos no projeto e `moduleId` gravado pelo Azy Agent:
+ * o chip dele existe, então ele aparece em "Em uso" e o nível 2 dele abre
+ * (descrito por `describeField`) para o usuário ver e remover o valor. Sem valor
+ * ele continua fora do popover, como no painel antigo.
  */
 
 type QuickKind = 'mine' | 'updated' | 'blocked'
@@ -78,6 +91,8 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
 
 interface Props {
   fields: FilterFieldDef[]
+  /** Descreve um campo que não está em `fields` (só usado quando ele tem valor). */
+  describeField?: (key: FilterFieldKey) => FilterFieldDef
   filters: BoardFilterState
   onFiltersChange: (filters: BoardFilterState) => void
   /** Campo aberto no nível 2; `null` = nível 1. */
@@ -116,7 +131,7 @@ function useCardCounter(level: FilterFieldKey | null, filters: BoardFilterState,
 }
 
 export function BoardFilterPopover({
-  fields, filters, onFiltersChange, field: fieldKey, onFieldChange, onClose,
+  fields, describeField, filters, onFiltersChange, field: fieldKey, onFieldChange, onClose,
   currentUserId = null, countCardsForFilters, containerRef, style,
 }: Props) {
   const { t } = useTranslation('board')
@@ -125,7 +140,11 @@ export function BoardFilterPopover({
   const [active, setActive] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const field = fieldKey ? fields.find(item => item.key === fieldKey) ?? null : null
+  const offered = (key: FilterFieldKey) => fields.find(item => item.key === key)
+  // Campo fora da lista: o nível 2 abre só se ele tinha valor ao abrir este nível
+  // (o popover é remontado a cada nível) e continua aberto depois do "Limpar".
+  const [opensHiddenField] = useState(() => fieldKey !== null && !offered(fieldKey) && selectedFilterValues(filters, fieldKey).length > 0)
+  const field = fieldKey ? offered(fieldKey) ?? (opensHiddenField && describeField ? describeField(fieldKey) : null) : null
   const countFor = useCardCounter(field?.key ?? null, filters, countCardsForFilters)
   const hasSearch = !field || field.options.length > VALUE_SEARCH_THRESHOLD
   const activeCount = countActiveBoardFilters(filters)
@@ -135,6 +154,14 @@ export function BoardFilterPopover({
   useEffect(() => {
     ;(searchRef.current ?? listRef.current)?.focus()
   }, [fieldKey])
+
+  // D1 — depois de qualquer render (ex.: "Limpar" que some ao limpar), o foco
+  // não pode ficar no <body>: Esc, ↑/↓ e Enter só funcionam dentro do popover.
+  useLayoutEffect(() => {
+    if (document.activeElement === null || document.activeElement === document.body) {
+      ;(searchRef.current ?? listRef.current)?.focus()
+    }
+  })
 
   function goTo(next: FilterFieldKey | null) {
     setQuery('')
@@ -167,7 +194,12 @@ export function BoardFilterPopover({
     if (fieldRows.length) groups.push({ id: 'fields', label: t('filterGroupFields'), rows: fieldRows })
     if (valueRows.length) groups.push({ id: 'values', label: t('filterGroupValues'), rows: valueRows })
   } else {
-    const inUse = fields.filter(item => selectedFilterValues(filters, item.key).length > 0)
+    // Em uso: todo campo com valor, inclusive um fora da lista oferecida (D3),
+    // para bater com os chips e com o contador do botão.
+    const inUse = FILTER_FIELD_ORDER
+      .filter(key => selectedFilterValues(filters, key).length > 0)
+      .map(key => offered(key) ?? describeField?.(key))
+      .filter((item): item is FilterFieldDef => item !== undefined)
     if (inUse.length) groups.push({ id: 'in-use', label: t('filterGroupInUse'), rows: inUse.map(item => ({ kind: 'field', field: item, summary: summary(item) })) })
     const byKey = (key: FilterFieldKey) => fields.find(item => item.key === key)
     const assignee = byKey('assigneeId')
@@ -180,7 +212,7 @@ export function BoardFilterPopover({
     if (updated) quick.push({ kind: 'quick', quick: 'updated', label: t('filterQuickUpdated'), field: updated, value: '1d' })
     if (status) quick.push({ kind: 'quick', quick: 'blocked', label: t('filterQuickBlocked'), field: status, value: 'BLOCKED' })
     if (quick.length) groups.push({ id: 'quick', label: t('filterGroupQuick'), rows: quick })
-    const rest = fields.filter(item => !inUse.includes(item))
+    const rest = fields.filter(item => !inUse.some(used => used.key === item.key))
     if (rest.length) groups.push({ id: 'fields', label: t('filterGroupFields'), rows: rest.map(item => ({ kind: 'field', field: item })) })
   }
 
@@ -283,7 +315,8 @@ export function BoardFilterPopover({
           {row.kind === 'value' && row.path && <span className="text-muted-foreground">{target.label} › </span>}
           {label}
         </span>
-        {count !== undefined && <span className="ml-auto pl-2 text-[11px] tabular-nums text-muted-foreground">{count}</span>}
+        {/* Contagem por faceta: cards com este valor, considerando os OUTROS campos. */}
+        {count !== undefined && <span title={t('filterCardCount', { count })} className="ml-auto pl-2 text-[11px] tabular-nums text-muted-foreground">{count}</span>}
       </button>
     )
   }
@@ -314,9 +347,12 @@ export function BoardFilterPopover({
       data-testid="board-filter-popover"
       role="dialog"
       aria-label={field ? t('filterFieldDialog', { field: field.label }) : t('filtersMenu')}
+      // D1: clique numa área sem foco dentro do popover foca o próprio popover
+      // (e não o <body>), mantendo o teclado.
+      tabIndex={-1}
       style={style}
       onKeyDown={onKeyDown}
-      className="flex flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
+      className="flex flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl focus-visible:outline-none"
     >
       {field && (
         <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">

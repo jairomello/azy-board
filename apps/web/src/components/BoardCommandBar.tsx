@@ -24,8 +24,9 @@ import type { Tag } from './TagSelector'
 import { clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
 import { BoardDisplayMenu } from './BoardDisplayMenu'
 import { BoardFilterPopover } from './BoardFilterPopover'
-import { buildFilterFields, type FilterFieldKey } from './boardFilterFields'
+import { buildFilterFields, describeFilterField, type FilterFieldKey } from './boardFilterFields'
 import { useBoardFilterLabels } from './useBoardFilterLabels'
+import { popoverBelow } from './popoverPosition'
 
 interface Option { id: string; name: string }
 interface Member { userId: string; name: string }
@@ -38,23 +39,6 @@ interface CostCenter { id: string; code: string; description?: string | null; so
  * que os chips abram o popover direto no campo.
  */
 export type FilterMenuState = { field: FilterFieldKey | null } | null
-
-/**
- * Posição fixa de um popover desenhado no <body>, abaixo do botão: em telas
- * estreitas ocupa a largura com 16 px de margem; nas largas alinha ao botão sem
- * passar da borda direita. A altura termina 16 px antes do fim da tela.
- */
-function popoverBelow(anchor: HTMLElement, width: number): CSSProperties {
-  const rect = anchor.getBoundingClientRect()
-  const gutter = 16
-  const viewportWidth = window.innerWidth
-  const viewportHeight = window.innerHeight
-  const top = Math.round(rect.bottom + 8)
-  const maxHeight = Math.max(160, viewportHeight - top - gutter)
-  if (viewportWidth < 640) return { position: 'fixed', top, left: gutter, right: gutter, maxHeight, zIndex: 60 }
-  const left = Math.round(Math.min(Math.max(rect.left, gutter), viewportWidth - width - gutter))
-  return { position: 'fixed', top, left, width, maxHeight, zIndex: 60 }
-}
 
 interface Props {
   view: BoardView
@@ -151,6 +135,12 @@ export function BoardCommandBar({
   const filterFields = useMemo(() => buildFilterFields({
     modules: hideModules ? [] : modules, sprints, versions, squads, members, tags, costCenters,
   }, filterLabels), [hideModules, modules, sprints, versions, squads, members, tags, costCenters, filterLabels])
+  // D3 (refutação do P6) — campo com valor fora da lista oferecida (ex.: Módulo
+  // com os módulos ocultos e `moduleId` gravado pelo Azy Agent): o chip dele abre
+  // o nível 2, descrito com o catálogo completo para mostrar o nome do valor.
+  const describeHiddenField = useCallback((key: FilterFieldKey) => describeFilterField(key, {
+    modules, sprints, versions, squads, members, tags, costCenters,
+  }, filterLabels), [modules, sprints, versions, squads, members, tags, costCenters, filterLabels])
 
   const setMenu = useCallback((next: FilterMenuState) => {
     if (filterMenu === undefined) setInternalFilterMenu(next)
@@ -286,6 +276,7 @@ export function BoardCommandBar({
             containerRef={filterPopoverRef}
             style={filterPopoverStyle}
             fields={filterFields}
+            describeField={describeHiddenField}
             filters={filters}
             onFiltersChange={onFiltersChange}
             field={menu.field}

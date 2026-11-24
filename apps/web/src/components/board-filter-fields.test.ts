@@ -33,7 +33,7 @@ const labels: FilterFieldLabels = {
     authorId: 'Autor', costCenterId: 'Centro de custo', updatedWithin: 'Alterados', status: 'Status', types: 'Tipo', tagIds: 'Tags',
   },
   empty: { sprintId: 'Sem sprint', versionId: 'Sem versão', assigneeId: 'Não atribuído', authorId: 'Sem autor', costCenterId: 'Sem centro de custo' },
-  noCatalog: { sprintId: 'Nenhuma sprint', versionId: 'Nenhuma versão' },
+  noCatalog: { sprintId: 'Nenhuma sprint', versionId: 'Nenhuma versão', costCenterId: 'Nenhum centro de custo cadastrado' },
   priorityValues: { LOW: 'Baixa', MEDIUM: 'Média', HIGH: 'Alta', CRITICAL: 'Crítica' },
   statusValues: {
     NOT_STARTED: 'Não iniciada', PLANNED: 'Planejada', IN_PROGRESS: 'Em andamento', IN_HOMOLOGATION: 'Em homologação',
@@ -189,6 +189,16 @@ describe('P6 — campos oferecidos (mesmas regras do painel antigo)', () => {
     expect(campo('sprintId').noCatalogHint).toBe('Nenhuma sprint')
     expect(campo('versionId').noCatalogHint).toBe('Nenhuma versão')
     expect(campo('costCenterId').options).toEqual([{ value: EMPTY_FILTER_VALUE, label: 'Sem centro de custo' }])
+    // Refutação do P6: o nome do teste promete o aviso neutro também no centro de
+    // custo (o select antigo tinha uma opção desabilitada quando não havia centros).
+    expect(campo('costCenterId').noCatalogHint).toBe('Nenhum centro de custo cadastrado')
+  })
+
+  test('com catálogo, sprint, versão e centro de custo não mostram o aviso de catálogo vazio', () => {
+    const campos = buildFilterFields(catalogos, labels)
+    for (const key of ['sprintId', 'versionId', 'costCenterId']) {
+      expect({ key, aviso: campos.find(item => item.key === key)!.noCatalogHint }).toEqual({ key, aviso: undefined })
+    }
   })
 
   test('descrever um campo fora da lista oferecida ainda dá nome legível ao valor (chip de filtro antigo)', () => {

@@ -31,7 +31,7 @@ export function useBoardFilterLabels(): FilterFieldLabels {
       authorId: t('noAuthor'),
       costCenterId: t('noCostCenter'),
     },
-    noCatalog: { sprintId: t('noSprints'), versionId: t('noVersions') },
+    noCatalog: { sprintId: t('noSprints'), versionId: t('noVersions'), costCenterId: t('noCostCenters') },
     priorityValues: { LOW: t('priorityLow'), MEDIUM: t('priorityMedium'), HIGH: t('priorityHigh'), CRITICAL: t('priorityCritical') },
     statusValues: {
       NOT_STARTED: t('statusNotStarted'),

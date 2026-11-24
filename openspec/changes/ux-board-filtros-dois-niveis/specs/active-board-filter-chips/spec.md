@@ -39,6 +39,10 @@ O Board SHALL exibir os filtros de conteúdo ativos com **um chip por campo** ("
 - **WHEN** há filtros ativos e o cabeçalho compacto está ligado
 - **THEN** a barra mostra um resumo com a quantidade de campos filtrados e os mesmos chips por campo ficam acessíveis sob demanda
 
+#### Scenario: Resumo compacto dentro da tela
+- **WHEN** o usuário abre o resumo compacto em qualquer largura de tela (inclusive 768 e 1024 px)
+- **THEN** a caixa é desenhada com posição fixa a partir do botão, sem passar da borda direita (em telas estreitas, com 16 px de margem), e todos os chips, botões `x`, "+ Filtro" e "Limpar tudo" ficam alcançáveis
+
 #### Scenario: Preferências de exibição não geram tag
 - **WHEN** só preferências de exibição estão fora do padrão (por exemplo, ocultar épicos vazios ou histórias como cards)
 - **THEN** nenhum chip nem resumo de filtros é exibido e o botão Filtros não mostra contador
@@ -63,7 +67,7 @@ Clicar num chip SHALL abrir o popover Filtros diretamente no nível 2 do campo d
 - **THEN** o resumo fecha e o popover Filtros abre no nível 2 daquele campo
 
 ### Requirement: Remover o campo pelo chip com Desfazer
-Cada chip SHALL ter um botão × acessível que remove o campo inteiro (todos os valores dele), sem tocar nos demais campos nem nas preferências de exibição, tanto na linha quanto no resumo compacto. Após a remoção, o sistema SHALL mostrar um toast com "Desfazer", que devolve só aquele campo ao valor anterior, por cima do estado atual.
+Cada chip SHALL ter um botão × acessível que remove o campo inteiro (todos os valores dele), sem tocar nos demais campos nem nas preferências de exibição, tanto na linha quanto no resumo compacto. Após a remoção, o sistema SHALL mostrar um toast com "Desfazer", que devolve só aquele campo ao valor anterior, por cima do estado atual. O "Desfazer" SHALL valer só no projeto de origem: ao trocar de projeto o toast é descartado e o "Desfazer" não grava nada em nenhum projeto.
 
 #### Scenario: Remover um campo
 - **WHEN** o usuário aciona o × do chip de Status com dois status marcados
@@ -72,6 +76,10 @@ Cada chip SHALL ter um botão × acessível que remove o campo inteiro (todos os
 #### Scenario: Desfazer a remoção
 - **WHEN** o usuário aciona "Desfazer" no toast depois de remover um campo e de mudar outro filtro
 - **THEN** só o campo removido volta ao valor anterior; a outra mudança permanece
+
+#### Scenario: Desfazer restrito ao projeto de origem
+- **WHEN** o usuário remove um campo no projeto A, vai para o projeto B e aciona o "Desfazer" (ou ele chega atrasado)
+- **THEN** o toast do projeto A é descartado na troca, e nada é gravado no projeto B nem no A
 
 #### Scenario: Remover último filtro
 - **WHEN** o usuário remove o último chip
@@ -82,7 +90,7 @@ Cada chip SHALL ter um botão × acessível que remove o campo inteiro (todos os
 - **THEN** somente aquele campo é limpo e o resumo passa a refletir a nova contagem
 
 ### Requirement: Adicionar filtro e Limpar tudo na linha de chips
-Ao fim da linha de chips, o sistema SHALL oferecer "+ Filtro", que abre o popover Filtros no nível 1, e "Limpar tudo", que limpa todos os filtros de conteúdo preservando as preferências de exibição e oferece "Desfazer" no toast.
+Ao fim da linha de chips, o sistema SHALL oferecer "+ Filtro", que abre o popover Filtros no nível 1, e "Limpar tudo", que limpa todos os filtros de conteúdo preservando as preferências de exibição e oferece "Desfazer" no toast. O "Desfazer" do "Limpar tudo" SHALL devolver só os campos de conteúdo (preferências de Exibir mudadas depois continuam como estão) e SHALL valer só no projeto de origem.
 
 #### Scenario: Mais um filtro
 - **WHEN** o usuário aciona "+ Filtro"
@@ -91,6 +99,10 @@ Ao fim da linha de chips, o sistema SHALL oferecer "+ Filtro", que abre o popove
 #### Scenario: Limpar tudo com Desfazer
 - **WHEN** o usuário aciona "Limpar tudo" na linha de chips e depois "Desfazer" no toast
 - **THEN** os filtros de conteúdo são limpos e depois restaurados, sem mudar as preferências de exibição
+
+#### Scenario: Desfazer do Limpar tudo depois de mudar o Exibir
+- **WHEN** o usuário aciona "Limpar tudo", muda uma preferência no menu Exibir e depois aciona "Desfazer"
+- **THEN** os filtros de conteúdo voltam e a preferência mudada depois continua como o usuário deixou
 
 ### Requirement: Catálogos, persistência e idiomas dos chips por campo
 Os chips SHALL usar nomes dos catálogos disponíveis (pessoas em duas partes, com o nome completo no título), refletir a persistência por projeto e possuir textos traduzidos em PT-BR, EN e ES.

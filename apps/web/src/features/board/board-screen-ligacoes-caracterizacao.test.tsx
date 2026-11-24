@@ -29,7 +29,7 @@ import '../../test/setup'
 import { act, configure, fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '../../i18n'
 import type { Column, ItemData, Module } from './model/types'
@@ -44,14 +44,18 @@ const mockModule = (bunTest as unknown as { mock: { module: (specifier: string, 
 const toasts: Array<[string, string | undefined]> = []
 // P6 — a ação do toast (ex.: "Desfazer") fica registrada à parte, na mesma ordem.
 const acoesDosToasts: Array<{ label: string; onClick: () => void } | undefined> = []
+// Refutação do P6 (D2): o toast devolve o id (posição na lista) e os toasts
+// descartados pela tela ficam registrados.
+const toastsDescartados: number[] = []
+const toastFalso = (mensagem: string, tipo?: string, opcoes?: { action?: { label: string; onClick: () => void } }) => {
+  toasts.push([mensagem, tipo])
+  acoesDosToasts.push(opcoes?.action)
+  return toasts.length - 1
+}
+const descartarToast = (id: number) => { toastsDescartados.push(id) }
 mockModule('../../components/Toast', () => ({
   ToastProvider: ({ children }: { children: ReactNode }) => children,
-  useToast: () => ({
-    toast: (mensagem: string, tipo?: string, opcoes?: { action?: { label: string; onClick: () => void } }) => {
-      toasts.push([mensagem, tipo])
-      acoesDosToasts.push(opcoes?.action)
-    },
-  }),
+  useToast: () => ({ toast: toastFalso, dismiss: descartarToast }),
 }))
 
 mockModule('../../contexts/AuthContext', () => ({
@@ -200,11 +204,20 @@ function responder(url: string): Response {
   return json({})
 }
 
+// Refutação do P6 (D2): navegação entre projetos sem desmontar a tela.
+let navegar: ((destino: string) => void) | null = null
+function CapturarNavegacao() {
+  const navigate = useNavigate()
+  navegar = navigate
+  return null
+}
+
 function renderBoard() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/projects/p1/board']}>
+        <CapturarNavegacao />
         <Routes>
           <Route path="/projects/:projectId/board" element={<BoardPage />} />
         </Routes>
@@ -244,6 +257,8 @@ beforeEach(async () => {
   await i18n.changeLanguage('pt-BR')
   toasts.length = 0
   acoesDosToasts.length = 0
+  toastsDescartados.length = 0
+  navegar = null
   requisicoes.length = 0
   propsDaCasca.length = 0
   propsDoExport.length = 0
@@ -399,7 +414,8 @@ describe('BoardScreen — badge, Limpar, chips e resumo compacto contam o mesmo 
     expect(resumo).toHaveAccessibleName(i18n.t('filtersSummary', { ns: 'board', count: 1 }))
     expect(resumo.textContent).toBe('1')
     fireEvent.click(resumo)
-    const doResumo = barra().getByRole('list', { name: t('activeFilters') })
+    // Refutação do P6: a caixa do resumo é desenhada no <body> (portal, posição fixa), fora da barra.
+    const doResumo = within(screen().getByTestId('compact-filter-summary-panel')).getByRole('list', { name: t('activeFilters') })
     expect(within(doResumo).getAllByRole('listitem')).toHaveLength(1)
   })
 })
@@ -509,6 +525,176 @@ describe('BoardScreen — filtros em dois níveis e chips por campo (P6)', () =>
     fireEvent.click(noPopover().getAllByRole('option').find(option => option.getAttribute('data-field') === 'assigneeId')!)
     await waitFor(() => expect(linha('Bruno')).toHaveAccessibleName(`Bruno, ${contagem(1)}`))
     expect(linha('Ana')).toHaveAccessibleName(`Ana, ${contagem(0)}`)
+  })
+
+  // ── Refutação do P6 ────────────────────────────────────────────────────────
+  // D2: o "Desfazer" vale só para o projeto de origem. Trocar de projeto descarta
+  // o toast, e uma ação atrasada não grava nada no projeto novo nem no antigo.
+  test('D2: Desfazer do × depois de trocar de projeto não grava o campo no projeto novo e o toast é descartado', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ priority: 'MEDIUM' }))
+    renderBoard()
+    await boardMontado()
+    clicar(chips().getByRole('button', { name: `${t('removeFilter')}: ${t('filterPriority')} ${t('priorityMedium')}` }))
+    await waitFor(() => expect(gravados().priority).toBe(''))
+    const idDoToast = toasts.length - 1
+    const desfazer = ultimo(acoesDosToasts)!
+
+    act(() => navegar!('/projects/p2/board'))
+    await waitFor(() => expect(toastsDescartados).toContain(idDoToast))
+    act(() => desfazer.onClick())
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)))
+    expect((lerJson('board-filters:p2') as Record<string, unknown> | null)?.priority ?? '').toBe('')
+    expect(gravados().priority).toBe('')
+    expect(linhaDeChips()).toBeNull()
+  })
+
+  test('D2: Desfazer do "Limpar tudo" depois de trocar de projeto não grava nada no projeto novo', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ status: 'NOT_STARTED', assigneeId: 'u1' }))
+    localStorage.setItem('board-filters:p2', JSON.stringify({ priority: 'HIGH' }))
+    renderBoard()
+    await boardMontado()
+    clicar(chips().getByRole('button', { name: t('filterClearAll') }))
+    await waitFor(() => expect(gravados()).toMatchObject({ status: '', assigneeId: '' }))
+    const idDoToast = toasts.length - 1
+    const desfazer = ultimo(acoesDosToasts)!
+
+    act(() => navegar!('/projects/p2/board'))
+    await waitFor(() => expect(toastsDescartados).toContain(idDoToast))
+    act(() => desfazer.onClick())
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)))
+    expect(lerJson('board-filters:p2')).toMatchObject({ priority: 'HIGH', status: '', assigneeId: '' })
+    expect(gravados()).toMatchObject({ status: '', assigneeId: '' })
+  })
+
+  test('D2: no próprio projeto o Desfazer continua valendo e o toast não é descartado', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ priority: 'MEDIUM' }))
+    renderBoard()
+    await boardMontado()
+    clicar(chips().getByRole('button', { name: `${t('removeFilter')}: ${t('filterPriority')} ${t('priorityMedium')}` }))
+    await waitFor(() => expect(gravados().priority).toBe(''))
+    act(() => ultimo(acoesDosToasts)!.onClick())
+    await waitFor(() => expect(gravados().priority).toBe('MEDIUM'))
+    expect(toastsDescartados).toEqual([])
+  })
+
+  // M05: o Desfazer do "Limpar tudo" devolve só os campos de conteúdo; uma
+  // preferência de Exibir mudada depois da limpeza fica como está.
+  test('M05: Desfazer do "Limpar tudo" não desfaz uma mudança de Exibir feita depois', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ status: 'NOT_STARTED', showSubtasks: false }))
+    renderBoard()
+    await boardMontado()
+    clicar(chips().getByRole('button', { name: t('filterClearAll') }))
+    await waitFor(() => expect(gravados().status).toBe(''))
+    const desfazer = ultimo(acoesDosToasts)!
+    abrirExibir()
+    fireEvent.click(menuExibir().getByRole('switch', { name: t('showSubtasks') }))
+    await waitFor(() => expect(gravados().showSubtasks).toBe(true))
+    act(() => desfazer.onClick())
+    await waitFor(() => expect(gravados().status).toBe('NOT_STARTED'))
+    expect(gravados().showSubtasks).toBe(true)
+  })
+
+  // M10: remover pelo × (pelo teclado: sem mousedown, que já fecharia "por fora")
+  // o campo aberto no popover fecha o popover; remover outro campo não fecha.
+  test('M10: o × do campo aberto no popover (pelo teclado) fecha o popover; o × de outro campo não', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ status: 'NOT_STARTED', priority: 'MEDIUM' }))
+    renderBoard()
+    await boardMontado()
+    clicar(chips().getByRole('button', { name: `${t('filterEdit')}: ${t('filterStatus')} ${t('statusNotStarted')}` }))
+    expect(consultaPopover()).not.toBeNull()
+    // Enter/Espaço no botão: só o click, sem mousedown.
+    fireEvent.click(chips().getByRole('button', { name: `${t('removeFilter')}: ${t('filterPriority')} ${t('priorityMedium')}` }))
+    await waitFor(() => expect(gravados().priority).toBe(''))
+    expect(screen().getByRole('dialog', { name: i18n.t('filterFieldDialog', { ns: 'board', field: t('filterStatus') }) })).toBeInTheDocument()
+    fireEvent.click(chips().getByRole('button', { name: `${t('removeFilter')}: ${t('filterStatus')} ${t('statusNotStarted')}` }))
+    await waitFor(() => expect(gravados().status).toBe(''))
+    expect(consultaPopover()).toBeNull()
+  })
+
+  // M04: com um recorte fixado do Azy Agent (open_planning_result), a contagem
+  // por valor usa a mesma população recortada que o board mostra.
+  test('M04: com recorte fixado, a contagem de cada valor considera só os cards do recorte', async () => {
+    // task-3 (sem responsável) é irmã da tarefa da Ana na mesma história, mas fica
+    // fora do recorte: contar sobre todos os itens a traria de volta.
+    cenario.itens = [...ITENS, TAREFA_SEM_RESPONSAVEL]
+    sessionStorage.setItem('azy-board:view-session:p1', JSON.stringify({
+      current: {
+        filters: {}, mode: 'kanban', activeModuleId: null, openItemId: null,
+        pinnedResult: { resultId: 'r1', itemIds: ['task-1'], ancestorIds: ['epic-1', 'story-1'], hiddenCount: 0, totalDistinct: 1, capturedAt: '2026-11-24', labelKey: 'planning-gap-query' },
+      },
+      history: [],
+    }))
+    renderBoard()
+    await boardMontado()
+    // Sanidade: o recorte deixa só a tarefa da Ana no board.
+    expect(cardPorId('task-2')).toBeNull()
+    expect(cardPorId('task-3')).toBeNull()
+    for (const visao of [t('viewBoard'), t('viewUnified')]) {
+      fireEvent.click(botaoDaBarra(visao))
+      await waitFor(() => expect(cardPorId('task-1')).not.toBeNull())
+      fireEvent.click(botaoFiltros())
+      fireEvent.click(linha(t('filterAssignee')))
+      expect(linha('Ana')).toHaveAccessibleName(`Ana, ${contagem(1)}`)
+      expect(linha('Bruno')).toHaveAccessibleName(`Bruno, ${contagem(0)}`)
+      expect(linha(t('unassigned'))).toHaveAccessibleName(`${t('unassigned')}, ${contagem(0)}`)
+      fireEvent.keyDown(noPopover().getByRole('listbox'), { key: 'Escape' })
+    }
+  })
+
+  // Refutação no navegador (P6): a contagem por valor é o que a TELA mostra.
+  const cardsNaTela = () => new Set(Array.from(document.querySelectorAll('.kanban-card[data-card-id]')).map(card => card.getAttribute('data-card-id'))).size
+
+  test('Exibir › Módulos em abas: a contagem considera só a aba de módulo ativa', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ moduleViewMode: 'tabs' }))
+    renderBoard()
+    await boardMontado()
+    // Aba ativa: Módulo Um (task-1, da Ana); a tarefa do Bruno está na aba Módulo Dois.
+    expect(cardPorId('task-2')).toBeNull()
+    fireEvent.click(botaoFiltros())
+    fireEvent.click(linha(t('filterAssignee')))
+    expect(linha('Ana')).toHaveAccessibleName(`Ana, ${contagem(1)}`)
+    expect(linha('Bruno')).toHaveAccessibleName(`Bruno, ${contagem(0)}`)
+    // Outra aba: a contagem acompanha.
+    fireEvent.keyDown(noPopover().getByRole('listbox'), { key: 'Escape' })
+    fireEvent.click(screen().getByRole('tab', { name: 'Módulo Dois' }))
+    await waitFor(() => expect(cardPorId('task-2')).not.toBeNull())
+    fireEvent.click(botaoFiltros())
+    fireEvent.click(linha(t('filterAssignee')))
+    expect(linha('Ana')).toHaveAccessibleName(`Ana, ${contagem(0)}`)
+    expect(linha('Bruno')).toHaveAccessibleName(`Bruno, ${contagem(1)}`)
+  })
+
+  test('Exibir › Histórias como cards: as histórias que aparecem como card entram na contagem', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ storyDisplay: 'cards' }))
+    renderBoard()
+    await boardMontado()
+    // Duas tarefas (prioridade Média) + duas histórias com filhos, que aparecem como card.
+    await waitFor(() => expect(cardsNaTela()).toBe(4))
+    fireEvent.click(botaoFiltros())
+    fireEvent.click(linha(t('filterPriority')))
+    expect(linha(t('priorityMedium'))).toHaveAccessibleName(`${t('priorityMedium')}, ${contagem(4)}`)
+    expect(linha(t('priorityLow'))).toHaveAccessibleName(`${t('priorityLow')}, ${contagem(2)}`)
+    // Prova: escolher Baixa deixa na tela exatamente o número mostrado.
+    fireEvent.click(linha(t('priorityLow')))
+    await waitFor(() => expect(cardPorId('task-1')).toBeNull())
+    expect(cardsNaTela()).toBe(2)
+  })
+
+  test('na Árvore o popover não mostra contagem por valor; no Board e no Unificado mostra', async () => {
+    renderBoard()
+    await boardMontado()
+    fireEvent.click(botaoDaBarra(t('viewTree')))
+    fireEvent.click(botaoFiltros())
+    fireEvent.click(linha(t('filterAssignee')))
+    expect(linha('Ana')).toHaveAccessibleName('Ana')
+    expect(linha(t('unassigned'))).not.toHaveAttribute('data-zero')
+    expect(noPopover().getAllByRole('option').every(option => !/\d/.test(option.textContent ?? ''))).toBe(true)
+    fireEvent.keyDown(noPopover().getByRole('listbox'), { key: 'Escape' })
+
+    fireEvent.click(botaoDaBarra(t('viewUnified')))
+    fireEvent.click(botaoFiltros())
+    fireEvent.click(linha(t('filterAssignee')))
+    expect(linha('Ana')).toHaveAccessibleName(`Ana, ${contagem(1)}`)
   })
 })
 

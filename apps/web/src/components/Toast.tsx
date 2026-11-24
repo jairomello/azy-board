@@ -20,10 +20,13 @@ interface ToastItem {
 }
 
 interface ToastContextValue {
-  toast: (message: string, type?: 'success' | 'error', options?: ToastOptions) => void
+  /** Mostra um toast e devolve o id dele (para `dismiss`). */
+  toast: (message: string, type?: 'success' | 'error', options?: ToastOptions) => number
+  /** Fecha um toast antes do tempo (ex.: a ação dele deixou de valer). */
+  dismiss: (id: number) => void
 }
 
-const ToastContext = createContext<ToastContextValue>({ toast: () => {} })
+const ToastContext = createContext<ToastContextValue>({ toast: () => -1, dismiss: () => {} })
 
 const DEFAULT_DURATION_MS = 3500
 
@@ -48,6 +51,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       setToasts(previous => previous.filter(item => item.id !== id))
     }, duration)
     timersRef.current.set(id, timer)
+    return id
   }, [])
 
   // Sem timers órfãos após desmontar o provider.
@@ -60,7 +64,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={{ toast, dismiss }}>
       {children}
       <div className="fixed bottom-4 right-4 z-[200] flex flex-col gap-2 pointer-events-none" aria-live="polite">
         {toasts.map(t => (

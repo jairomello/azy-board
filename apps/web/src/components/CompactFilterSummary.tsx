@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Filter } from 'lucide-react'
 import { ActiveFilterChips, type ActiveFilterCatalogs } from './ActiveFilterChips'
 import type { BoardFilterState } from './BoardFilters'
 import { activeFilterFields, type FilterFieldKey } from './boardFilterFields'
+import { popoverBelow } from './popoverPosition'
 
 interface Props {
   filters: BoardFilterState
@@ -18,17 +20,38 @@ interface Props {
 // Card T33 — resumo compacto dos filtros ativos: um controle na barra que abre a
 // lista completa no modo de densidade compacta. P6: lista os mesmos chips por
 // campo da linha do modo confortável; editar um chip fecha o resumo e abre o
-// popover Filtros no campo.
+// popover Filtros no campo. Refutação do P6: a caixa é desenhada no <body> com
+// posição fixa a partir do botão (como Exibir e Filtros) — absoluta dentro da
+// barra, ela saía da tela em 768 e 1024 px e deixava chips e "+ Filtro" fora.
+const PANEL_WIDTH = 640
 export function CompactFilterSummary({ filters, catalogs, onRemove, onEdit, onAdd, onClearAll, editingField }: Props) {
   const { t } = useTranslation('board')
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [panelStyle, setPanelStyle] = useState<CSSProperties>({})
   const count = activeFilterFields(filters).length
+
+  const placePanel = useCallback(() => {
+    if (ref.current) setPanelStyle(popoverBelow(ref.current, PANEL_WIDTH))
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    placePanel()
+    window.addEventListener('resize', placePanel)
+    window.addEventListener('scroll', placePanel, true)
+    return () => {
+      window.removeEventListener('resize', placePanel)
+      window.removeEventListener('scroll', placePanel, true)
+    }
+  }, [open, placePanel])
 
   useEffect(() => {
     if (!open) return
     function onPointerDown(event: MouseEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false)
+      const target = event.target as Node
+      if (ref.current && !ref.current.contains(target) && !panelRef.current?.contains(target)) setOpen(false)
     }
     document.addEventListener('mousedown', onPointerDown)
     return () => document.removeEventListener('mousedown', onPointerDown)
@@ -53,8 +76,8 @@ export function CompactFilterSummary({ filters, catalogs, onRemove, onEdit, onAd
           {count}
         </span>
       </button>
-      {open && (
-        <div className="absolute left-0 top-full mt-2 z-40 w-[min(640px,calc(100vw-2rem))] rounded-xl border border-border bg-popover shadow-2xl p-3">
+      {open && createPortal(
+        <div ref={panelRef} data-testid="compact-filter-summary-panel" style={panelStyle} className="overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover shadow-2xl p-3">
           <ActiveFilterChips
             filters={filters}
             catalogs={catalogs}
@@ -64,7 +87,8 @@ export function CompactFilterSummary({ filters, catalogs, onRemove, onEdit, onAd
             onClearAll={closeAnd(onClearAll)}
             editingField={editingField}
           />
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

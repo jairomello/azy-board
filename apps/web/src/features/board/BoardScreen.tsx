@@ -79,7 +79,7 @@ import {
 import { dropAnchor, type PreviewColumn } from './model/dragPreview'
 
 import { dragEndPoint, findStatusZoneAt, resolveBoardModalTarget, resolveCreationIntent, type NewItemCreation } from './model/interaction'
-import { buildEpicGroups, groupEpicsByModule, selectBoardCards, selectOrphanCards, selectProgressPopulation, selectStoryVirtualCards, selectUnifiedCards } from './model/boardView'
+import { buildEpicGroups, groupEpicsByModule, selectBoardCards, selectOrphanCards, selectProgressPopulation, selectStoryVirtualCards, selectUnifiedCards, selectVisibleBoardCards } from './model/boardView'
 import type { BoardView, ItemData } from './model/types'
 import { applyViewCommand, readPinnedResult, subscribeViewSession } from '../../lib/assistantViewStore'
 import { VIEW_COMMAND_SCHEMA_VERSION, type AssistantPlanningResult } from '@azy-board/assistant-contracts'
@@ -137,7 +137,7 @@ export default function BoardPage() {
   const [searchParams] = useSearchParams()
   const { t: tBoard } = useTranslation('board')
   const { user } = useAuth()
-  const { toast } = useToast()
+  const { toast, dismiss: dismissToast } = useToast()
 
   const {
     columns, setColumns,
@@ -205,6 +205,31 @@ export default function BoardPage() {
   // P6 — popover Filtros (nível 1 ou campo do nível 2), aberto pela barra ou pelos chips.
   const [filterMenu, setFilterMenu] = useState<FilterMenuState>(null)
   const filterLabels = useBoardFilterLabels()
+  // Refutação do P6 (D2) — o "Desfazer" dos filtros vale só para o projeto de
+  // origem: ao trocar de projeto (a tela não desmonta), o toast é descartado, e
+  // uma ação que chegue atrasada não grava nada se o projeto atual for outro.
+  const currentProjectRef = useRef(projectId)
+  currentProjectRef.current = projectId
+  const filterUndoToasts = useRef<Array<{ toastId: number; projectId: string | undefined }>>([])
+  useEffect(() => {
+    filterUndoToasts.current = filterUndoToasts.current.filter(entry => {
+      if (entry.projectId === projectId) return true
+      dismissToast?.(entry.toastId)
+      return false
+    })
+  }, [projectId, dismissToast])
+  const offerFilterUndo = (message: string, restore: (current: BoardFilterState) => BoardFilterState) => {
+    const origin = projectId
+    const toastId = toast(message, 'success', {
+      durationMs: 7000,
+      action: {
+        label: tBoard('undo'),
+        onClick: () => { if (currentProjectRef.current === origin) setFilters(restore) },
+      },
+    })
+    // Dublês de teste antigos do toast não devolvem id.
+    if (typeof toastId === 'number') filterUndoToasts.current.push({ toastId, projectId: origin })
+  }
   // T92 — busca no header, independente da visão. Não entra em BoardFilterState:
   // limpar a busca restaura a visão filtrada sem mexer nos filtros.
   const [searchQuery, setSearchQuery] = useState('')
@@ -416,12 +441,15 @@ export default function BoardPage() {
     allItems: scopedAllItems, filters, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery,
   }), [scopedAllItems, filters, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery])
 
-  // P6 — quantos cards o board mostraria com outros filtros: a mesma população
-  // dos cards (recorte fixado, busca do cabeçalho, visibilidade e preferências),
-  // só trocando o estado de filtros. O popover conta cada valor com isto.
-  const countCardsForFilters = useCallback((next: BoardFilterState) => selectBoardCards({
+  // P6 — quantos cards a TELA mostraria com outros filtros: a mesma população
+  // (recorte fixado, busca do cabeçalho, visibilidade e preferências) e a mesma
+  // composição do render (histórias como card, aba de módulo ativa, Unificado),
+  // só trocando o estado de filtros. O popover conta cada valor com isto. Na
+  // Árvore não há contagem: as linhas dela (pais, subtasks) são outra população.
+  const countCardsForFilters = useCallback((next: BoardFilterState) => selectVisibleBoardCards({
     allItems: scopedAllItems, filters: next, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery,
-  }).length, [scopedAllItems, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery])
+    view: view === 'unified' ? 'unified' : 'kanban', modules, hideModules, activeModuleId,
+  }).length, [scopedAllItems, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery, view, modules, hideModules, activeModuleId])
 
   // B19 — população de progresso: folhas de qualquer tipo, com os mesmos filtros dos cards.
   // Alimenta cabeçalho, módulos e lanes para baterem com a árvore e o dashboard.
@@ -693,18 +721,12 @@ export default function BoardPage() {
     const previous = filters
     setFilters(clearFilterField(previous, field))
     if (filterMenu?.field === field) setFilterMenu(null)
-    toast(tBoard('filterRemovedToast', { field: filterLabels.fields[field] }), 'success', {
-      durationMs: 7000,
-      action: { label: tBoard('undo'), onClick: () => setFilters(current => restoreFilterField(current, field, previous)) },
-    })
+    offerFilterUndo(tBoard('filterRemovedToast', { field: filterLabels.fields[field] }), current => restoreFilterField(current, field, previous))
   }
   const clearAllFilters = () => {
     const previous = filters
     setFilters(clearBoardFilters(previous))
-    toast(tBoard('filtersClearedToast'), 'success', {
-      durationMs: 7000,
-      action: { label: tBoard('undo'), onClick: () => setFilters(current => restorePopulationFilters(current, previous)) },
-    })
+    offerFilterUndo(tBoard('filtersClearedToast'), current => restorePopulationFilters(current, previous))
   }
 
   return (
@@ -757,7 +779,7 @@ export default function BoardPage() {
            filters={filters}
           onFiltersChange={setFilters}
           currentUserId={user?.id ?? null}
-          countCardsForFilters={countCardsForFilters}
+          countCardsForFilters={view === 'tree' ? undefined : countCardsForFilters}
           filterMenu={filterMenu}
           onFilterMenuChange={setFilterMenu}
            onExpandAll={() => {

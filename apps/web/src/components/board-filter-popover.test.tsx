@@ -577,3 +577,181 @@ describe('P6 — popover em portal com posição fixa, dentro da tela', () => {
     expect(screen.queryByTestId('board-filter-popover')).toBeNull()
   })
 })
+
+// Correções da refutação do P6.
+// D1: o botão focado que some ("Limpar" do nível 2, "Limpar tudo" do rodapé)
+// não pode levar o foco para o <body> — senão Esc, ↑/↓ e Enter param, porque o
+// teclado é tratado no próprio popover. O foco volta à busca (ou à lista).
+// M06: o Esc do popover não pode vazar para quem escuta Esc na janela (modal,
+// lightbox ou drawer aberto atrás), senão fecharia os dois de uma vez.
+describe('P6 — refutação: o teclado continua valendo depois de qualquer ação dentro do popover (D1)', () => {
+  test('nível 2 com busca: "Limpar" pelo teclado devolve o foco à busca; ↓ anda e Esc fecha e foca o botão Filtros', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ filters: { ...baseFilters, status: 'DONE,BLOCKED' } })
+    await user.click(botaoFiltros())
+    await user.click(campo('status'))
+    const limpar = noPopover().getByRole('button', { name: t('clear') })
+    limpar.focus()
+    await user.keyboard('{Enter}')
+    expect(ultima()?.status).toBe('')
+    expect(noPopover().queryByRole('button', { name: t('clear') })).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(busca()).toHaveFocus()
+    const antes = linhaAtiva()?.getAttribute('data-value')
+    await user.keyboard('{ArrowDown}')
+    expect(linhaAtiva()?.getAttribute('data-value')).not.toBe(antes)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+    expect(botaoFiltros()).toHaveFocus()
+  })
+
+  test('nível 2 sem busca: "Limpar" pelo teclado devolve o foco à lista; ↓ + Enter marcam e Esc fecha', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ filters: { ...baseFilters, priority: 'HIGH' } })
+    await user.click(botaoFiltros())
+    await user.click(campo('priority'))
+    const limpar = noPopover().getByRole('button', { name: t('clear') })
+    limpar.focus()
+    await user.keyboard('{Enter}')
+    expect(ultima()?.priority).toBe('')
+    expect(noPopover().getByRole('listbox')).toHaveFocus()
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(ultima()?.priority).toBe('MEDIUM')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+    expect(botaoFiltros()).toHaveFocus()
+  })
+
+  test('nível 1: "Limpar tudo" do rodapé pelo teclado devolve o foco à busca; Esc fecha e foca o botão Filtros', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ filters: { ...baseFilters, priority: 'HIGH' } })
+    await user.click(botaoFiltros())
+    const limparTudo = noPopover().getByRole('button', { name: t('filterClearAll') })
+    limparTudo.focus()
+    await user.keyboard('{Enter}')
+    expect(ultima()?.priority).toBe('')
+    expect(noPopover().queryByRole('button', { name: t('filterClearAll') })).toBeNull()
+    expect(busca()).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+    expect(botaoFiltros()).toHaveFocus()
+  })
+
+  test('clicar numa área sem foco dentro do popover (dica do rodapé) não tira o teclado do popover', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(noPopover().getByText(t('filterKeysLevel1')))
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    expect(document.activeElement).not.toBe(document.body)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+    expect(botaoFiltros()).toHaveFocus()
+  })
+})
+
+describe('P6 — refutação: Esc fecha só o popover (M06)', () => {
+  test('o Esc do popover não chega a quem escuta Esc na janela (modal, lightbox ou drawer aberto atrás)', async () => {
+    const fechados: string[] = []
+    // Mesmo padrão do ItemModal/StoryModal/EpicModal: ouvinte de keydown na janela.
+    const modalAtras = (event: KeyboardEvent) => { if (event.key === 'Escape') fechados.push('modal') }
+    window.addEventListener('keydown', modalAtras)
+    try {
+      const user = userEvent.setup()
+      renderBarra()
+      await user.click(botaoFiltros())
+      await user.click(campo('priority'))
+      await user.keyboard('{Escape}')
+      expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+      expect(fechados).toEqual([])
+      // Sanidade: sem o popover, o mesmo Esc chega ao modal.
+      await user.keyboard('{Escape}')
+      expect(fechados).toEqual(['modal'])
+    } finally {
+      window.removeEventListener('keydown', modalAtras)
+    }
+  })
+})
+
+// D3: um campo que não é oferecido em "Campos" (módulos ocultos no projeto,
+// catálogo vazio) pode ter valor gravado — por exemplo, vindo do Azy Agent
+// (set_filters). O chip dele existe, então o popover abre no nível 2 do campo,
+// com o valor marcado e o "Limpar"; o campo também aparece em "Em uso".
+describe('P6 — refutação: campo com valor fora da lista de Campos (D3)', () => {
+  function BarraComMenu({ inicial, filtros, mudancas }: { inicial: FilterMenuState; filtros: BoardFilterState; mudancas: BoardFilterState[] }) {
+    const [menu, setMenu] = useState<FilterMenuState>(inicial)
+    const [filters, setFilters] = useState<BoardFilterState>(filtros)
+    return (
+      <BoardCommandBar
+        {...propsPadrao({ hideModules: true })}
+        filters={filters} onFiltersChange={next => { mudancas.push(next); setFilters(next) }}
+        filterMenu={menu} onFilterMenuChange={setMenu}
+      />
+    )
+  }
+
+  test('módulos ocultos com módulo gravado: o chip abre o nível 2 de Módulo, com o valor marcado, e o Limpar remove', async () => {
+    const user = userEvent.setup()
+    const mudancas: BoardFilterState[] = []
+    render(<BarraComMenu inicial={{ field: 'moduleId' }} filtros={{ ...baseFilters, moduleId: 'module-1' }} mudancas={mudancas} />)
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterModule') }) })).toBeInTheDocument()
+    expect(linha('Pagamentos')).toHaveAttribute('aria-selected', 'true')
+    await user.click(noPopover().getByRole('button', { name: t('clear') }))
+    expect(mudancas[mudancas.length - 1]?.moduleId).toBe('')
+    // Continua no nível 2 do campo (agora sem valor) até o usuário sair dele.
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterModule') }) })).toBeInTheDocument()
+    expect(linha('Pagamentos')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  test('no nível 1, o campo oculto com valor aparece em "Em uso" (como o chip e o contador) e não em "Campos"', async () => {
+    const user = userEvent.setup()
+    render(<BarraComMenu inicial={{ field: null }} filtros={{ ...baseFilters, moduleId: 'module-1' }} mudancas={[]} />)
+    expect(grupo(t('filterGroupInUse')).getAllByRole('option').map(option => option.getAttribute('data-field'))).toEqual(['moduleId'])
+    expect(grupo(t('filterGroupFields')).getAllByRole('option').some(option => option.getAttribute('data-field') === 'moduleId')).toBe(false)
+    await user.click(campo('moduleId'))
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterModule') }) })).toBeInTheDocument()
+  })
+
+  test('campo oculto SEM valor não abre o nível 2 (não há chip para ele)', () => {
+    render(<BarraComMenu inicial={{ field: 'moduleId' }} filtros={baseFilters} mudancas={[]} />)
+    expect(screen.getByRole('dialog', { name: t('filtersMenu') })).toBeInTheDocument()
+  })
+})
+
+// Bônus da refutação: sem centros de custo cadastrados, o nível 2 de Centro de
+// custo mostra o aviso neutro (equivalente à opção desabilitada do select antigo),
+// sem ser clicável, e o sentinela "Sem centro de custo" continua escolhível.
+describe('P6 — refutação: Centro de custo sem cadastro', () => {
+  test('mostra "Nenhum centro de custo cadastrado" sem linha clicável e mantém o sentinela', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ costCenters: [] })
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterCostCenter')))
+    expect(noPopover().getAllByRole('option').map(option => option.getAttribute('data-value'))).toEqual([EMPTY_FILTER_VALUE])
+    expect(noPopover().getByText(t('noCostCenters'))).toBeInTheDocument()
+    expect(noPopover().getByText(t('noCostCenters')).closest('[role="option"], button')).toBeNull()
+    await user.click(linha(t('noCostCenter')))
+    expect(ultima()?.costCenterId).toBe(EMPTY_FILTER_VALUE)
+  })
+})
+
+// Refutação no navegador (P6), item 5: num campo de vários valores com valor já
+// marcado, cada valor mostra a contagem POR FACETA — quantos cards têm aquele
+// valor considerando os OUTROS campos (não a união com o que já está marcado).
+// O rótulo acessível diz isso.
+describe('P6 — refutação: contagem por faceta nos campos de vários valores', () => {
+  test('com Em andamento marcado, Concluída mostra só os cards concluídos (1), não a união (3); o rótulo explica', async () => {
+    const user = userEvent.setup()
+    renderBarra({ filters: { ...baseFilters, status: 'IN_PROGRESS' } })
+    await user.click(botaoFiltros())
+    await user.click(campo('status'))
+    expect(linha(t('statusDone'))).toHaveAccessibleName(`${t('statusDone')}, ${t('filterCardCount', { count: 1 })}`)
+    expect(linha(t('statusInProgress'))).toHaveAccessibleName(`${t('statusInProgress')}, ${t('filterCardCount', { count: 2 })}`)
+    // Texto em pt-BR preso aqui: a contagem é "com este valor, considerando os outros filtros".
+    expect(t('filterCardCount', { count: 1 })).toBe('1 card com este valor, considerando os outros filtros')
+    expect(t('filterCardCount', { count: 3 })).toBe('3 cards com este valor, considerando os outros filtros')
+    // O rápido "Bloqueados" segue a mesma regra: 1 card bloqueado.
+    await user.click(noPopover().getByRole('button', { name: t('filterBack') }))
+    expect(linha(t('filterQuickBlocked'))).toHaveAccessibleName(`${t('filterQuickBlocked')}, ${t('filterCardCount', { count: 1 })}`)
+  })
+})

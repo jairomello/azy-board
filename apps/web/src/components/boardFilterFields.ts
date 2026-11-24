@@ -118,7 +118,7 @@ export interface FilterFieldLabels {
   /** Rótulo do sentinela de vazio dos campos anuláveis ("Sem sprint" …). */
   empty: Record<NullableField, string>
   /** Aviso neutro quando o catálogo está vazio ("Nenhuma sprint" …). */
-  noCatalog: { sprintId: string; versionId: string }
+  noCatalog: { sprintId: string; versionId: string; costCenterId: string }
   priorityValues: Record<string, string>
   statusValues: Record<string, string>
   typeValues: Record<string, string>
@@ -169,7 +169,12 @@ export function describeFilterField(key: FilterFieldKey, catalogs: FilterCatalog
     }
     case 'priority': return { ...base, options: PRIORITY_VALUES.map(value => ({ value, label: labels.priorityValues[value] ?? value })) }
     case 'authorId': return { ...base, person: true, options: withEmpty('authorId', people) }
-    case 'costCenterId': return { ...base, options: withEmpty('costCenterId', catalogs.costCenters.map(center => ({ value: center.id, label: costCenterLabel(center) }))) }
+    // Sem centros cadastrados: aviso neutro, como a opção desabilitada do select antigo.
+    case 'costCenterId': return {
+      ...base,
+      options: withEmpty('costCenterId', catalogs.costCenters.map(center => ({ value: center.id, label: costCenterLabel(center) }))),
+      ...(catalogs.costCenters.length === 0 ? { noCatalogHint: labels.noCatalog.costCenterId } : {}),
+    }
     case 'updatedWithin': return { ...base, options: UPDATED_WITHIN_VALUES.map(value => ({ value, label: labels.updatedValues[value] ?? value })) }
     case 'status': return { ...base, options: STATUS_VALUES.map(value => ({ value, label: labels.statusValues[value] ?? value })) }
     case 'types': return { ...base, options: TYPE_VALUES.map(value => ({ value, label: labels.typeValues[value] ?? value })) }

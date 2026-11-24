@@ -3,13 +3,14 @@
 // fim da linha ficam "+ Filtro" e "Limpar tudo". Os rótulos vêm do i18n (antes
 // chegavam prontos por prop).
 import { screen } from '../test/setup'
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { render, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '../i18n'
 import type { BoardFilterState } from './BoardFilters'
 import { EMPTY_FILTER_VALUE } from '../features/board/model/types'
 import { ActiveFilterChips, type ActiveFilterCatalogs } from './ActiveFilterChips'
+import { CompactFilterSummary } from './CompactFilterSummary'
 import type { FilterFieldKey } from './boardFilterFields'
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'board', ...options })
@@ -127,5 +128,115 @@ describe('ActiveFilterChips', () => {
 
     expect(screen.getByText(t('noSprint'))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: `${t('removeFilter')}: ${t('filterSprint')} ${t('noSprint')}` })).toBeInTheDocument()
+  })
+})
+
+// Refutação do P6: o resumo compacto conta CAMPOS com valor (M12) e, ao editar
+// um chip, fecha e pede o campo ao popover (M11, cenário "Editar pelo resumo
+// compacto").
+describe('CompactFilterSummary', () => {
+  const tresCampos: BoardFilterState = { ...filters, moduleId: 'module-1', types: ['TASK', 'BUG'], status: 'DONE,BLOCKED' }
+
+  test('o número do resumo é a quantidade de campos com valor (3 campos, 5 valores = 3)', () => {
+    render(<CompactFilterSummary filters={tresCampos} catalogs={catalogs} onRemove={noop} />)
+    const resumo = screen.getByRole('button', { name: t('filtersSummary', { count: 3 }) })
+    expect(resumo.textContent).toBe('3')
+  })
+
+  test('editar um chip fecha o resumo e pede aquele campo; "+ Filtro" e "Limpar tudo" também fecham', async () => {
+    const user = userEvent.setup()
+    const chamadas: string[] = []
+    render(
+      <CompactFilterSummary
+        filters={tresCampos} catalogs={catalogs} onRemove={noop}
+        onEdit={(key: FilterFieldKey) => chamadas.push(`edit:${key}`)}
+        onAdd={() => chamadas.push('add')} onClearAll={() => chamadas.push('clear')}
+      />,
+    )
+    const resumo = screen.getByRole('button', { name: t('filtersSummary', { count: 3 }) })
+    const lista = () => screen.queryByRole('list', { name: t('activeFilters') })
+
+    await user.click(resumo)
+    expect(resumo).toHaveAttribute('aria-expanded', 'true')
+    await user.click(within(lista()!).getByRole('button', { name: `${t('filterEdit')}: ${t('filterStatus')} ${t('statusDone')}, ${t('statusBlocked')}` }))
+    expect(chamadas).toEqual(['edit:status'])
+    expect(lista()).toBeNull()
+    expect(resumo).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(resumo)
+    await user.click(screen.getByRole('button', { name: t('filterAdd') }))
+    expect(lista()).toBeNull()
+    await user.click(resumo)
+    await user.click(screen.getByRole('button', { name: t('filterClearAll') }))
+    expect(lista()).toBeNull()
+    expect(chamadas).toEqual(['edit:status', 'add', 'clear'])
+  })
+})
+
+// Refutação no navegador (P6), item 6: a caixa do resumo compacto saía da tela
+// em 768 e 1024 px, deixando "+ Filtro" e chips inalcançáveis. Agora é desenhada
+// no <body> com posição fixa a partir do botão (mesmo cálculo do Exibir e dos
+// Filtros), sempre dentro da tela.
+describe('CompactFilterSummary — caixa dentro da tela', () => {
+  const larguraOriginal = window.innerWidth
+  const alturaOriginal = window.innerHeight
+  const rectOriginal = HTMLElement.prototype.getBoundingClientRect
+  const tresCampos: BoardFilterState = { ...filters, moduleId: 'module-1', types: ['TASK', 'BUG'], status: 'DONE,BLOCKED' }
+  function viewport(largura: number, altura: number) {
+    Object.defineProperty(window, 'innerWidth', { value: largura, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: altura, configurable: true })
+  }
+  function retanguloDoResumo(rect: { left: number; top: number; width: number; height: number }) {
+    HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect(this: HTMLElement) {
+      if (this.getAttribute?.('aria-label') === t('filtersSummary', { count: 3 }) || this.querySelector?.(`button[aria-label="${t('filtersSummary', { count: 3 })}"]`)) {
+        return { x: rect.left, y: rect.top, left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, toJSON: () => ({}) } as DOMRect
+      }
+      return rectOriginal.call(this)
+    }
+  }
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = rectOriginal
+    viewport(larguraOriginal, alturaOriginal)
+  })
+  const caixa = () => screen.getByTestId('compact-filter-summary-panel')
+
+  for (const [largura, esquerdaDoBotao] of [[768, 462], [1024, 534]] as const) {
+    test(`em ${largura} px, com o botão em x=${esquerdaDoBotao}, a caixa fica no <body>, fixa e sem passar da borda direita`, async () => {
+      viewport(largura, 900)
+      retanguloDoResumo({ left: esquerdaDoBotao, top: 10, width: 60, height: 36 })
+      const user = userEvent.setup()
+      const { container } = render(<CompactFilterSummary filters={tresCampos} catalogs={catalogs} onRemove={noop} onAdd={noop} onClearAll={noop} />)
+      await user.click(screen.getByRole('button', { name: t('filtersSummary', { count: 3 }) }))
+      expect(container.contains(caixa())).toBe(false)
+      expect(caixa().parentElement).toBe(document.body)
+      expect(caixa().style.position).toBe('fixed')
+      expect(caixa().style.top).toBe('54px')
+      const esquerda = Number.parseFloat(caixa().style.left)
+      const larguraDaCaixa = Number.parseFloat(caixa().style.width)
+      expect(esquerda).toBeGreaterThanOrEqual(16)
+      expect(esquerda + larguraDaCaixa).toBeLessThanOrEqual(largura - 16)
+      expect(Number(caixa().style.zIndex)).toBeGreaterThan(40)
+    })
+  }
+
+  test('em celular ocupa a largura com 16 px de margem', async () => {
+    viewport(390, 844)
+    retanguloDoResumo({ left: 200, top: 10, width: 60, height: 36 })
+    const user = userEvent.setup()
+    render(<CompactFilterSummary filters={tresCampos} catalogs={catalogs} onRemove={noop} />)
+    await user.click(screen.getByRole('button', { name: t('filtersSummary', { count: 3 }) }))
+    expect(caixa().style.left).toBe('16px')
+    expect(caixa().style.right).toBe('16px')
+  })
+
+  test('clique dentro da caixa (no portal) não fecha; clique fora fecha', async () => {
+    const user = userEvent.setup()
+    render(<CompactFilterSummary filters={tresCampos} catalogs={catalogs} onRemove={noop} />)
+    const resumo = screen.getByRole('button', { name: t('filtersSummary', { count: 3 }) })
+    await user.click(resumo)
+    await user.click(within(caixa()).getByRole('list', { name: t('activeFilters') }))
+    expect(resumo).toHaveAttribute('aria-expanded', 'true')
+    await user.click(document.body)
+    expect(resumo).toHaveAttribute('aria-expanded', 'false')
   })
 })
