@@ -10,6 +10,7 @@ import {
   logout,
   member,
   openBoardOf,
+  openSettingsGroup,
   waitFor,
   webUrl,
   type Journey,
@@ -174,7 +175,7 @@ async function openSettings(page: Page) {
 }
 
 async function createAndDeleteSquad(page: Page, squadName: string) {
-  await page.getByRole('button', { name: 'Membros & Squads' }).click()
+  await openSettingsGroup(page, 'Pessoas')
   await page.getByPlaceholder('Nome do squad').fill(squadName)
   await page.getByRole('button', { name: 'Criar squad' }).click()
   await page.getByText(squadName, { exact: false }).first().waitFor({ timeout: 15_000 })
@@ -187,7 +188,7 @@ async function createAndDeleteSquad(page: Page, squadName: string) {
 }
 
 async function deleteModule(page: Page, moduleName: string) {
-  await page.getByRole('button', { name: 'Módulos' }).click()
+  await openSettingsGroup(page, 'Planejamento e entrega')
   const row = page.getByText(moduleName, { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"justify-between")][1]')
   await row.getByRole('button').last().click()
 

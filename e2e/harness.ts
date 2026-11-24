@@ -199,11 +199,18 @@ export async function createModule(page: Page, moduleName: string) {
   await page.getByRole('heading', { name: 'Novo módulo' }).waitFor({ state: 'detached', timeout: 15_000 })
 }
 
+// P9: Configurações navegam por grupos (Geral, Pessoas, Fluxo de trabalho,
+// Planejamento e entrega, Integrações), com as seções abertas no grupo escolhido.
+export async function openSettingsGroup(page: Page, groupName: string) {
+  await page.getByRole('navigation', { name: 'Seções de configuração' }).getByRole('link', { name: groupName, exact: true }).click()
+  await page.getByRole('main').getByRole('heading', { level: 2, name: groupName, exact: true }).waitFor({ timeout: 15_000 })
+}
+
 export async function deleteColumn(page: Page, columnName: string) {
   await page.getByRole('link', { name: 'Configurações' }).click()
   await page.waitForURL('**/settings', { timeout: 15_000 })
+  await openSettingsGroup(page, 'Fluxo de trabalho')
   // Modo clássico: seção "Colunas"; modo mapeado: editor "Colunas e status".
-  await page.getByRole('button', { name: /^Colunas( e status)?$/ }).click()
   const mappedDelete = page.getByRole('button', { name: `Excluir a coluna ${columnName}`, exact: true })
   if (await mappedDelete.count()) {
     await mappedDelete.click()

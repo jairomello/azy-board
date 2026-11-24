@@ -10,18 +10,23 @@ As configurações determinam como o projeto é organizado, quem participa dele 
 
 ## Acessar as configurações
 
-Na barra lateral, selecione **Configurações**. A página apresenta todas as seções do projeto em accordions e a navegação de retorno fica na própria barra lateral.
+Na barra lateral, selecione **Configurações**. A página tem uma navegação própria com cinco grupos; o grupo escolhido mostra as suas seções abertas, cada uma com título e uma descrição curta. Sob o grupo ativo aparecem atalhos que levam direto a cada seção.
+
+O grupo fica no endereço da página (`#geral`, `#pessoas`, `#fluxo`, `#entrega` e `#integracoes`): dá para enviar o link de um grupo, e o botão voltar do navegador devolve o grupo anterior. Endereço sem grupo, ou com um grupo desconhecido, abre **Geral**.
+
+Para achar uma configuração sem saber o grupo, use **Buscar configuração**: a busca procura no título, na descrição e em palavras-chave de todas as seções (sem diferenciar maiúsculas nem acentos), destaca o termo e indica o grupo de cada resultado.
+
+No celular, os grupos ficam numa faixa horizontal acima do conteúdo; deslize a faixa para ver os demais.
 
 Membros de Equipe não acessam a página. Gerentes, Admins e Root veem as seções, e os controles de administração aparecem conforme o papel da pessoa no projeto.
 
-## Seções da página
+## Grupos e seções
 
-A página reúne dez seções:
-
-- **Formato do board**: alterna entre os modos `HIERARCHICAL` e `SIMPLE`, com confirmação explícita para conversão.
-- **Visibilidade do projeto**: marca o projeto como restrito ou oculto.
-- **Planejamento**: datas de início e término previstas, pontos e horas planejadas e escopo em texto rico.
-- **Fluxo do Board**, **Pessoas e organização** e as demais seções descritas abaixo.
+- **Geral**: **Formato do board** (alterna entre `HIERARCHICAL` e `SIMPLE`, com confirmação explícita para conversão), **Aparência** (ícone e cor do projeto) e **Visibilidade do projeto** (restrito ou oculto).
+- **Pessoas**: **Gerente Geral do Projeto** e **Membros & Squads**.
+- **Fluxo de trabalho**: **Colunas** e **Checklists detalhados**.
+- **Planejamento e entrega**: **Planejamento** (datas de início e término previstas, pontos e horas planejadas e escopo em texto rico), **Módulos** (só em projetos hierárquicos), **Sprints**, **Versões** e **Centros de Custo**.
+- **Integrações**: integração com o Microsoft Teams.
 
 ## Planejamento do projeto (modal)
 
