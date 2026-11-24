@@ -42,7 +42,9 @@ describe('contrato da densidade compacta do Board (card T33)', () => {
 
   test('o resumo reutiliza os chips ativos', async () => {
     const summary = await source('./components/CompactFilterSummary.tsx')
-    expect(summary.includes('normalizeActiveBoardFilters')).toBe(true)
+    // P6: os chips passaram a ser um por campo; o resumo conta os mesmos campos
+    // ativos que geram chip (antes contava a lista normalizada de chips).
+    expect(summary.includes('activeFilterFields(filters).length')).toBe(true)
     expect(summary.includes('ActiveFilterChips')).toBe(true)
     expect(summary.includes("t('filtersSummary'")).toBe(true)
   })

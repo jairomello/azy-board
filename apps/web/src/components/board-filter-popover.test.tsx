@@ -1,0 +1,579 @@
+// P6 — popover Filtros em dois níveis (protótipo aprovado em 2026-11-24).
+// Nível 1: busca "Filtrar por campo ou valor…" com foco, seções Em uso, Rápidos
+// e Campos; digitar filtra campos e valores ("Campo › Valor" alterna direto).
+// Nível 2: cabeçalho com Voltar, nome do campo, "vários valores"/"um valor" e
+// Limpar; busca interna com mais de 6 opções; caixa (vários) ou rádio (um) e a
+// contagem de cards que o valor traria com os demais filtros aplicados.
+// Teclado: ↑/↓, Enter, Backspace (busca vazia volta) e Esc (fecha e devolve o
+// foco ao botão). O popover é desenhado num portal no <body>, com posição fixa.
+import { screen } from '../test/setup'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { fireEvent, render, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState, type ComponentProps } from 'react'
+import i18n from '../i18n'
+import { BoardCommandBar, type FilterMenuState } from './BoardCommandBar'
+import type { BoardFilterState } from './BoardFilters'
+import { EMPTY_FILTER_VALUE } from '../features/board/model/types'
+
+const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'board', ...options })
+
+const baseFilters: BoardFilterState = {
+  moduleId: '', sprintId: '', assigneeId: '', types: [], tagIds: [], versionId: '', priority: '', status: '',
+  authorId: '', costCenterId: '', updatedWithin: '', hideEmptyEpics: false, hideEmptyStories: false, squadId: '',
+  showSubtasks: false, storyDisplay: 'lanes', moduleViewMode: 'hierarchy',
+}
+
+// População de mentira para a contagem: cada card tem status, prioridade,
+// tipo e responsável; os demais campos não recortam nada aqui.
+interface CardFalso { status: string; priority: string; type: 'TASK' | 'BUG'; assigneeId: string | null; updated: boolean }
+const CARDS: CardFalso[] = [
+  { status: 'IN_PROGRESS', priority: 'HIGH', type: 'TASK', assigneeId: 'user-1', updated: true },
+  { status: 'IN_PROGRESS', priority: 'LOW', type: 'BUG', assigneeId: 'user-2', updated: false },
+  { status: 'DONE', priority: 'HIGH', type: 'TASK', assigneeId: null, updated: true },
+  { status: 'BLOCKED', priority: 'HIGH', type: 'BUG', assigneeId: 'user-1', updated: false },
+  { status: 'NOT_STARTED', priority: 'MEDIUM', type: 'TASK', assigneeId: 'user-1', updated: false },
+]
+function contarCards(filters: BoardFilterState): number {
+  const status = filters.status.split(',').filter(Boolean)
+  return CARDS.filter(card =>
+    (!status.length || status.includes(card.status))
+    && (!filters.priority || filters.priority === card.priority)
+    && (!filters.types.length || filters.types.includes(card.type))
+    && (!filters.assigneeId || (filters.assigneeId === EMPTY_FILTER_VALUE ? card.assigneeId === null : filters.assigneeId === card.assigneeId))
+    && (!filters.updatedWithin || card.updated),
+  ).length
+}
+
+type BarProps = ComponentProps<typeof BoardCommandBar>
+const noop = () => {}
+
+const MEMBROS = [
+  { userId: 'user-1', name: 'Ana Souza' }, { userId: 'user-2', name: 'Bruno Lima' }, { userId: 'user-3', name: 'Carla Dias' },
+  { userId: 'user-4', name: 'Diego Reis' }, { userId: 'user-5', name: 'Elisa Prado' }, { userId: 'user-6', name: 'Fábio Nunes' },
+]
+
+function propsPadrao(overrides: Partial<BarProps> = {}): BarProps {
+  return {
+    view: 'kanban', onViewChange: noop, density: 'comfortable', onDensityChange: noop,
+    modules: [{ id: 'module-1', name: 'Pagamentos' }], boardMode: 'HIERARCHICAL',
+    sprints: [{ id: 'sprint-1', name: 'Sprint 1', status: 'OPEN' }],
+    members: MEMBROS,
+    squads: [{ id: 'squad-1', name: 'Squad A' }, { id: 'squad-2', name: 'Squad B' }],
+    tags: [{ id: 'tag-1', name: 'Urgente', color: '#f00' }, { id: 'tag-2', name: 'Débito técnico', color: '#00f' }],
+    versions: [{ id: 'version-1', name: 'v1' }],
+    costCenters: [{ id: 'cc-1', code: 'CC1', description: 'Operações', sortOrder: 0 }],
+    filters: baseFilters, onFiltersChange: noop,
+    onExpandAll: noop, onCollapseAll: noop, onOpenArchived: noop, onCreate: noop,
+    currentUserId: 'user-1',
+    countCardsForFilters: contarCards,
+    ...overrides,
+  }
+}
+
+function BarraComEstado({ overrides, mudancas }: { overrides: Partial<BarProps>; mudancas: BoardFilterState[] }) {
+  const [filters, setFilters] = useState(overrides.filters ?? baseFilters)
+  return (
+    <BoardCommandBar
+      {...propsPadrao(overrides)}
+      filters={filters}
+      onFiltersChange={next => { mudancas.push(next); setFilters(next) }}
+    />
+  )
+}
+
+function renderBarra(overrides: Partial<BarProps> = {}) {
+  const mudancas: BoardFilterState[] = []
+  const resultado = render(<BarraComEstado overrides={overrides} mudancas={mudancas} />)
+  return { ...resultado, mudancas, ultima: () => mudancas[mudancas.length - 1] }
+}
+
+const botaoFiltros = () => screen.getByRole('button', { name: /^Filtros/ })
+const popover = () => screen.getByTestId('board-filter-popover')
+const noPopover = () => within(popover())
+const busca = () => noPopover().getByRole('searchbox')
+// Linha pelo rótulo exato; a contagem, quando existe, vem depois de ", ".
+const linha = (rotulo: string) => noPopover().getByRole('option', { name: (nome: string) => nome === rotulo || nome.startsWith(`${rotulo}, `) })
+const consultaLinha = (rotulo: string) => noPopover().queryByRole('option', { name: (nome: string) => nome === rotulo || nome.startsWith(`${rotulo}, `) })
+const grupo = (nome: string) => within(noPopover().getByRole('group', { name: nome }))
+// Linha de um campo pela chave (o nome acessível inclui o resumo quando o campo está em uso).
+const campo = (chave: string) => noPopover().getAllByRole('option').find(option => option.getAttribute('data-field') === chave)!
+const linhaAtiva = () => noPopover().getAllByRole('option').find(option => option.getAttribute('data-active') === 'true')
+
+beforeEach(async () => {
+  await i18n.changeLanguage('pt-BR')
+})
+
+describe('P6 — nível 1: busca, Em uso, Rápidos e Campos', () => {
+  test('abre com foco na busca "Filtrar por campo ou valor…" e lista os campos do painel antigo', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    expect(busca()).toHaveFocus()
+    expect(busca()).toHaveAttribute('placeholder', t('filterSearchPlaceholder'))
+    expect(t('filterSearchPlaceholder')).toBe('Filtrar por campo ou valor…')
+    const campos = grupo(t('filterGroupFields')).getAllByRole('option').map(option => option.getAttribute('data-field'))
+    expect(campos).toEqual(['squadId', 'moduleId', 'sprintId', 'assigneeId', 'versionId', 'priority', 'authorId', 'costCenterId', 'updatedWithin', 'status', 'types', 'tagIds'])
+    // Sem filtro: não há "Em uso" nem "Limpar tudo".
+    expect(noPopover().queryByRole('group', { name: t('filterGroupInUse') })).toBeNull()
+    expect(noPopover().queryByRole('button', { name: t('filterClearAll') })).toBeNull()
+    // Rodapé com a dica de teclado.
+    expect(popover().textContent).toContain(t('filterKeysLevel1'))
+  })
+
+  test('campos com valor vão para "Em uso" com o resumo do valor e saem de "Campos"', async () => {
+    const user = userEvent.setup()
+    renderBarra({ filters: { ...baseFilters, priority: 'HIGH', status: 'IN_PROGRESS,BLOCKED' } })
+    await user.click(botaoFiltros())
+    const emUso = grupo(t('filterGroupInUse'))
+    const linhas = emUso.getAllByRole('option')
+    expect(linhas.map(option => option.getAttribute('data-field'))).toEqual(['priority', 'status'])
+    expect(linhas[0]!.textContent).toContain(t('priorityHigh'))
+    expect(linhas[1]!.textContent).toContain(t('filterNValues', { count: 2 }))
+    const campos = grupo(t('filterGroupFields')).getAllByRole('option').map(option => option.getAttribute('data-field'))
+    expect(campos).not.toContain('priority')
+    expect(campos).not.toContain('status')
+    expect(noPopover().getByRole('button', { name: t('filterClearAll') })).toBeInTheDocument()
+  })
+
+  test('projeto sem squads, módulos, membros e tags: esses campos não aparecem (regra do painel antigo)', async () => {
+    const user = userEvent.setup()
+    renderBarra({ squads: [], modules: [], members: [], tags: [] })
+    await user.click(botaoFiltros())
+    const campos = grupo(t('filterGroupFields')).getAllByRole('option').map(option => option.getAttribute('data-field'))
+    expect(campos).toEqual(['sprintId', 'versionId', 'priority', 'costCenterId', 'updatedWithin', 'status', 'types'])
+    // Sem membros também não há "Atribuídos a mim".
+    expect(consultaLinha(t('filterQuickMine'))).toBeNull()
+  })
+
+  test('módulos ocultos no projeto: o campo Módulo não aparece', async () => {
+    const user = userEvent.setup()
+    renderBarra({ hideModules: true })
+    await user.click(botaoFiltros())
+    expect(noPopover().queryAllByRole('option').some(option => option.getAttribute('data-field') === 'moduleId')).toBe(false)
+  })
+
+  test('Rápidos: Atribuídos a mim, Atualizados no último dia e Bloqueados alternam o valor correspondente', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ filters: { ...baseFilters, status: 'DONE' } })
+    await user.click(botaoFiltros())
+    const rapidos = grupo(t('filterGroupQuick')).getAllByRole('option')
+    expect(rapidos.map(option => option.getAttribute('data-quick'))).toEqual(['mine', 'updated', 'blocked'])
+
+    await user.click(linha(t('filterQuickMine')))
+    expect(ultima()?.assigneeId).toBe('user-1')
+    expect(linha(t('filterQuickMine'))).toHaveAttribute('aria-selected', 'true')
+    await user.click(linha(t('filterQuickMine')))
+    expect(ultima()?.assigneeId).toBe('')
+
+    await user.click(linha(t('filterQuickUpdated')))
+    expect(ultima()?.updatedWithin).toBe('1d')
+
+    // Bloqueados soma ao status múltiplo (não substitui) e desmarca só ele.
+    await user.click(linha(t('filterQuickBlocked')))
+    expect(ultima()?.status).toBe('DONE,BLOCKED')
+    await user.click(linha(t('filterQuickBlocked')))
+    expect(ultima()?.status).toBe('DONE')
+    // O popover segue aberto no nível 1.
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  test('Atribuídos a mim só aparece quando há usuário logado que é membro do projeto', async () => {
+    const user = userEvent.setup()
+    renderBarra({ currentUserId: null })
+    await user.click(botaoFiltros())
+    expect(consultaLinha(t('filterQuickMine'))).toBeNull()
+    expect(linha(t('filterQuickUpdated'))).toBeInTheDocument()
+  })
+
+  test('usuário logado que não é membro do projeto: sem "Atribuídos a mim" (não grava um responsável desconhecido)', async () => {
+    const user = userEvent.setup()
+    renderBarra({ currentUserId: 'user-de-fora' })
+    await user.click(botaoFiltros())
+    expect(consultaLinha(t('filterQuickMine'))).toBeNull()
+    expect(grupo(t('filterGroupQuick')).getAllByRole('option').map(option => option.getAttribute('data-quick'))).toEqual(['updated', 'blocked'])
+  })
+
+  test('os rápidos mostram a contagem de cards que trariam', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    // Ana (user-1) tem 3 cards; 2 atualizados; 1 bloqueado.
+    expect(linha(t('filterQuickMine'))).toHaveAccessibleName(`${t('filterQuickMine')}, ${t('filterCardCount', { count: 3 })}`)
+    expect(linha(t('filterQuickUpdated'))).toHaveAccessibleName(`${t('filterQuickUpdated')}, ${t('filterCardCount', { count: 2 })}`)
+    expect(linha(t('filterQuickBlocked'))).toHaveAccessibleName(`${t('filterQuickBlocked')}, ${t('filterCardCount', { count: 1 })}`)
+  })
+
+  test('digitar filtra campos e valores; "Campo › Valor" alterna o valor sem trocar de nível', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra()
+    await user.click(botaoFiltros())
+    await user.type(busca(), 'bloq')
+    // Sem acento também casa ("bloq" → "Bloqueada").
+    const valores = grupo(t('filterGroupValues')).getAllByRole('option')
+    expect(valores.map(option => option.textContent)).toContain(`${t('filterStatus')} › ${t('statusBlocked')}${1}`)
+    await user.click(valores.find(option => option.getAttribute('data-value') === 'BLOCKED')!)
+    expect(ultima()?.status).toBe('BLOCKED')
+    // Continua no nível 1, com a busca preservada.
+    expect(busca()).toHaveValue('bloq')
+    expect(noPopover().queryByRole('button', { name: t('filterBack') })).toBeNull()
+
+    await user.clear(busca())
+    await user.type(busca(), 'priori')
+    expect(grupo(t('filterGroupFields')).getAllByRole('option').map(option => option.getAttribute('data-field'))).toEqual(['priority'])
+  })
+
+  test('a busca ignora maiúsculas e acentos e avisa quando nada casa', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.type(busca(), 'FABIO')
+    const valores = grupo(t('filterGroupValues')).getAllByRole('option').map(option => option.getAttribute('data-value'))
+    // Fábio aparece como Responsável e como Autor.
+    expect(valores).toEqual(['user-6', 'user-6'])
+    await user.clear(busca())
+    await user.type(busca(), 'zzz')
+    expect(popover().textContent).toContain(t('filterNoMatch', { query: 'zzz' }))
+  })
+
+  test('Limpar tudo zera os filtros de conteúdo e preserva as preferências de exibição', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ filters: { ...baseFilters, priority: 'HIGH', tagIds: ['tag-1'], showSubtasks: true, storyDisplay: 'cards' } })
+    await user.click(botaoFiltros())
+    await user.click(noPopover().getByRole('button', { name: t('filterClearAll') }))
+    expect(ultima()).toEqual({ ...baseFilters, showSubtasks: true, storyDisplay: 'cards' })
+  })
+})
+
+describe('P6 — nível 2: valores do campo', () => {
+  test('escolher um campo abre o nível 2 com Voltar, nome do campo e "um valor"; Voltar retorna ao nível 1', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterPriority')))
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterPriority') }) })).toBeInTheDocument()
+    expect(popover().textContent).toContain(t('filterSingleHint'))
+    // 4 opções: sem busca interna; o foco fica na própria lista.
+    expect(noPopover().queryByRole('searchbox')).toBeNull()
+    expect(noPopover().getByRole('listbox')).toHaveFocus()
+    expect(noPopover().getAllByRole('option').map(option => option.getAttribute('data-value'))).toEqual(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
+    // Sem valor no campo: sem "Limpar" do campo.
+    expect(noPopover().queryByRole('button', { name: t('clear') })).toBeNull()
+
+    await user.click(noPopover().getByRole('button', { name: t('filterBack') }))
+    expect(busca()).toHaveFocus()
+  })
+
+  test('um valor: rádio; escolher outro substitui e escolher o mesmo desmarca', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterPriority')))
+    expect(noPopover().getByRole('listbox')).not.toHaveAttribute('aria-multiselectable', 'true')
+    await user.click(linha(t('priorityHigh')))
+    expect(ultima()?.priority).toBe('HIGH')
+    expect(linha(t('priorityHigh'))).toHaveAttribute('aria-selected', 'true')
+    expect(linha(t('priorityHigh')).querySelector('[data-indicator="radio"]')).not.toBeNull()
+    await user.click(linha(t('priorityLow')))
+    expect(ultima()?.priority).toBe('LOW')
+    expect(linha(t('priorityHigh'))).toHaveAttribute('aria-selected', 'false')
+    await user.click(linha(t('priorityLow')))
+    expect(ultima()?.priority).toBe('')
+  })
+
+  test('vários valores: caixa; "vários valores", acumula e desmarca só o clicado; Limpar do campo zera só ele', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ filters: { ...baseFilters, priority: 'HIGH' } })
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterStatus')))
+    expect(popover().textContent).toContain(t('filterMultiHint'))
+    expect(noPopover().getByRole('listbox')).toHaveAttribute('aria-multiselectable', 'true')
+    await user.click(linha(t('statusInProgress')))
+    await user.click(linha(t('statusBlocked')))
+    expect(ultima()?.status).toBe('IN_PROGRESS,BLOCKED')
+    expect(linha(t('statusInProgress')).querySelector('[data-indicator="checkbox"]')).not.toBeNull()
+    await user.click(linha(t('statusInProgress')))
+    expect(ultima()?.status).toBe('BLOCKED')
+
+    await user.click(noPopover().getByRole('button', { name: t('clear') }))
+    expect(ultima()?.status).toBe('')
+    expect(ultima()?.priority).toBe('HIGH')
+  })
+
+  test('cada valor mostra a contagem com os demais filtros aplicados; valor com 0 fica esmaecido mas clicável', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ filters: { ...baseFilters, priority: 'HIGH', status: 'DONE' } })
+    await user.click(botaoFiltros())
+    // Status está em uso: o nome da linha traz o resumo ("Status: Concluída").
+    expect(campo('status')).toHaveAccessibleName(`${t('filterStatus')}: ${t('statusDone')}`)
+    await user.click(campo('status'))
+    // Com prioridade HIGH: 1 em andamento, 1 concluída, 1 bloqueada, 0 não iniciada
+    // (sem a prioridade seriam 2 em andamento e 1 não iniciada).
+    expect(linha(t('statusInProgress'))).toHaveAccessibleName(`${t('statusInProgress')}, ${t('filterCardCount', { count: 1 })}`)
+    expect(linha(t('statusDone'))).toHaveAccessibleName(`${t('statusDone')}, ${t('filterCardCount', { count: 1 })}`)
+    expect(linha(t('statusBlocked'))).toHaveAccessibleName(`${t('statusBlocked')}, ${t('filterCardCount', { count: 1 })}`)
+    expect(linha(t('statusNotStarted'))).toHaveAccessibleName(`${t('statusNotStarted')}, ${t('filterCardCount', { count: 0 })}`)
+    expect(linha(t('statusNotStarted'))).toHaveAttribute('data-zero', 'true')
+    expect(linha(t('statusNotStarted')).className).toContain('opacity-50')
+    expect(linha(t('statusDone'))).not.toHaveAttribute('data-zero')
+    expect(linha(t('statusDone')).className).not.toContain('opacity-50')
+    // O valor com 0 continua clicável; marcar não muda a contagem de outro status
+    // (a conta é "só esse valor no campo", somado aos demais campos).
+    await user.click(linha(t('statusNotStarted')))
+    expect(ultima()?.status).toBe('DONE,NOT_STARTED')
+    expect(linha(t('statusBlocked'))).toHaveAccessibleName(`${t('statusBlocked')}, ${t('filterCardCount', { count: 1 })}`)
+  })
+
+  test('a contagem é memoizada por abertura de nível: alternar valores do campo não reconta', async () => {
+    const user = userEvent.setup()
+    const chamadas: BoardFilterState[] = []
+    renderBarra({ countCardsForFilters: filters => { chamadas.push(filters); return contarCards(filters) } })
+    await user.click(botaoFiltros())
+    chamadas.length = 0
+    await user.click(linha(t('filterStatus')))
+    expect(chamadas).toHaveLength(7)
+    expect(chamadas.map(filters => filters.status)).toEqual(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED'])
+    await user.click(linha(t('statusDone')))
+    await user.click(linha(t('statusBlocked')))
+    expect(chamadas).toHaveLength(7)
+    // Mudar outro campo muda a população: aí sim reconta.
+    await user.click(noPopover().getByRole('button', { name: t('filterBack') }))
+    chamadas.length = 0
+    await user.click(linha(t('filterQuickMine')))
+    await user.click(campo('status'))
+    expect(chamadas.length).toBeGreaterThanOrEqual(7)
+    expect(chamadas.every(filters => filters.assigneeId === 'user-1')).toBe(true)
+  })
+
+  test('sem função de contagem, as linhas não mostram número', async () => {
+    const user = userEvent.setup()
+    renderBarra({ countCardsForFilters: undefined })
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterPriority')))
+    expect(linha(t('priorityHigh'))).toHaveAccessibleName(t('priorityHigh'))
+  })
+
+  test('mais de 6 opções: busca interna "Buscar em …" com foco, filtrando os valores', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterAssignee')))
+    // Não atribuído + 6 membros = 7 opções.
+    expect(busca()).toHaveFocus()
+    expect(busca()).toHaveAttribute('placeholder', t('filterValueSearchPlaceholder', { field: t('filterAssignee').toLocaleLowerCase() }))
+    await user.type(busca(), 'nao')
+    expect(noPopover().getAllByRole('option').map(option => option.getAttribute('data-value'))).toEqual([EMPTY_FILTER_VALUE])
+    await user.clear(busca())
+    await user.type(busca(), 'xyz')
+    expect(popover().textContent).toContain(t('filterNoValueMatch', { query: 'xyz' }))
+  })
+
+  test('sentinelas de vazio no topo dos campos anuláveis; sem catálogo, o aviso neutro aparece sem ser clicável', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra({ sprints: [], versions: [] })
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterSprint')))
+    expect(noPopover().getAllByRole('option').map(option => option.getAttribute('data-value'))).toEqual([EMPTY_FILTER_VALUE])
+    expect(popover().textContent).toContain(t('noSprints'))
+    await user.click(linha(t('noSprint')))
+    expect(ultima()?.sprintId).toBe(EMPTY_FILTER_VALUE)
+    await user.click(noPopover().getByRole('button', { name: t('filterBack') }))
+    await user.click(linha(t('filterVersion')))
+    expect(popover().textContent).toContain(t('noVersions'))
+  })
+})
+
+describe('P6 — teclado', () => {
+  test('↑/↓ movem a linha ativa (com volta), Enter abre o campo e marca o valor', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra()
+    await user.click(botaoFiltros())
+    // A primeira linha começa ativa: o primeiro rápido.
+    expect(linhaAtiva()?.getAttribute('data-quick')).toBe('mine')
+    expect(busca()).toHaveAttribute('aria-activedescendant', linhaAtiva()!.id)
+    await user.keyboard('{ArrowDown}')
+    expect(linhaAtiva()?.getAttribute('data-quick')).toBe('updated')
+    await user.keyboard('{ArrowUp}{ArrowUp}')
+    // Volta para a última linha (último campo: Tags).
+    expect(linhaAtiva()?.getAttribute('data-field')).toBe('tagIds')
+    await user.keyboard('{ArrowDown}')
+    expect(linhaAtiva()?.getAttribute('data-quick')).toBe('mine')
+
+    // Busca "prio" + Enter abre Prioridade; ↓↓ + Enter marca Alta.
+    await user.type(busca(), 'prio')
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterPriority') }) })).toBeInTheDocument()
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(ultima()?.priority).toBe('HIGH')
+  })
+
+  test('Backspace com a busca vazia volta ao nível 1; com texto apaga o texto', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterStatus')))
+    await user.type(busca(), 'b')
+    await user.keyboard('{Backspace}')
+    expect(busca()).toHaveValue('')
+    expect(noPopover().getByRole('button', { name: t('filterBack') })).toBeInTheDocument()
+    await user.keyboard('{Backspace}')
+    expect(noPopover().queryByRole('button', { name: t('filterBack') })).toBeNull()
+    expect(busca()).toHaveFocus()
+    // No nível 1, Backspace com busca vazia não fecha o popover.
+    await user.keyboard('{Backspace}')
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  test('Backspace no nível 2 sem busca interna (foco na lista) também volta', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterPriority')))
+    await user.keyboard('{Backspace}')
+    expect(busca()).toHaveFocus()
+  })
+
+  test('Esc fecha o popover e devolve o foco ao botão Filtros (nos dois níveis)', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'false')
+    expect(botaoFiltros()).toHaveFocus()
+
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterPriority')))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+    expect(botaoFiltros()).toHaveFocus()
+  })
+
+  test('reabrir começa no nível 1 com a busca vazia', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.type(busca(), 'sta')
+    await user.click(botaoFiltros())
+    await user.click(botaoFiltros())
+    expect(busca()).toHaveValue('')
+  })
+})
+
+describe('P6 — popover aberto por fora (chip) e controlado', () => {
+  function BarraControlada({ inicial }: { inicial: FilterMenuState }) {
+    const [menu, setMenu] = useState<FilterMenuState>(inicial)
+    const [filters, setFilters] = useState<BoardFilterState>({ ...baseFilters, status: 'DONE' })
+    return (
+      <div>
+        {/* Como o chip do BoardScreen: abre o campo e, se ele já está aberto, fecha. */}
+        <button type="button" data-board-filter-trigger onClick={() => setMenu(atual => atual?.field === 'status' ? null : { field: 'status' })}>chip</button>
+        <span data-testid="estado">{menu === null ? 'fechado' : menu.field ?? 'nivel-1'}</span>
+        <BoardCommandBar {...propsPadrao()} filters={filters} onFiltersChange={setFilters} filterMenu={menu} onFilterMenuChange={setMenu} />
+      </div>
+    )
+  }
+
+  test('abre direto no nível 2 do campo pedido e informa a troca de nível', async () => {
+    const user = userEvent.setup()
+    render(<BarraControlada inicial={{ field: 'status' }} />)
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterStatus') }) })).toBeInTheDocument()
+    expect(linha(t('statusDone'))).toHaveAttribute('aria-selected', 'true')
+    await user.click(noPopover().getByRole('button', { name: t('filterBack') }))
+    expect(screen.getByTestId('estado').textContent).toBe('nivel-1')
+    await user.keyboard('{Escape}')
+    expect(screen.getByTestId('estado').textContent).toBe('fechado')
+  })
+
+  test('clicar num gatilho marcado (chip) não conta como clique fora: o chip do campo aberto fecha o popover', async () => {
+    const user = userEvent.setup()
+    render(<BarraControlada inicial={null} />)
+    await user.click(screen.getByRole('button', { name: 'chip' }))
+    expect(screen.getByTestId('estado').textContent).toBe('status')
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    // Se o mousedown no chip fechasse o popover, o clique o reabriria.
+    await user.click(screen.getByRole('button', { name: 'chip' }))
+    expect(screen.getByTestId('estado').textContent).toBe('fechado')
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('abrir os Filtros por fora fecha o Exibir (mesmo sem clique fora, como pelo teclado)', async () => {
+    const user = userEvent.setup()
+    render(<BarraControlada inicial={null} />)
+    await user.click(screen.getByRole('button', { name: t('displayMenu') }))
+    expect(screen.getByTestId('board-display-menu')).toBeInTheDocument()
+    screen.getByRole('button', { name: 'chip' }).focus()
+    await user.keyboard('{Enter}')
+    expect(screen.queryByTestId('board-display-menu')).toBeNull()
+    expect(popover()).toBeInTheDocument()
+  })
+})
+
+describe('P6 — popover em portal com posição fixa, dentro da tela', () => {
+  const larguraOriginal = window.innerWidth
+  const alturaOriginal = window.innerHeight
+  const rectOriginal = HTMLElement.prototype.getBoundingClientRect
+  function viewport(largura: number, altura: number) {
+    Object.defineProperty(window, 'innerWidth', { value: largura, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: altura, configurable: true })
+  }
+  function retanguloDoBotaoFiltros(rect: { left: number; top: number; width: number; height: number }) {
+    HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect(this: HTMLElement) {
+      if (this.querySelector?.('button[aria-expanded]')?.textContent?.startsWith(t('filtersMenu'))) {
+        return { x: rect.left, y: rect.top, left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, toJSON: () => ({}) } as DOMRect
+      }
+      return rectOriginal.call(this)
+    }
+  }
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = rectOriginal
+    viewport(larguraOriginal, alturaOriginal)
+  })
+
+  test('é desenhado fora da barra, direto no body, acima do Azy Agent (z-40)', async () => {
+    const user = userEvent.setup()
+    const { container } = renderBarra()
+    await user.click(botaoFiltros())
+    expect(container.contains(popover())).toBe(false)
+    expect(popover().parentElement).toBe(document.body)
+    expect(popover().style.position).toBe('fixed')
+    expect(Number(popover().style.zIndex)).toBeGreaterThan(40)
+  })
+
+  test('em celular ocupa a largura com 16 px de margem e cabe na altura, com rolagem só na lista', async () => {
+    viewport(390, 667)
+    retanguloDoBotaoFiltros({ left: 120, top: 100, width: 90, height: 36 })
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    expect(popover().style.left).toBe('16px')
+    expect(popover().style.right).toBe('16px')
+    expect(popover().style.top).toBe('144px')
+    expect(popover().style.maxHeight).toBe('507px')
+    expect(noPopover().getByRole('listbox').className).toContain('overflow-y-auto')
+  })
+
+  test('no desktop alinha ao botão e não passa da borda direita', async () => {
+    viewport(1024, 768)
+    retanguloDoBotaoFiltros({ left: 900, top: 10, width: 90, height: 36 })
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    // 1024 − 360 − 16 = 648.
+    expect(popover().style.left).toBe('648px')
+    expect(popover().style.width).toBe('360px')
+    expect(popover().style.top).toBe('54px')
+  })
+
+  test('clique dentro não fecha; clique fora fecha', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    fireEvent.mouseDown(linha(t('filterPriority')))
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.mouseDown(document.body)
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
+  })
+})

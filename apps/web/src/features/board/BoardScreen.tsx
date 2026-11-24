@@ -33,18 +33,20 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { Layers, Loader2 } from 'lucide-react'
 import { invalidateTree } from '../../lib/queryKeys'
-import { countActiveBoardFilters } from '../../components/BoardFilters'
+import { clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from '../../components/BoardFilters'
 import { KanbanCard } from '../../components/KanbanCard'
 import type { EpicData } from '../../components/EpicModal'
 import type { StoryData } from '../../components/StoryModal'
-import { ActiveFilterChips, removeActiveBoardFilter, type ActiveFilterKey } from '../../components/ActiveFilterChips'
+import { ActiveFilterChips } from '../../components/ActiveFilterChips'
 import { CompactFilterSummary } from '../../components/CompactFilterSummary'
+import { clearFilterField, restoreFilterField, restorePopulationFilters, type FilterFieldKey } from '../../components/boardFilterFields'
+import { useBoardFilterLabels } from '../../components/useBoardFilterLabels'
 import { useToast } from '../../components/Toast'
 import { api } from '../../lib/api'
 import type { TreeActionContext } from '../../pages/TreeViewPage'
 import { useAuth } from '../../contexts/AuthContext'
 import { AppShell } from '../../components/AppShell'
-import { BoardCommandBar } from '../../components/BoardCommandBar'
+import { BoardCommandBar, type FilterMenuState } from '../../components/BoardCommandBar'
 
 import { BoardContextHeader, BoardStatusRail } from '../../components/BoardContext'
 import { countsForProgress, isProgressLeafType, itemsAdvance, type ItemType } from '@azy-board/domain'
@@ -200,6 +202,9 @@ export default function BoardPage() {
     setView(next)
     persistBoardView(projectId, next)
   }, [projectId, setView])
+  // P6 — popover Filtros (nível 1 ou campo do nível 2), aberto pela barra ou pelos chips.
+  const [filterMenu, setFilterMenu] = useState<FilterMenuState>(null)
+  const filterLabels = useBoardFilterLabels()
   // T92 — busca no header, independente da visão. Não entra em BoardFilterState:
   // limpar a busca restaura a visão filtrada sem mexer nos filtros.
   const [searchQuery, setSearchQuery] = useState('')
@@ -410,6 +415,13 @@ export default function BoardPage() {
   const boardCards = useMemo(() => selectBoardCards({
     allItems: scopedAllItems, filters, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery,
   }), [scopedAllItems, filters, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery])
+
+  // P6 — quantos cards o board mostraria com outros filtros: a mesma população
+  // dos cards (recorte fixado, busca do cabeçalho, visibilidade e preferências),
+  // só trocando o estado de filtros. O popover conta cada valor com isto.
+  const countCardsForFilters = useCallback((next: BoardFilterState) => selectBoardCards({
+    allItems: scopedAllItems, filters: next, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery,
+  }).length, [scopedAllItems, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery])
 
   // B19 — população de progresso: folhas de qualquer tipo, com os mesmos filtros dos cards.
   // Alimenta cabeçalho, módulos e lanes para baterem com a árvore e o dashboard.
@@ -671,18 +683,28 @@ export default function BoardPage() {
   const hasNoLanes = scopedAllItems.length === 0
   const noSearchResults = searchActive && allDisplayed.length === 0 && !hasNoLanes
 
-  const activeFilterLabels = {
-    filterLabel: tBoard('activeFilters'), module: tBoard('filterModule'), sprint: tBoard('filterSprint'), version: tBoard('filterVersion'),
-    squad: tBoard('filterSquad'), assignee: tBoard('filterAssignee'), author: tBoard('filterAuthor'), costCenter: tBoard('filterCostCenter'),
-    sprintEmpty: tBoard('noSprint'), versionEmpty: tBoard('noVersion'), assigneeEmpty: tBoard('unassigned'), authorEmpty: tBoard('noAuthor'), costCenterEmpty: tBoard('noCostCenter'),
-    priority: tBoard('filterPriority'), status: tBoard('filterStatus'), type: tBoard('filterType'), tag: tBoard('filterTag'),
-    updated: tBoard('filterUpdated'),
-    updatedValues: { '1d': tBoard('recentLastDay'), '2d': tBoard('recent2d'), '3d': tBoard('recent3d'), '5d': tBoard('recent5d'), '1w': tBoard('recentWeek'), '1m': tBoard('recentMonth'), 'current-sprint': tBoard('recentCurrentSprint') },
-    hideEmptyEpics: view === 'tree' ? tBoard('hideEmptyBranches') : tBoard('hideEmptyEpics'), hideEmptyStories: tBoard('hideEmptyStories'), showSubtasks: tBoard('showSubtasks'),
-    storyDisplay: tBoard('storyDisplay'), moduleViewMode: tBoard('moduleViewMode'), typeValues: { TASK: tBoard('typeTask'), BUG: tBoard('typeBug') },
-    priorityValues: { LOW: tBoard('priorityLow'), MEDIUM: tBoard('priorityMedium'), HIGH: tBoard('priorityHigh'), CRITICAL: tBoard('priorityCritical') },
-    statusValues: { NOT_STARTED: tBoard('statusNotStarted'), PLANNED: tBoard('statusPlanned'), IN_PROGRESS: tBoard('statusInProgress'), IN_HOMOLOGATION: tBoard('statusInHomologation'), BLOCKED: tBoard('statusBlocked'), DONE: tBoard('statusDone'), CANCELLED: tBoard('statusCancelled') },
-    storyDisplayCards: tBoard('storyDisplayCards'), moduleViewTabs: tBoard('moduleViewTabs'), enabled: tBoard('enabled'), remove: tBoard('removeFilter'),
+  // P6 — chips por campo: clicar abre o campo no popover (de novo no mesmo
+  // campo, fecha); o × remove o campo inteiro e o toast oferece Desfazer, que
+  // devolve só aquele campo por cima do estado atual.
+  const filterCatalogs = { modules, sprints, versions: projectVersions, squads: projectSquads, members, tags: projectTags, costCenters: projectCostCenters }
+  const editFilterField = (field: FilterFieldKey) => setFilterMenu(current => current?.field === field ? null : { field })
+  const openFilterList = () => setFilterMenu(current => current && current.field === null ? null : { field: null })
+  const removeFilterField = (field: FilterFieldKey) => {
+    const previous = filters
+    setFilters(clearFilterField(previous, field))
+    if (filterMenu?.field === field) setFilterMenu(null)
+    toast(tBoard('filterRemovedToast', { field: filterLabels.fields[field] }), 'success', {
+      durationMs: 7000,
+      action: { label: tBoard('undo'), onClick: () => setFilters(current => restoreFilterField(current, field, previous)) },
+    })
+  }
+  const clearAllFilters = () => {
+    const previous = filters
+    setFilters(clearBoardFilters(previous))
+    toast(tBoard('filtersClearedToast'), 'success', {
+      durationMs: 7000,
+      action: { label: tBoard('undo'), onClick: () => setFilters(current => restorePopulationFilters(current, previous)) },
+    })
   }
 
   return (
@@ -734,6 +756,10 @@ export default function BoardPage() {
            costCenters={projectCostCenters}
            filters={filters}
           onFiltersChange={setFilters}
+          currentUserId={user?.id ?? null}
+          countCardsForFilters={countCardsForFilters}
+          filterMenu={filterMenu}
+          onFilterMenuChange={setFilterMenu}
            onExpandAll={() => {
             setCollapsedModules(new Set())
             setCollapsedEpics(new Set())
@@ -758,10 +784,12 @@ export default function BoardPage() {
           compactFilters={density === 'compact' ? (
             <CompactFilterSummary
               filters={filters}
-              catalogs={{ modules, sprints, versions: projectVersions, squads: projectSquads, members, tags: projectTags, costCenters: projectCostCenters }}
-              labels={activeFilterLabels}
-              visualContext={{ isSimpleBoard, view: view === 'tree' ? 'tree' : 'kanban' }}
-              onRemove={(key: ActiveFilterKey, value) => setFilters(previous => removeActiveBoardFilter(previous, key, value))}
+              catalogs={filterCatalogs}
+              onRemove={removeFilterField}
+              onEdit={editFilterField}
+              onAdd={openFilterList}
+              onClearAll={clearAllFilters}
+              editingField={filterMenu?.field ?? null}
             />
           ) : undefined}
         />
@@ -784,10 +812,12 @@ export default function BoardPage() {
         {density !== 'compact' && (
           <ActiveFilterChips
             filters={filters}
-            catalogs={{ modules, sprints, versions: projectVersions, squads: projectSquads, members, tags: projectTags, costCenters: projectCostCenters }}
-            labels={activeFilterLabels}
-            visualContext={{ isSimpleBoard, view: view === 'tree' ? 'tree' : 'kanban' }}
-            onRemove={(key: ActiveFilterKey, value) => setFilters(previous => removeActiveBoardFilter(previous, key, value))}
+            catalogs={filterCatalogs}
+            onRemove={removeFilterField}
+            onEdit={editFilterField}
+            onAdd={openFilterList}
+            onClearAll={clearAllFilters}
+            editingField={filterMenu?.field ?? null}
           />
         )}
         {density !== 'compact' && (

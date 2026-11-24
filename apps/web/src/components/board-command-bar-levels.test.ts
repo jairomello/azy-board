@@ -13,6 +13,8 @@ describe('BoardCommandBar — níveis ocultos (T61)', () => {
     expect(bar.includes("type !== 'MODULE' || !hideModules")).toBe(true)
     expect(bar.includes("type !== 'EPIC' || !hideEpics")).toBe(true)
     // Filtro de módulos some quando o nível está oculto.
-    expect(bar.includes('modules={hideModules ? [] : modules}')).toBe(true)
+    // P6: o painel de selects virou o popover em dois níveis; o catálogo de
+    // módulos chega vazio aos campos do popover quando o nível está oculto.
+    expect(bar.includes('modules: hideModules ? [] : modules')).toBe(true)
   })
 })

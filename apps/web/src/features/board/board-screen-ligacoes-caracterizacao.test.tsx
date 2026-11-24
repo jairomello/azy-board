@@ -27,6 +27,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import * as bunTest from 'bun:test'
 import '../../test/setup'
 import { act, configure, fireEvent, render, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -41,9 +42,16 @@ setDefaultTimeout(20000)
 const mockModule = (bunTest as unknown as { mock: { module: (specifier: string, factory: () => unknown) => void } }).mock.module
 
 const toasts: Array<[string, string | undefined]> = []
+// P6 — a ação do toast (ex.: "Desfazer") fica registrada à parte, na mesma ordem.
+const acoesDosToasts: Array<{ label: string; onClick: () => void } | undefined> = []
 mockModule('../../components/Toast', () => ({
   ToastProvider: ({ children }: { children: ReactNode }) => children,
-  useToast: () => ({ toast: (mensagem: string, tipo?: string) => { toasts.push([mensagem, tipo]) } }),
+  useToast: () => ({
+    toast: (mensagem: string, tipo?: string, opcoes?: { action?: { label: string; onClick: () => void } }) => {
+      toasts.push([mensagem, tipo])
+      acoesDosToasts.push(opcoes?.action)
+    },
+  }),
 }))
 
 mockModule('../../contexts/AuthContext', () => ({
@@ -55,10 +63,12 @@ mockModule('../../contexts/AuthContext', () => ({
 interface PropsDaCasca { assistantBoardView?: string; assistantScreen?: string; assistantScreenSnapshot?: { view?: { mode?: string } } | null }
 const propsDaCasca: PropsDaCasca[] = []
 mockModule('../../components/AppShell', () => ({
-  AppShell: (props: PropsDaCasca & { children: ReactNode; commandBar?: ReactNode }) => {
+  AppShell: (props: PropsDaCasca & { children: ReactNode; commandBar?: ReactNode; headerSearch?: ReactNode }) => {
     propsDaCasca.push({ assistantBoardView: props.assistantBoardView, assistantScreen: props.assistantScreen, assistantScreenSnapshot: props.assistantScreenSnapshot })
     return (
       <div>
+        {/* P6 — a busca do cabeçalho recorta a mesma população usada na contagem dos filtros. */}
+        <div data-testid="busca-do-cabecalho">{props.headerSearch}</div>
         <div data-testid="barra">{props.commandBar}</div>
         <div data-testid="casca">{props.children}</div>
       </div>
@@ -233,6 +243,7 @@ const ultimo = <T,>(lista: T[]): T | undefined => lista[lista.length - 1]
 beforeEach(async () => {
   await i18n.changeLanguage('pt-BR')
   toasts.length = 0
+  acoesDosToasts.length = 0
   requisicoes.length = 0
   propsDaCasca.length = 0
   propsDoExport.length = 0
@@ -390,6 +401,114 @@ describe('BoardScreen — badge, Limpar, chips e resumo compacto contam o mesmo 
     fireEvent.click(resumo)
     const doResumo = barra().getByRole('list', { name: t('activeFilters') })
     expect(within(doResumo).getAllByRole('listitem')).toHaveLength(1)
+  })
+})
+
+// P6 — chips por campo com Desfazer, popover aberto pelo chip e contagem por
+// valor calculada com a mesma população do board (busca do cabeçalho inclusa).
+describe('BoardScreen — filtros em dois níveis e chips por campo (P6)', () => {
+  const linhaDeChips = () => document.querySelector('.board-filter-chips') as HTMLElement | null
+  const chips = () => within(linhaDeChips()!)
+  const noPopover = () => within(screen().getByTestId('board-filter-popover'))
+  const consultaPopover = () => document.querySelector('[data-testid="board-filter-popover"]')
+  const linha = (rotulo: string) => noPopover().getByRole('option', { name: (nome: string) => nome === rotulo || nome.startsWith(`${rotulo}, `) })
+  const contagem = (count: number) => i18n.t('filterCardCount', { ns: 'board', count })
+  const gravados = () => lerJson('board-filters:p1') as Record<string, unknown>
+  const botaoFiltros = () => barra().getAllByRole('button').find(botao => botao.textContent?.startsWith(t('filtersMenu')))!
+  // Clique de verdade: mousedown (que fecha popovers "por fora") seguido do click.
+  const clicar = (elemento: HTMLElement) => { fireEvent.mouseDown(elemento); fireEvent.click(elemento) }
+
+  test('o × do chip remove o campo inteiro; o toast oferece Desfazer, que devolve só aquele campo', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ status: 'NOT_STARTED,IN_PROGRESS', priority: 'MEDIUM' }))
+    renderBoard()
+    await boardMontado()
+    expect(chips().getAllByRole('listitem')).toHaveLength(2)
+
+    clicar(chips().getByRole('button', { name: `${t('removeFilter')}: ${t('filterStatus')} ${t('statusNotStarted')}, ${t('statusInProgress')}` }))
+    await waitFor(() => expect(gravados().status).toBe(''))
+    expect(gravados().priority).toBe('MEDIUM')
+    expect(chips().getAllByRole('listitem')).toHaveLength(1)
+    expect(ultimo(toasts)).toEqual([i18n.t('filterRemovedToast', { ns: 'board', field: t('filterStatus') }), 'success'])
+    const desfazerStatus = ultimo(acoesDosToasts)!
+    expect(desfazerStatus.label).toBe(t('undo'))
+
+    // Remove também a prioridade; desfazer o status não traz a prioridade de volta.
+    clicar(chips().getByRole('button', { name: `${t('removeFilter')}: ${t('filterPriority')} ${t('priorityMedium')}` }))
+    await waitFor(() => expect(gravados().priority).toBe(''))
+    expect(linhaDeChips()).toBeNull()
+
+    act(() => desfazerStatus.onClick())
+    await waitFor(() => expect(gravados().status).toBe('NOT_STARTED,IN_PROGRESS'))
+    expect(gravados().priority).toBe('')
+    expect(chips().getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  test('"Limpar tudo" da linha de chips limpa os filtros, preserva o Exibir e oferece Desfazer', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ status: 'NOT_STARTED', assigneeId: 'u1', showSubtasks: true }))
+    renderBoard()
+    await boardMontado()
+    clicar(chips().getByRole('button', { name: t('filterClearAll') }))
+    await waitFor(() => expect(linhaDeChips()).toBeNull())
+    expect(gravados()).toMatchObject({ status: '', assigneeId: '', showSubtasks: true })
+    expect(ultimo(toasts)).toEqual([t('filtersClearedToast'), 'success'])
+    act(() => ultimo(acoesDosToasts)!.onClick())
+    await waitFor(() => expect(gravados()).toMatchObject({ status: 'NOT_STARTED', assigneeId: 'u1', showSubtasks: true }))
+  })
+
+  test('clicar no chip abre o popover no nível 2 do campo; clicar de novo fecha; "+ Filtro" abre o nível 1', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ status: 'NOT_STARTED', priority: 'MEDIUM' }))
+    renderBoard()
+    await boardMontado()
+
+    const chipStatus = () => chips().getByRole('button', { name: `${t('filterEdit')}: ${t('filterStatus')} ${t('statusNotStarted')}` })
+    clicar(chipStatus())
+    expect(screen().getByRole('dialog', { name: i18n.t('filterFieldDialog', { ns: 'board', field: t('filterStatus') }) })).toBeInTheDocument()
+    expect(linha(t('statusNotStarted'))).toHaveAttribute('aria-selected', 'true')
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    expect(chipStatus()).toHaveAttribute('aria-expanded', 'true')
+
+    // Outro chip troca o campo sem fechar.
+    clicar(chips().getByRole('button', { name: `${t('filterEdit')}: ${t('filterPriority')} ${t('priorityMedium')}` }))
+    expect(screen().getByRole('dialog', { name: i18n.t('filterFieldDialog', { ns: 'board', field: t('filterPriority') }) })).toBeInTheDocument()
+    clicar(chips().getByRole('button', { name: `${t('filterEdit')}: ${t('filterPriority')} ${t('priorityMedium')}` }))
+    expect(consultaPopover()).toBeNull()
+
+    clicar(chips().getByRole('button', { name: t('filterAdd') }))
+    expect(noPopover().getByRole('searchbox')).toHaveFocus()
+    expect(noPopover().queryByRole('button', { name: t('filterBack') })).toBeNull()
+  })
+
+  test('a contagem de cada valor usa a população do board: demais filtros, usuário logado e busca do cabeçalho', async () => {
+    renderBoard()
+    await boardMontado()
+
+    fireEvent.click(botaoFiltros())
+    // Ana (u1, usuária logada) tem 1 card; Bruno 1; ninguém sem responsável.
+    expect(linha(t('filterQuickMine'))).toHaveAccessibleName(`${t('filterQuickMine')}, ${contagem(1)}`)
+    fireEvent.click(linha(t('filterAssignee')))
+    expect(linha('Ana')).toHaveAccessibleName(`Ana, ${contagem(1)}`)
+    expect(linha('Bruno')).toHaveAccessibleName(`Bruno, ${contagem(1)}`)
+    expect(linha(t('unassigned'))).toHaveAccessibleName(`${t('unassigned')}, ${contagem(0)}`)
+    expect(linha(t('unassigned'))).toHaveAttribute('data-zero', 'true')
+
+    // Escolher a Ana recorta o board e o rápido "Atribuídos a mim" aparece marcado.
+    fireEvent.click(linha('Ana'))
+    await waitFor(() => expect(cardPorId('task-2')).toBeNull())
+    expect(gravados().assigneeId).toBe('u1')
+    fireEvent.keyDown(noPopover().getByRole('listbox'), { key: 'Escape' })
+    expect(consultaPopover()).toBeNull()
+
+    // Busca do cabeçalho por "Bruno": a contagem passa a considerar só o que a busca deixa.
+    // O campo de busca é carregado sob demanda.
+    const busca = await waitFor(() => within(screen().getByTestId('busca-do-cabecalho')).getByRole('combobox') as HTMLInputElement)
+    await userEvent.setup().type(busca, 'Bruno')
+    // Sanidade: com Ana no filtro e "Bruno" na busca, o board fica sem cards.
+    await waitFor(() => expect(cardPorId('task-1')).toBeNull())
+    fireEvent.click(botaoFiltros())
+    // Responsável está em uso (Ana): a linha do campo é achada pela chave.
+    fireEvent.click(noPopover().getAllByRole('option').find(option => option.getAttribute('data-field') === 'assigneeId')!)
+    await waitFor(() => expect(linha('Bruno')).toHaveAccessibleName(`Bruno, ${contagem(1)}`))
+    expect(linha('Ana')).toHaveAccessibleName(`Ana, ${contagem(0)}`)
   })
 })
 

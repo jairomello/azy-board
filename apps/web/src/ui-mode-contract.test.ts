@@ -34,14 +34,18 @@ describe('contratos de UI dos modos de board', () => {
     const board = await source('./features/board/BoardScreen.tsx')
     const lanes = await source('./features/board/components/BoardLanes.tsx')
     const _preferences = await source('./features/board/hooks/useBoardPreferences.ts')
-    const commandBar = await source('./components/BoardCommandBar.tsx')
-    const filters = await source('./components/BoardFilters.tsx')
+    // P6: os campos do popover de filtros (que substituiu o painel de selects do
+    // BoardFilters.tsx) ganham os rótulos em useBoardFilterLabels.ts, e os
+    // controles hierárquicos de exibição vivem no menu Exibir desde o P5.
+    const displayMenu = await source('./components/BoardDisplayMenu.tsx')
+    const filters = await source('./components/useBoardFilterLabels.ts')
     const itemModal = await source('./components/ItemModal.tsx')
     contains(board, 'simpleBoard={isSimpleBoard}')
     contains(lanes, '{simpleBoard && simpleStory && <Swimlane')
     contains(lanes, '{!simpleBoard && !hideModules && visibleModuleGroups.map')
-    contains(commandBar, 'showExpandCollapse={view === \'kanban\' && boardMode === \'HIERARCHICAL\'}')
-    contains(commandBar, 'showModuleViewMode={view === \'kanban\' && boardMode === \'HIERARCHICAL\'}')
+    contains(displayMenu, 'const hierarchical = boardMode === \'HIERARCHICAL\'')
+    contains(displayMenu, 'const showExpandCollapse = hierarchical && view === \'kanban\'')
+    contains(displayMenu, 'const showModuleMode = hierarchical && view === \'kanban\' && !hideModules')
      contains(filters, "t('filterSprint')")
      contains(filters, "t('filterAssignee')")
      contains(filters, "t('filterType')")
@@ -71,11 +75,15 @@ describe('contratos de UI dos modos de board', () => {
     const preferences = await source('./features/board/hooks/useBoardPreferences.ts')
     const commandBar = await source('./components/BoardCommandBar.tsx')
     const filters = await source('./components/BoardFilters.tsx')
+    // P6: rótulos e opções do campo vivem em useBoardFilterLabels.ts e
+    // boardFilterFields.ts; a barra repassa os centros ao catálogo do popover.
+    const filterLabels = await source('./components/useBoardFilterLabels.ts')
+    const filterFields = await source('./components/boardFilterFields.ts')
     contains(filters, 'costCenterId: string')
-     contains(filters, "t('filterCostCenter')")
-     contains(filters, "t('filterCostCenter')")
-     contains(filters, "t('filterCostCenter')")
-    contains(commandBar, 'costCenters={costCenters}')
+    contains(filterLabels, "t('filterCostCenter')")
+    contains(filterLabels, "t('noCostCenter')")
+    contains(filterFields, "withEmpty('costCenterId'")
+    contains(commandBar, 'sprints, versions, squads, members, tags, costCenters,')
     contains(boardView, 'matchesScalarFilter(story.costCenterId, filters.costCenterId)')
     contains(filterValidation, 'center.id === filters.costCenterId')
     contains(filterValidation, 'costCenterId: \'\'')
@@ -98,13 +106,18 @@ describe('contratos de UI dos modos de board', () => {
   })
 
   test('board oferece filtro por valor vazio distinto do estado neutro', async () => {
-    const filters = await source('./components/BoardFilters.tsx')
+    // P6: o painel de selects virou o popover em dois níveis. O "estado neutro"
+    // deixou de ser a opção `<option value="">` e passou a ser o campo sem valor
+    // (desmarcar o valor ou "Limpar" o campo grava ''), distinto do sentinela.
+    const filters = await source('./components/useBoardFilterLabels.ts')
+    const filterFields = await source('./components/boardFilterFields.ts')
     const _board = await source('./features/board/BoardScreen.tsx')
     const boardView = await source('./features/board/model/boardView.ts')
     const filterValidation = await source('./features/board/hooks/useBoardFilterValidation.ts')
     const chips = await source('./components/ActiveFilterChips.tsx')
-    contains(filters, 'EMPTY_FILTER_VALUE')
-    contains(filters, "<option value=\"\">{t('filterSprint')}</option>")
+    contains(filterFields, 'EMPTY_FILTER_VALUE')
+    contains(filterFields, "return { ...filters, [key]: filters[key] === value ? '' : value }")
+    contains(filterFields, "return { ...filters, [key]: '' }")
     contains(filters, "t('noSprint')")
     contains(filters, "t('noVersion')")
     contains(filters, "t('unassigned')")

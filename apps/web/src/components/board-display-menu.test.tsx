@@ -15,7 +15,8 @@ import { BoardDisplayMenu, DISPLAY_DEFAULTS, isDisplayAtDefaults } from './Board
 import { BoardCommandBar } from './BoardCommandBar'
 import type { BoardFilterState } from './BoardFilters'
 import { CompactFilterSummary } from './CompactFilterSummary'
-import { ActiveFilterChips, removeActiveBoardFilter, type ActiveFilterCatalogs, type ActiveFilterKey, type ActiveFilterLabels } from './ActiveFilterChips'
+import { ActiveFilterChips, type ActiveFilterCatalogs } from './ActiveFilterChips'
+import { clearFilterField, type FilterFieldKey } from './boardFilterFields'
 import type { BoardView } from '../features/board/model/types'
 
 const t = (key: string) => i18n.t(key, { ns: 'board' })
@@ -422,12 +423,14 @@ describe('P5 — ocultar vazios é preferência do Exibir, não filtro', () => {
     expect(screen.getByRole('switch', { name: t('hideEmptyStories') })).toHaveAttribute('aria-checked', 'true')
   })
 
-  test('"Limpar N" do popover Filtros também preserva os vazios', async () => {
+  // P6: mudou de propósito — o "Limpar N" do cabeçalho do popover virou
+  // "Limpar tudo" no rodapé do nível 1; a preservação dos vazios é a mesma.
+  test('"Limpar tudo" do popover Filtros também preserva os vazios', async () => {
     const user = userEvent.setup()
     const mudancas: BoardFilterState[] = []
     render(<BarraComEstado inicial={{ ...baseFilters, priority: 'HIGH', hideEmptyEpics: true }} mudancas={mudancas} />)
     await user.click(screen.getByRole('button', { name: /^Filtros/ }))
-    await user.click(screen.getByRole('button', { name: `${t('clear')} 1` }))
+    await user.click(within(screen.getByTestId('board-filter-popover')).getByRole('button', { name: t('filterClearAll') }))
     expect(mudancas[mudancas.length - 1]?.priority).toBe('')
     expect(mudancas[mudancas.length - 1]?.hideEmptyEpics).toBe(true)
   })
@@ -617,25 +620,12 @@ describe('P5 — módulos ocultos no projeto (hideModules)', () => {
 // CompactFilterSummary no modo compacto e a linha de ActiveFilterChips no
 // confortável, todos com os mesmos filtros, rótulos e contexto visual.
 describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto contam a mesma coisa', () => {
-  function rotulosDosChips(view: BoardView): ActiveFilterLabels {
-    return {
-      filterLabel: t('activeFilters'), module: t('filterModule'), sprint: t('filterSprint'), version: t('filterVersion'),
-      squad: t('filterSquad'), assignee: t('filterAssignee'), author: t('filterAuthor'), costCenter: t('filterCostCenter'),
-      sprintEmpty: t('noSprint'), versionEmpty: t('noVersion'), assigneeEmpty: t('unassigned'), authorEmpty: t('noAuthor'), costCenterEmpty: t('noCostCenter'),
-      priority: t('filterPriority'), status: t('filterStatus'), type: t('filterType'), tag: t('filterTag'),
-      updated: t('filterUpdated'), updatedValues: {},
-      hideEmptyEpics: view === 'tree' ? t('hideEmptyBranches') : t('hideEmptyEpics'), hideEmptyStories: t('hideEmptyStories'), showSubtasks: t('showSubtasks'),
-      storyDisplay: t('storyDisplay'), moduleViewMode: t('moduleViewMode'), typeValues: { TASK: t('typeTask'), BUG: t('typeBug') },
-      priorityValues: {}, statusValues: { DONE: t('statusDone'), NOT_STARTED: t('statusNotStarted') },
-      storyDisplayCards: t('storyDisplayCards'), moduleViewTabs: t('moduleViewTabs'), enabled: t('enabled'), remove: t('removeFilter'),
-    }
-  }
-
+  // P6: os chips passaram a ler os rótulos do i18n (antes recebiam um objeto
+  // de rótulos montado por visão) e a remover o campo inteiro.
   function BarraMontada({ inicial, view, boardMode, density }: { inicial: BoardFilterState; view: BoardView; boardMode: BoardMode; density: Density }) {
     const [filters, setFilters] = useState(inicial)
     const catalogos: ActiveFilterCatalogs = { modules: [], sprints: [], versions: [], squads: [], members: [], tags: [], costCenters: [] }
-    const contexto = { isSimpleBoard: boardMode === 'SIMPLE', view: view === 'tree' ? 'tree' as const : 'kanban' as const }
-    const remover = (key: ActiveFilterKey, value?: string) => setFilters(anterior => removeActiveBoardFilter(anterior, key, value))
+    const remover = (key: FilterFieldKey) => setFilters(anterior => clearFilterField(anterior, key))
     return (
       <div>
         <BoardCommandBar
@@ -644,11 +634,11 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
           filters={filters} onFiltersChange={setFilters}
           onExpandAll={noop} onCollapseAll={noop} onOpenArchived={noop} onCreate={noop}
           compactFilters={density === 'compact' ? (
-            <CompactFilterSummary filters={filters} catalogs={catalogos} labels={rotulosDosChips(view)} visualContext={contexto} onRemove={remover} />
+            <CompactFilterSummary filters={filters} catalogs={catalogos} onRemove={remover} />
           ) : undefined}
         />
         {density !== 'compact' && (
-          <ActiveFilterChips filters={filters} catalogs={catalogos} labels={rotulosDosChips(view)} visualContext={contexto} onRemove={remover} />
+          <ActiveFilterChips filters={filters} catalogs={catalogos} onRemove={remover} />
         )}
       </div>
     )
