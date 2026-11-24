@@ -390,7 +390,7 @@ describe('BoardScreen — visão lembrada sem flash e com o Azy Agent (P1)', () 
     expect(localStorage.getItem('board-view:p1')).toBe('kanban')
   })
 
-  test('"Ver na árvore" da faixa de lacunas grava a Árvore como escolha do usuário', async () => {
+  test('faixa de lacunas: "Ver na árvore" e "Voltar à visão anterior" navegam só na aba e não mudam a preferência', async () => {
     renderBoard()
     await boardMontado()
     act(() => {
@@ -399,13 +399,23 @@ describe('BoardScreen — visão lembrada sem flash e com o Azy Agent (P1)', () 
         totalDistinct: 1, capturedAt: '2026-11-24T12:00:00.000Z', labelKey: 'planning-gap:points', group: 'points',
       } }))
     })
-    const botao = await waitFor(() => {
-      const alvo = [...document.querySelectorAll('button')].find(b => b.textContent === t('planningGapViewTree'))
+    const botaoComTexto = (texto: string) => [...document.querySelectorAll('button')].find(b => b.textContent === texto) as HTMLButtonElement | undefined
+    const verNaArvore = await waitFor(() => {
+      const alvo = botaoComTexto(t('planningGapViewTree'))
       expect(alvo).not.toBeUndefined()
       return alvo as HTMLButtonElement
     })
-    fireEvent.click(botao)
+    fireEvent.click(verNaArvore)
     await waitFor(() => expect(pressionado(t('viewTree'))).toBe('true'))
-    expect(localStorage.getItem('board-view:p1')).toBe('tree')
+    expect(localStorage.getItem('board-view:p1')).toBeNull()
+
+    const voltar = await waitFor(() => {
+      const alvo = botaoComTexto(t('planningGapRestore'))
+      expect(alvo).not.toBeUndefined()
+      return alvo as HTMLButtonElement
+    })
+    fireEvent.click(voltar)
+    await waitFor(() => expect(pressionado(t('viewBoard'))).toBe('true'))
+    expect(localStorage.getItem('board-view:p1')).toBeNull()
   })
 })

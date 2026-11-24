@@ -179,8 +179,9 @@ export default function BoardPage() {
   // P1 — a visão escolhida é lembrada por projeto (spec board-view-state-per-project).
   // O estado guarda o projeto dono da visão: na troca de projeto sem desmontar, a
   // visão do novo projeto é derivada ainda neste render, sem montar a visão do
-  // projeto anterior. `setView` fica para o Azy Agent (não grava preferência);
-  // a escolha do usuário passa por `chooseView`, que grava.
+  // projeto anterior. Só a escolha na barra do board vira preferência
+  // (`chooseView`). Comandos do Azy Agent e os botões da faixa de lacunas
+  // ("Ver na árvore" / "Voltar à visão anterior") navegam só na aba (`setView`).
   const [viewState, setViewState] = useState<{ projectId: string | undefined; view: BoardView }>(() => ({ projectId, view: readBoardView(projectId) }))
   let view = viewState.view
   if (viewState.projectId !== projectId) {
@@ -767,7 +768,7 @@ export default function BoardPage() {
             <span className="text-muted-foreground">{tBoard('planningGapTotal', { count: pinnedResult.totalDistinct, capturedAt: pinnedResult.capturedAt })}</span>
             {pinnedResult.hiddenCount > 0 && <span className="text-muted-foreground">{tBoard('planningGapHidden', { count: pinnedResult.hiddenCount })}</span>}
             <span className="ml-auto flex items-center gap-2">
-              <button type="button" className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted" onClick={() => chooseView('tree')}>{tBoard('planningGapViewTree')}</button>
+              <button type="button" className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted" onClick={() => setView('tree')}>{tBoard('planningGapViewTree')}</button>
               <button type="button" className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted" onClick={restorePinnedView}>{tBoard('planningGapRestore')}</button>
             </span>
           </div>

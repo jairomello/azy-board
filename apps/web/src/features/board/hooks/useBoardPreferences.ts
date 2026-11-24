@@ -45,10 +45,9 @@ export function readBoardView(projectId: string | undefined): BoardView {
 }
 
 /**
- * Grava a visão escolhida pelo usuário (barra do board ou "Ver na árvore").
- * Só é chamada para escolhas do usuário: a visão aplicada por comando do Azy
- * Agent passa por `setView` e não chega aqui, por isso grava mesmo com sessão
- * do agente ativa na aba.
+ * Grava a visão escolhida pelo usuário na barra do board. Comandos do Azy Agent
+ * e a faixa de lacunas navegam só na aba e não chegam aqui; por isso grava
+ * mesmo com sessão do agente ativa.
  */
 export function persistBoardView(projectId: string | undefined, view: BoardView): void {
   if (!projectId) return

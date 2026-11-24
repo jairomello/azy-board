@@ -14,7 +14,7 @@ O sistema SHALL armazenar modo de visualização, densidade e módulo ativo do B
 - **THEN** cada projeto restaura seu próprio modo, densidade e módulo ativo
 
 #### Scenario: Visão escolhida é lembrada
-- **WHEN** o usuário escolhe Board, Unificado ou Árvore pela barra do board ou pelo atalho "Ver na árvore"
+- **WHEN** o usuário escolhe Board, Unificado ou Árvore pela barra do board
 - **THEN** a escolha é gravada em `localStorage["board-view:{projectId}"]` e o board do projeto volta a abrir nessa visão
 
 #### Scenario: Troca de projeto sem recarregar
@@ -30,8 +30,12 @@ O sistema SHALL armazenar modo de visualização, densidade e módulo ativo do B
 - **THEN** a visão aplicada vale só para a aba e não é gravada como preferência durável
 
 #### Scenario: Escolha do usuário com sessão do agente ativa
-- **WHEN** o usuário escolhe uma visão pela barra ou por "Ver na árvore" enquanto há sessão do Azy Agent ativa na aba
+- **WHEN** o usuário escolhe uma visão pela barra do board enquanto há sessão do Azy Agent ativa na aba
 - **THEN** a escolha é gravada como preferência, porque foi feita pelo usuário
+
+#### Scenario: Faixa de lacunas navega só na aba
+- **WHEN** o usuário usa "Ver na árvore" ou "Voltar à visão anterior" na faixa de um recorte do Azy Agent
+- **THEN** a visão muda só na aba e a preferência gravada continua a mesma
 
 #### Scenario: Troca de projeto sem visão intermediária
 - **WHEN** o usuário troca de projeto sem recarregar a página
