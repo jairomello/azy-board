@@ -324,6 +324,73 @@ describe('BoardScreen — densidade pelo Exibir (A5-13)', () => {
   })
 })
 
+// P5/Q-5 — chips só de filtro: na tela montada, o badge do botão Filtros, o
+// "Limpar", a linha de chips (confortável) e o resumo compacto (compacta)
+// contam a mesma coisa; preferências de exibição não entram em nenhum deles.
+describe('BoardScreen — badge, Limpar, chips e resumo compacto contam o mesmo (P5/Q-5)', () => {
+  const TODAS_AS_PREFERENCIAS = { hideEmptyEpics: true, hideEmptyStories: true, showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' }
+  // O botão Filtros é o único da barra cujo texto começa por "Filtros"; o resumo compacto só mostra o número.
+  const botaoFiltros = () => {
+    const achados = barra().getAllByRole('button').filter(b => b.textContent?.startsWith(t('filtersMenu')))
+    expect(achados).toHaveLength(1)
+    return achados[0]!
+  }
+  const badge = () => botaoFiltros().textContent!.slice(t('filtersMenu').length)
+  const resumoCompacto = () => barra().queryByRole('button', { name: /^Filtros \(\d+\)$/ })
+  const irParaCompacta = async () => {
+    abrirExibir()
+    fireEvent.click(opcaoDeDensidade(t('compact')))
+    await waitFor(() => expect((document.querySelector('.board-canvas') as HTMLElement).classList.contains('density-compact')).toBe(true))
+  }
+
+  test('só vazios, subtasks, histórias como cards e módulos em abas: sem badge, sem Limpar, sem chips e sem resumo compacto', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify(TODAS_AS_PREFERENCIAS))
+    renderBoard()
+    await boardMontado()
+
+    expect(badge()).toBe('')
+    expect(consultaBotaoDaBarra(t('clearAllFilters'))).toBeNull()
+    expect(document.querySelector('.board-filter-chips')).toBeNull()
+    expect(resumoCompacto()).toBeNull()
+
+    await irParaCompacta()
+    // Sanidade: as preferências persistidas chegaram à tela (o Exibir segue aberto).
+    expect(barra().getByRole('switch', { name: t('showSubtasks') })).toHaveAttribute('aria-checked', 'true')
+    expect(barra().getByRole('switch', { name: t('hideEmptyEpics') })).toHaveAttribute('aria-checked', 'true')
+    expect(within(barra().getByRole('group', { name: t('moduleModeLabel') })).getByRole('button', { name: t('displayModulesTabs') })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(barra().getByRole('group', { name: t('displayStories') })).getByRole('button', { name: t('displayStoriesCards') })).toHaveAttribute('aria-pressed', 'true')
+    expect(badge()).toBe('')
+    expect(consultaBotaoDaBarra(t('clearAllFilters'))).toBeNull()
+    expect(resumoCompacto()).toBeNull()
+    expect(document.querySelector('.board-filter-chips')).toBeNull()
+  })
+
+  test('1 filtro de status com as mesmas preferências: badge = resumo compacto = 1 chip', async () => {
+    // NOT_STARTED mantém os cards visíveis.
+    localStorage.setItem('board-filters:p1', JSON.stringify({ ...TODAS_AS_PREFERENCIAS, status: 'NOT_STARTED' }))
+    renderBoard()
+    await boardMontado()
+
+    expect(badge()).toBe('1')
+    expect(botaoDaBarra(t('clearAllFilters')).textContent).toContain('1')
+    const linha = document.querySelector('.board-filter-chips') as HTMLElement
+    expect(linha).not.toBeNull()
+    const chips = within(linha).getAllByRole('listitem')
+    expect(chips).toHaveLength(1)
+    expect(chips[0]!.textContent).toContain(t('statusNotStarted'))
+    expect(resumoCompacto()).toBeNull()
+
+    await irParaCompacta()
+    expect(badge()).toBe('1')
+    const resumo = resumoCompacto()!
+    expect(resumo).toHaveAccessibleName(i18n.t('filtersSummary', { ns: 'board', count: 1 }))
+    expect(resumo.textContent).toBe('1')
+    fireEvent.click(resumo)
+    const doResumo = barra().getByRole('list', { name: t('activeFilters') })
+    expect(within(doResumo).getAllByRole('listitem')).toHaveLength(1)
+  })
+})
+
 describe('BoardScreen — Exportar e Arquivados pela barra (A5-04, A5-14, A3-24)', () => {
   test('o ícone Exportar abre o ExportDialog (lazy) do projeto', async () => {
     renderBoard()

@@ -139,6 +139,51 @@ describe('caracterização A3-03 — popover Filtros', () => {
     expect(ultima()?.squadId).toBe('')
     expect(ultima()?.showSubtasks).toBe(true)
   })
+
+  // P5 — reforço do teste acima, que procura rótulos antigos (hideSubtasks,
+  // moduleViewTabs) que nem existem mais no Exibir. Aqui a busca é pelos
+  // controles atuais: switches e os segmentados de Módulos, Histórias e
+  // Densidade (role="group" com rótulo), além dos botões de exibição, antigos e novos.
+  const cenarios: Array<[string, Partial<BarProps>]> = [
+    ['Board + HIERARCHICAL', { view: 'kanban', boardMode: 'HIERARCHICAL' }],
+    ['Unificado + HIERARCHICAL', { view: 'unified', boardMode: 'HIERARCHICAL' }],
+    ['Árvore + HIERARCHICAL', { view: 'tree', boardMode: 'HIERARCHICAL' }],
+    ['Board + SIMPLE', { view: 'kanban', boardMode: 'SIMPLE' }],
+  ]
+  for (const [cenario, overrides] of cenarios) {
+    test(`não contém nenhum controle de exibição (${cenario})`, async () => {
+      const user = userEvent.setup()
+      renderBarra({
+        ...overrides,
+        filters: { ...baseFilters, status: 'DONE', showSubtasks: true, hideEmptyEpics: true, hideEmptyStories: true, storyDisplay: 'cards', moduleViewMode: 'tabs' },
+        onRecalculate: noop,
+        onToggleCriticalPath: noop,
+        criticalPathAvailable: true,
+      })
+      await user.click(botaoFiltros())
+      // O popover Filtros é renderizado dentro do contêiner do próprio botão.
+      const popover = within(botaoFiltros().parentElement as HTMLElement)
+      // Sanidade: o popover está aberto e com os filtros de conteúdo.
+      expect(popover.getByRole('combobox', { name: t('filterPriority') })).toBeInTheDocument()
+
+      expect(popover.queryAllByRole('switch')).toHaveLength(0)
+      expect(popover.queryByRole('group', { name: t('moduleModeLabel') })).toBeNull()
+      expect(popover.queryByRole('group', { name: t('displayStories') })).toBeNull()
+      expect(popover.queryByRole('group', { name: t('density') })).toBeNull()
+      expect(popover.queryByTestId('board-display-menu')).toBeNull()
+      for (const rotulo of [
+        'showSubtasks', 'hideSubtasks', 'showStoriesAsCards', 'showStoriesAsLanes', 'hideEmptyEpics', 'hideEmptyBranches',
+        'hideEmptyStories', 'moduleViewHierarchy', 'moduleViewTabs', 'displayModulesTabs', 'displayStoriesLanes',
+        'displayStoriesCards', 'comfortable', 'compact', 'expandAll', 'collapseAll', 'scheduleRecalculate',
+        'scheduleCriticalPath', 'displayRestoreDefaults',
+      ]) {
+        expect({ rotulo, achou: popover.queryByRole('button', { name: t(rotulo) }) !== null }).toEqual({ rotulo, achou: false })
+      }
+      // E o Exibir continua fechado: nada disso vazou da barra para cá.
+      expect(botaoExibir()).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryAllByRole('switch')).toHaveLength(0)
+    })
+  }
 })
 
 describe('caracterização A3-01/A5-01 — Filtros e Exibir são mutuamente exclusivos', () => {

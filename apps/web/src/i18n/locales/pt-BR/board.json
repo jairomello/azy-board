@@ -411,7 +411,7 @@
   "displayStoriesHint": "Como raias com colunas ou como cards",
   "displayStoriesLanes": "Raias",
   "displayStoriesCards": "Cards",
-  "displayDensityHint": "Compacta esconde caminho e código do card",
+  "displayDensityHint": "Compacta reduz espaços e esconde o caminho do card",
   "displayShow": "Mostrar",
   "displayEmptyHint": "Some quando nenhum card passa nos filtros",
   "displayScheduleData": "Cronograma e dados",

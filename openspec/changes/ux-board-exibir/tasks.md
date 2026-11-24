@@ -17,3 +17,12 @@
 - [x] 3.1 Testes de caracterização atualizados para o novo caminho (Exibir, densidade no menu) sem perder asserções; testes novos do `BoardDisplayMenu`.
 - [x] 3.2 Prova de mutação no código novo: 31 mutações, todas reprovadas.
 - [x] 3.3 `bun run check`, `bun run openspec:validate`, `bun run check:docs`, `bun run check:i18n` verdes.
+
+## 4. Correções da refutação
+
+- [x] 4.1 Menu Exibir dentro da tela em qualquer largura (fixo nas laterais abaixo de `sm`, com rolagem interna): em 390 px "Recolher tudo" não era alcançável.
+- [x] 4.2 Tags e resumo compacto só com filtros de conteúdo (Q-5), coerentes com o contador do botão Filtros.
+- [x] 4.3 Texto de ajuda da densidade corrigido (compacta esconde só o caminho do card); botão do menu em es = "Vista".
+- [x] 4.4 Interruptores com descrição acessível; segmentado de Módulos oculto quando os módulos estão ocultos no projeto.
+- [x] 4.5 Testes das correções e prova de mutação: 16 mutações, todas reprovadas.
+

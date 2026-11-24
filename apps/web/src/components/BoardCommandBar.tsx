@@ -236,10 +236,11 @@ export function BoardCommandBar({
            {optionsOpen && (
              // P5 — "Opções" virou "Exibir": preferências de exibição com rótulos,
              // só o que vale para a visão atual, densidade dentro e Restaurar padrão.
-             <div className="absolute left-0 top-full mt-2 z-40 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-popover shadow-2xl">
+             <div className="fixed inset-x-4 top-24 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border border-border bg-popover shadow-2xl sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[380px] sm:max-h-[min(640px,calc(100dvh-8rem))]">
                <BoardDisplayMenu
                  view={view}
                  boardMode={boardMode}
+                 hideModules={hideModules}
                  filters={filters}
                  onFiltersChange={onFiltersChange}
                  density={density}

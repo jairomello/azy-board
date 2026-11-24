@@ -415,7 +415,7 @@ export default function BoardPage() {
   // Alimenta cabeçalho, módulos e lanes para baterem com a árvore e o dashboard.
   const progressCards = useMemo(() => selectProgressPopulation({
     allItems: scopedAllItems, filters, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery,
-    onlyModuleFilter: countActiveBoardFilters({ ...filters, moduleId: '', hideEmptyEpics: false, hideEmptyStories: false }) === 0,
+    onlyModuleFilter: countActiveBoardFilters({ ...filters, moduleId: '' }) === 0,
   }), [scopedAllItems, filters, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery])
 
   // T92 — população do dropdown: todos os TASK/BUG do recorte de filtros,

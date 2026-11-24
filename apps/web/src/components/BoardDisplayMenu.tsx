@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarRange, ChevronsDown, ChevronsUp, Download, Loader2 } from 'lucide-react'
 import type { BoardMode } from '@azy-board/domain'
@@ -32,6 +33,8 @@ export function isDisplayAtDefaults(filters: BoardFilterState, density: Density)
 interface Props {
   view: BoardView
   boardMode: BoardMode
+  /** Projeto com módulos ocultos: abas de módulo não têm efeito. */
+  hideModules?: boolean
   filters: BoardFilterState
   onFiltersChange: (filters: BoardFilterState) => void
   density: Density
@@ -91,20 +94,22 @@ function Switch({ label, hint, checked, disabled = false, title, onToggle }: {
   title?: string
   onToggle: () => void
 }) {
+  const id = useId()
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
+      aria-labelledby={`${id}-rotulo`}
+      aria-describedby={hint ? `${id}-dica` : undefined}
       disabled={disabled}
       title={title}
       onClick={onToggle}
       className="flex w-full items-center gap-3 rounded-lg py-1 text-left disabled:opacity-50"
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-sm text-foreground">{label}</span>
-        {hint && <span className="block text-[11px] text-muted-foreground">{hint}</span>}
+        <span id={`${id}-rotulo`} className="block text-sm text-foreground">{label}</span>
+        {hint && <span id={`${id}-dica`} className="block text-[11px] text-muted-foreground">{hint}</span>}
       </span>
       <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-primary' : 'bg-muted-foreground/30'}`}>
         <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : 'translate-x-0.5'}`} />
@@ -125,6 +130,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function BoardDisplayMenu({
   view,
   boardMode,
+  hideModules = false,
   filters,
   onFiltersChange,
   density,
@@ -144,7 +150,7 @@ export function BoardDisplayMenu({
   const update = (partial: Partial<BoardFilterState>) => onFiltersChange({ ...filters, ...partial })
 
   // Mesmas regras de visibilidade do antigo menu Opções (BoardFilters, section="options").
-  const showModuleMode = hierarchical && view === 'kanban'
+  const showModuleMode = hierarchical && view === 'kanban' && !hideModules
   const showStoryDisplay = hierarchical && view !== 'tree'
   const showSubtasks = view !== 'tree'
   const showExpandCollapse = hierarchical && view === 'kanban'

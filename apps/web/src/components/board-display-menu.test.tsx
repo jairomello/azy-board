@@ -14,6 +14,8 @@ import i18n from '../i18n'
 import { BoardDisplayMenu, DISPLAY_DEFAULTS, isDisplayAtDefaults } from './BoardDisplayMenu'
 import { BoardCommandBar } from './BoardCommandBar'
 import type { BoardFilterState } from './BoardFilters'
+import { CompactFilterSummary } from './CompactFilterSummary'
+import { ActiveFilterChips, removeActiveBoardFilter, type ActiveFilterCatalogs, type ActiveFilterKey, type ActiveFilterLabels } from './ActiveFilterChips'
 import type { BoardView } from '../features/board/model/types'
 
 const t = (key: string) => i18n.t(key, { ns: 'board' })
@@ -448,5 +450,271 @@ describe('P5 — ocultar vazios é preferência do Exibir, não filtro', () => {
     await user.click(screen.getByRole('button', { name: t('displayRestoreDefaults') }))
     expect(mudancas[mudancas.length - 1]).toEqual({ ...baseFilters, status: 'DONE' })
     expect(screen.getByRole('button', { name: /^Filtros/ }).textContent).toBe(`${t('filtersMenu')}1`)
+  })
+})
+
+// --- P5/Q-5: correções do P5 (layout do Exibir, acessibilidade dos switches,
+// módulos ocultos e chips só de filtro). -------------------------------------
+
+const tituloDaSecao = (elemento: HTMLElement) =>
+  elemento.closest('section')?.querySelector('h3')?.textContent ?? null
+
+function renderMenuCompleto(overrides: Partial<MenuProps> = {}) {
+  return renderMenu({
+    onRecalculate: noop,
+    onOpenExport: noop,
+    onToggleCriticalPath: noop,
+    criticalPathAvailable: true,
+    ...overrides,
+  })
+}
+
+describe('P5 — cada controle do Exibir está na seção certa', () => {
+  test('três seções, nesta ordem: Layout, Mostrar, Cronograma e dados', () => {
+    renderMenuCompleto()
+    const titulos = Array.from((screen.getByTestId('board-display-menu') as HTMLElement).querySelectorAll('section > h3')).map(h => h.textContent)
+    expect(titulos).toEqual([t('displayLayout'), t('displayShow'), t('displayScheduleData')])
+    for (const titulo of titulos) {
+      expect(screen.getByRole('heading', { name: titulo! }).closest('section')).not.toBeNull()
+    }
+  })
+
+  test('Board + HIERARCHICAL: Módulos/Histórias/Densidade em Layout; subtasks, vazios e Expandir/Recolher em Mostrar; Recalcular, Exportar e Caminho crítico em Cronograma e dados', () => {
+    renderMenuCompleto()
+    const layout = within(screen.getByRole('heading', { name: t('displayLayout') }).closest('section') as HTMLElement)
+    const mostrar = within(screen.getByRole('heading', { name: t('displayShow') }).closest('section') as HTMLElement)
+    const cronograma = within(screen.getByRole('heading', { name: t('displayScheduleData') }).closest('section') as HTMLElement)
+
+    // Presença na seção esperada.
+    expect(layout.getByRole('group', { name: t('moduleModeLabel') })).toBeInTheDocument()
+    expect(layout.getByRole('group', { name: t('displayStories') })).toBeInTheDocument()
+    expect(layout.getByRole('group', { name: t('density') })).toBeInTheDocument()
+    expect(mostrar.getByRole('switch', { name: t('showSubtasks') })).toBeInTheDocument()
+    expect(mostrar.getByRole('switch', { name: t('hideEmptyEpics') })).toBeInTheDocument()
+    expect(mostrar.getByRole('switch', { name: t('hideEmptyStories') })).toBeInTheDocument()
+    expect(mostrar.getByRole('button', { name: t('expandAll') })).toBeInTheDocument()
+    expect(mostrar.getByRole('button', { name: t('collapseAll') })).toBeInTheDocument()
+    expect(cronograma.getByRole('button', { name: t('scheduleRecalculate') })).toBeInTheDocument()
+    expect(cronograma.getByRole('button', { name: t('exportData') })).toBeInTheDocument()
+    expect(cronograma.getByRole('switch', { name: t('scheduleCriticalPath') })).toBeInTheDocument()
+
+    // E só nela: cada controle aparece uma única vez no menu, sob o título certo.
+    const esperado: Array<[string, string, string]> = [
+      ['group', 'moduleModeLabel', 'displayLayout'],
+      ['group', 'displayStories', 'displayLayout'],
+      ['group', 'density', 'displayLayout'],
+      ['switch', 'showSubtasks', 'displayShow'],
+      ['switch', 'hideEmptyEpics', 'displayShow'],
+      ['switch', 'hideEmptyStories', 'displayShow'],
+      ['button', 'expandAll', 'displayShow'],
+      ['button', 'collapseAll', 'displayShow'],
+      ['button', 'scheduleRecalculate', 'displayScheduleData'],
+      ['button', 'exportData', 'displayScheduleData'],
+      ['switch', 'scheduleCriticalPath', 'displayScheduleData'],
+    ]
+    for (const [papel, rotulo, secao] of esperado) {
+      const achados = screen.getAllByRole(papel, { name: t(rotulo) })
+      expect({ rotulo, secoes: achados.map(tituloDaSecao) }).toEqual({ rotulo, secoes: [t(secao)] })
+    }
+  })
+
+  test('Árvore: "ramos vazios" e histórias vazias em Mostrar; Densidade segue em Layout', () => {
+    renderMenuCompleto({ view: 'tree' })
+    expect(tituloDaSecao(screen.getByRole('switch', { name: t('hideEmptyBranches') }))).toBe(t('displayShow'))
+    expect(tituloDaSecao(screen.getByRole('switch', { name: t('hideEmptyStories') }))).toBe(t('displayShow'))
+    expect(tituloDaSecao(screen.getByRole('group', { name: t('density') }))).toBe(t('displayLayout'))
+    expect(tituloDaSecao(screen.getByRole('button', { name: t('scheduleRecalculate') }))).toBe(t('displayScheduleData'))
+  })
+})
+
+describe('P5 — switch: nome acessível é o rótulo e a dica é a descrição', () => {
+  test('Board: vazios de épico e caminho crítico têm dica como descrição; subtasks e histórias vazias não têm descrição', () => {
+    renderMenuCompleto()
+    // Nome exato (sem a dica colada) e descrição = dica.
+    expect(screen.getByRole('switch', { name: t('hideEmptyEpics'), description: t('displayEmptyHint') })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: t('scheduleCriticalPath'), description: t('scheduleCriticalPathHint') })).toBeInTheDocument()
+    for (const rotulo of ['showSubtasks', 'hideEmptyStories']) {
+      const chaveSemDica = screen.getByRole('switch', { name: t(rotulo) })
+      expect(chaveSemDica).toHaveAccessibleName(t(rotulo))
+      expect(chaveSemDica).toHaveAccessibleDescription('')
+      expect(chaveSemDica).not.toHaveAttribute('aria-describedby')
+    }
+  })
+
+  test('Árvore: "ramos vazios" também lê a dica', () => {
+    renderMenu({ view: 'tree' })
+    const chaveArvore = screen.getByRole('switch', { name: t('hideEmptyBranches'), description: t('displayEmptyHint') })
+    expect(chaveArvore).toHaveAccessibleName(t('hideEmptyBranches'))
+  })
+
+  test('cada switch aponta para o próprio rótulo e a própria dica (ids únicos)', () => {
+    renderMenuCompleto()
+    const chaves = screen.getAllByRole('switch')
+    const rotulos = chaves.map((chave: HTMLElement) => chave.getAttribute('aria-labelledby'))
+    expect(new Set(rotulos).size).toBe(chaves.length)
+    for (const chave of chaves) {
+      const rotulo = document.getElementById(chave.getAttribute('aria-labelledby')!)
+      expect(chave.contains(rotulo)).toBe(true)
+      const dica = chave.getAttribute('aria-describedby')
+      if (dica) expect(chave.contains(document.getElementById(dica))).toBe(true)
+    }
+  })
+})
+
+describe('P5 — módulos ocultos no projeto (hideModules)', () => {
+  test('esconde o segmentado de Módulos e mantém Histórias, Densidade e o restante', () => {
+    renderMenuCompleto({ hideModules: true })
+    expect(grupo(t('moduleModeLabel'))).toBeNull()
+    expect(screen.queryByText(t('displayModules'))).toBeNull()
+    expect(grupo(t('displayStories'))).not.toBeNull()
+    expect(grupo(t('density'))).not.toBeNull()
+    expect(chave(t('showSubtasks'))).not.toBeNull()
+    expect(chave(t('hideEmptyEpics'))).not.toBeNull()
+    expect(chave(t('hideEmptyStories'))).not.toBeNull()
+    expect(botao(t('expandAll'))).not.toBeNull()
+    expect(botao(t('scheduleRecalculate'))).not.toBeNull()
+    expect(chave(t('scheduleCriticalPath'))).not.toBeNull()
+  })
+
+  test('sem hideModules (padrão) o segmentado de Módulos aparece', () => {
+    renderMenuCompleto()
+    expect(grupo(t('moduleModeLabel'))).not.toBeNull()
+    expect(screen.getByText(t('displayModules'))).toBeInTheDocument()
+  })
+
+  test('a barra repassa hideModules ao Exibir', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(
+      <BoardCommandBar
+        view="kanban" onViewChange={noop} density="comfortable" onDensityChange={noop}
+        modules={[{ id: 'mod-1', name: 'Módulo' }]} boardMode="HIERARCHICAL" hideModules
+        sprints={[]} members={[]} squads={[]} tags={[]} versions={[]} costCenters={[]}
+        filters={baseFilters} onFiltersChange={noop}
+        onExpandAll={noop} onCollapseAll={noop} onOpenArchived={noop} onCreate={noop}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: t('displayMenu') }))
+    expect(grupo(t('moduleModeLabel'))).toBeNull()
+    expect(grupo(t('displayStories'))).not.toBeNull()
+    expect(grupo(t('density'))).not.toBeNull()
+    unmount()
+
+    render(
+      <BoardCommandBar
+        view="kanban" onViewChange={noop} density="comfortable" onDensityChange={noop}
+        modules={[{ id: 'mod-1', name: 'Módulo' }]} boardMode="HIERARCHICAL"
+        sprints={[]} members={[]} squads={[]} tags={[]} versions={[]} costCenters={[]}
+        filters={baseFilters} onFiltersChange={noop}
+        onExpandAll={noop} onCollapseAll={noop} onOpenArchived={noop} onCreate={noop}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: t('displayMenu') }))
+    expect(grupo(t('moduleModeLabel'))).not.toBeNull()
+  })
+})
+
+// Barra montada como o BoardScreen monta: BoardCommandBar com o
+// CompactFilterSummary no modo compacto e a linha de ActiveFilterChips no
+// confortável, todos com os mesmos filtros, rótulos e contexto visual.
+describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto contam a mesma coisa', () => {
+  function rotulosDosChips(view: BoardView): ActiveFilterLabels {
+    return {
+      filterLabel: t('activeFilters'), module: t('filterModule'), sprint: t('filterSprint'), version: t('filterVersion'),
+      squad: t('filterSquad'), assignee: t('filterAssignee'), author: t('filterAuthor'), costCenter: t('filterCostCenter'),
+      sprintEmpty: t('noSprint'), versionEmpty: t('noVersion'), assigneeEmpty: t('unassigned'), authorEmpty: t('noAuthor'), costCenterEmpty: t('noCostCenter'),
+      priority: t('filterPriority'), status: t('filterStatus'), type: t('filterType'), tag: t('filterTag'),
+      updated: t('filterUpdated'), updatedValues: {},
+      hideEmptyEpics: view === 'tree' ? t('hideEmptyBranches') : t('hideEmptyEpics'), hideEmptyStories: t('hideEmptyStories'), showSubtasks: t('showSubtasks'),
+      storyDisplay: t('storyDisplay'), moduleViewMode: t('moduleViewMode'), typeValues: { TASK: t('typeTask'), BUG: t('typeBug') },
+      priorityValues: {}, statusValues: { DONE: t('statusDone'), NOT_STARTED: t('statusNotStarted') },
+      storyDisplayCards: t('storyDisplayCards'), moduleViewTabs: t('moduleViewTabs'), enabled: t('enabled'), remove: t('removeFilter'),
+    }
+  }
+
+  function BarraMontada({ inicial, view, boardMode, density }: { inicial: BoardFilterState; view: BoardView; boardMode: BoardMode; density: Density }) {
+    const [filters, setFilters] = useState(inicial)
+    const catalogos: ActiveFilterCatalogs = { modules: [], sprints: [], versions: [], squads: [], members: [], tags: [], costCenters: [] }
+    const contexto = { isSimpleBoard: boardMode === 'SIMPLE', view: view === 'tree' ? 'tree' as const : 'kanban' as const }
+    const remover = (key: ActiveFilterKey, value?: string) => setFilters(anterior => removeActiveBoardFilter(anterior, key, value))
+    return (
+      <div>
+        <BoardCommandBar
+          view={view} onViewChange={noop} density={density} onDensityChange={noop}
+          modules={[]} boardMode={boardMode} sprints={[]} members={[]} squads={[]} tags={[]} versions={[]} costCenters={[]}
+          filters={filters} onFiltersChange={setFilters}
+          onExpandAll={noop} onCollapseAll={noop} onOpenArchived={noop} onCreate={noop}
+          compactFilters={density === 'compact' ? (
+            <CompactFilterSummary filters={filters} catalogs={catalogos} labels={rotulosDosChips(view)} visualContext={contexto} onRemove={remover} />
+          ) : undefined}
+        />
+        {density !== 'compact' && (
+          <ActiveFilterChips filters={filters} catalogs={catalogos} labels={rotulosDosChips(view)} visualContext={contexto} onRemove={remover} />
+        )}
+      </div>
+    )
+  }
+
+  // Botão Filtros: o único cujo texto começa por "Filtros" (o resumo compacto só tem o número).
+  const botaoFiltros = () => {
+    const achados = screen.getAllByRole('button').filter((b: HTMLElement) => b.textContent?.startsWith(t('filtersMenu')))
+    expect(achados).toHaveLength(1)
+    return achados[0]!
+  }
+  const badge = () => botaoFiltros().textContent!.slice(t('filtersMenu').length)
+  const resumoCompacto = () => screen.queryByRole('button', { name: /^Filtros \(\d+\)$/ })
+  const linhaDeChips = () => screen.queryByRole('list', { name: t('activeFilters') })
+
+  const soPreferencias: Array<[string, Partial<BoardFilterState>]> = [
+    ['épicos vazios', { hideEmptyEpics: true }],
+    ['histórias vazias (em raias)', { hideEmptyStories: true, storyDisplay: 'lanes' }],
+    ['subtasks', { showSubtasks: true }],
+    ['histórias como cards', { storyDisplay: 'cards' }],
+    ['módulos em abas', { moduleViewMode: 'tabs' }],
+    ['todas juntas', { hideEmptyEpics: true, hideEmptyStories: true, showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' }],
+  ]
+  const cenarios: Array<[BoardView, BoardMode]> = [
+    ['kanban', 'HIERARCHICAL'], ['unified', 'HIERARCHICAL'], ['tree', 'HIERARCHICAL'], ['kanban', 'SIMPLE'],
+  ]
+
+  for (const [nome, parcial] of soPreferencias) {
+    test(`só ${nome}: sem badge, sem Limpar, sem chips e sem resumo compacto`, () => {
+      for (const [view, boardMode] of cenarios) {
+        for (const density of ['comfortable', 'compact'] as const) {
+          const { unmount } = render(<BarraMontada inicial={{ ...baseFilters, ...parcial }} view={view} boardMode={boardMode} density={density} />)
+          const onde = `${view}/${boardMode}/${density}`
+          expect({ onde, badge: badge() }).toEqual({ onde, badge: '' })
+          expect({ onde, limpar: botao(t('clearAllFilters')) }).toEqual({ onde, limpar: null })
+          expect({ onde, chips: linhaDeChips() }).toEqual({ onde, chips: null })
+          expect({ onde, resumo: resumoCompacto() }).toEqual({ onde, resumo: null })
+          unmount()
+        }
+      }
+    })
+  }
+
+  test('1 filtro de status (com todas as preferências ligadas): badge = resumo compacto = 1 chip', async () => {
+    const user = userEvent.setup()
+    const inicial = { ...baseFilters, status: 'DONE', hideEmptyEpics: true, hideEmptyStories: true, showSubtasks: true, storyDisplay: 'cards' as const, moduleViewMode: 'tabs' as const }
+    for (const [view, boardMode] of cenarios) {
+      // Confortável: badge, Limpar e a linha de chips.
+      const confortavel = render(<BarraMontada inicial={inicial} view={view} boardMode={boardMode} density="comfortable" />)
+      expect(badge()).toBe('1')
+      expect(botao(t('clearAllFilters'))?.textContent).toContain('1')
+      const chips = within(linhaDeChips()!).getAllByRole('listitem')
+      expect(chips).toHaveLength(1)
+      expect(chips[0]!.textContent).toContain(t('statusDone'))
+      expect(resumoCompacto()).toBeNull()
+      confortavel.unmount()
+
+      // Compacta: badge e o resumo (que abre a mesma lista).
+      const compacta = render(<BarraMontada inicial={inicial} view={view} boardMode={boardMode} density="compact" />)
+      expect(badge()).toBe('1')
+      const resumo = resumoCompacto()!
+      expect(resumo).toHaveAccessibleName(i18n.t('filtersSummary', { ns: 'board', count: 1 }))
+      expect(resumo.textContent).toBe('1')
+      await user.click(resumo)
+      expect(within(linhaDeChips()!).getAllByRole('listitem')).toHaveLength(1)
+      compacta.unmount()
+    }
   })
 })

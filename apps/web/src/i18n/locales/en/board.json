@@ -411,7 +411,7 @@
   "displayStoriesHint": "As lanes with columns or as cards",
   "displayStoriesLanes": "Lanes",
   "displayStoriesCards": "Cards",
-  "displayDensityHint": "Compact hides the card path and code",
+  "displayDensityHint": "Compact tightens spacing and hides the card path",
   "displayShow": "Show",
   "displayEmptyHint": "Hidden when no card matches the filters",
   "displayScheduleData": "Schedule and data",

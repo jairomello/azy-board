@@ -33,6 +33,11 @@ Sem mudança de dados salvos: as preferências continuam em
   ganha "Restaurar padrão"; ocultar vazios sai da contagem e da limpeza de
   filtros.
 - `board-compact-density`: o controle de densidade passa a ficar no menu Exibir.
+- `active-board-filter-chips`: as tags mostram só filtros de conteúdo (decisão Q-5);
+  preferências de exibição deixam de gerar tag, e tags, resumo compacto e contador
+  do botão Filtros passam a contar a mesma coisa.
+- `toolbar-icon-buttons`: os controles de visualização do Exibir usam rótulo de
+  texto, opções segmentadas e interruptores acessíveis.
 
 ## Impact
 

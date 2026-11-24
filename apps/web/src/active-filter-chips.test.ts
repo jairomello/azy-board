@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { normalizeActiveBoardFilters, removeActiveBoardFilter, type ActiveFilterLabels } from './components/ActiveFilterChips'
+import { normalizeActiveBoardFilters, removeActiveBoardFilter, type ActiveFilterKey, type ActiveFilterLabels, type ActiveFilterVisualContext } from './components/ActiveFilterChips'
 import type { BoardFilterState } from './components/BoardFilters'
 import { EMPTY_FILTER_VALUE } from './features/board/model/types'
 
@@ -16,6 +16,9 @@ const filters: BoardFilterState = {
   hideEmptyEpics: true, hideEmptyStories: true, showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs',
 }
 
+// Preferências de exibição: vivem no menu Exibir e nunca viram chip (P5/Q-5).
+const DISPLAY_KEYS: ActiveFilterKey[] = ['hideEmptyEpics', 'hideEmptyStories', 'showSubtasks', 'storyDisplay', 'moduleViewMode']
+
 const catalogs = {
   modules: [{ id: 'module-1', name: 'Payments' }], sprints: [{ id: 'sprint-1', name: 'Sprint 1' }], versions: [{ id: 'version-1', name: 'v1.0' }], squads: [{ id: 'squad-1', name: 'Platform' }],
   members: [{ userId: 'member-1', name: 'Ana' }, { userId: 'member-2', name: 'Bruno' }], tags: [{ id: 'tag-1', name: 'Urgent', color: '#f00' }], costCenters: [{ id: 'cc-1', code: 'ENG', description: 'Engineering' }],
@@ -26,7 +29,11 @@ describe('filtros ativos do Board', () => {
     const defaults = { ...filters, moduleId: '', sprintId: '', assigneeId: '', squadId: '', types: [], tagIds: [], versionId: '', priority: '', status: '', authorId: '', costCenterId: '', updatedWithin: '', hideEmptyEpics: false, hideEmptyStories: false, showSubtasks: false, storyDisplay: 'lanes' as const, moduleViewMode: 'hierarchy' as const }
     expect(JSON.stringify(normalizeActiveBoardFilters(defaults, catalogs, labels))).toBe('[]')
     const active = normalizeActiveBoardFilters(filters, catalogs, labels)
-    expect(active.length).toBe(18)
+    // P5/Q-5: mudou de propósito — chips só de filtro. Antes eram 18 (14 de
+    // conteúdo + vazios de épico, subtasks, histórias como cards e módulos em
+    // abas); as preferências de exibição saíram dos chips.
+    expect(active.length).toBe(14)
+    expect(active.some(item => DISPLAY_KEYS.includes(item.key))).toBe(false)
     expect(active.find(item => item.key === 'moduleId')?.valueLabel).toBe('Payments')
     expect(active.find(item => item.value === 'missing-tag')?.valueLabel).toBe('missing-tag')
   })
@@ -41,10 +48,16 @@ describe('filtros ativos do Board', () => {
     expect(removeActiveBoardFilter(multi, 'status').status).toBe('')
   })
 
-  test('não exibe ocultação de histórias quando a representação é cards', () => {
-    const active = normalizeActiveBoardFilters(filters, catalogs, labels)
-    expect(active.some(item => item.key === 'hideEmptyStories')).toBe(false)
-    expect(active.some(item => item.key === 'storyDisplay' && item.valueLabel === 'as cards')).toBe(true)
+  // P5/Q-5: mudou de propósito — chips só de filtro. Antes, com histórias como
+  // cards, o chip "Stories: as cards" aparecia (e só o de histórias vazias sumia);
+  // agora nenhum dos dois vira chip, em lanes ou em cards.
+  test('representação de histórias e ocultação de histórias vazias não viram chip (cards ou lanes)', () => {
+    for (const storyDisplay of ['cards', 'lanes'] as const) {
+      const active = normalizeActiveBoardFilters({ ...filters, storyDisplay }, catalogs, labels)
+      expect(active.some(item => item.key === 'hideEmptyStories')).toBe(false)
+      expect(active.some(item => item.key === 'storyDisplay')).toBe(false)
+      expect(active.some(item => item.valueLabel === 'as cards')).toBe(false)
+    }
   })
 
   test('remove somente o campo ou valor selecionado', () => {
@@ -78,5 +91,82 @@ describe('filtros ativos do Board', () => {
   test('remove o filtro por valor vazio restaurando o estado neutro', () => {
     const empty = { ...filters, sprintId: EMPTY_FILTER_VALUE }
     expect(removeActiveBoardFilter(empty, 'sprintId').sprintId).toBe('')
+  })
+})
+
+// P5/Q-5 — chips só de filtro: as 5 preferências de exibição não geram chip em
+// nenhuma visão nem modo de projeto; todos os filtros de conteúdo continuam gerando.
+describe('P5/Q-5 — chips só de filtro de conteúdo', () => {
+  const neutros: BoardFilterState = {
+    moduleId: '', sprintId: '', assigneeId: '', squadId: '', types: [], tagIds: [], versionId: '', priority: '', status: '', authorId: '', costCenterId: '', updatedWithin: '',
+    hideEmptyEpics: false, hideEmptyStories: false, showSubtasks: false, storyDisplay: 'lanes', moduleViewMode: 'hierarchy',
+  }
+
+  // Cada preferência fora do padrão, isolada (com histórias em lanes, que era a
+  // condição em que "histórias vazias" virava chip) e também a combinação de todas.
+  const preferencias: Array<[string, Partial<BoardFilterState>]> = [
+    ['hideEmptyEpics', { hideEmptyEpics: true }],
+    ['hideEmptyStories', { hideEmptyStories: true, storyDisplay: 'lanes' }],
+    ['showSubtasks', { showSubtasks: true }],
+    ['storyDisplay=cards', { storyDisplay: 'cards' }],
+    ['moduleViewMode=tabs', { moduleViewMode: 'tabs' }],
+    ['todas juntas', { hideEmptyEpics: true, hideEmptyStories: true, showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' }],
+  ]
+
+  // Contextos em que o código antigo gerava chip para alguma preferência.
+  const contextos: Array<[string, ActiveFilterVisualContext | undefined]> = [
+    ['sem contexto', undefined],
+    ['Board hierárquico', { view: 'kanban', isSimpleBoard: false }],
+    ['Árvore hierárquica', { view: 'tree', isSimpleBoard: false }],
+    ['Board simples', { view: 'kanban', isSimpleBoard: true }],
+    ['Árvore simples', { view: 'tree', isSimpleBoard: true }],
+  ]
+
+  for (const [nome, parcial] of preferencias) {
+    for (const [contexto, visualContext] of contextos) {
+      test(`preferência ${nome} não gera chip (${contexto})`, () => {
+        const active = normalizeActiveBoardFilters({ ...neutros, ...parcial }, catalogs, labels, visualContext)
+        expect(active).toEqual([])
+      })
+    }
+  }
+
+  // Um caso por filtro de conteúdo: o valor e quantos chips ele gera.
+  const conteudo: Array<[ActiveFilterKey, Partial<BoardFilterState>, number]> = [
+    ['moduleId', { moduleId: 'module-1' }, 1],
+    ['sprintId', { sprintId: 'sprint-1' }, 1],
+    ['versionId', { versionId: 'version-1' }, 1],
+    ['squadId', { squadId: 'squad-1' }, 1],
+    ['assigneeId', { assigneeId: 'member-1' }, 1],
+    ['authorId', { authorId: 'member-2' }, 1],
+    ['costCenterId', { costCenterId: 'cc-1' }, 1],
+    ['priority', { priority: 'HIGH' }, 1],
+    ['status', { status: 'DONE,IN_PROGRESS' }, 2],
+    ['types', { types: ['TASK', 'BUG'] }, 2],
+    ['tagIds', { tagIds: ['tag-1'] }, 1],
+    ['updatedWithin', { updatedWithin: '3d' }, 1],
+  ]
+
+  for (const [chave, parcial, quantos] of conteudo) {
+    for (const [contexto, visualContext] of contextos) {
+      test(`filtro de conteúdo ${chave} gera ${quantos} chip(s) (${contexto}), com ou sem preferências ligadas`, () => {
+        const soFiltro = normalizeActiveBoardFilters({ ...neutros, ...parcial }, catalogs, labels, visualContext)
+        expect(soFiltro.map(item => item.key)).toEqual(Array.from({ length: quantos }, () => chave))
+        // Ligar todas as preferências não acrescenta nem tira chip.
+        const comPreferencias = normalizeActiveBoardFilters(
+          { ...neutros, ...parcial, hideEmptyEpics: true, hideEmptyStories: true, showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' },
+          catalogs, labels, visualContext,
+        )
+        expect(comPreferencias).toEqual(soFiltro)
+      })
+    }
+  }
+
+  test('com todos os filtros de conteúdo e todas as preferências: só chips de conteúdo, em qualquer contexto', () => {
+    for (const [, visualContext] of contextos) {
+      const active = normalizeActiveBoardFilters(filters, catalogs, labels, visualContext)
+      expect(active).toHaveLength(14)
+      expect(new Set(active.map(item => item.key))).toEqual(new Set<ActiveFilterKey>(conteudo.map(([chave]) => chave)))
+    }
   })
 })
