@@ -76,7 +76,8 @@ const botaoExibir = () => screen.getByRole('button', { name: t('displayMenu') })
 const botaoCriar = () => screen.getByRole('button', { name: t('create') })
 
 // O popover do Exibir é renderizado dentro do contêiner do próprio botão.
-const popoverExibir = () => within(botaoExibir().parentElement as HTMLElement)
+// P5 — o menu Exibir é desenhado num portal no <body>, fora do contêiner do botão.
+const popoverExibir = () => within(screen.getByTestId('board-display-menu'))
 // Controle segmentado do Exibir (role="group" com aria-label) e a opção dentro dele.
 const opcaoSegmentada = (grupo: string, opcao: string) =>
   within(screen.getByRole('group', { name: grupo })).getByRole('button', { name: opcao })

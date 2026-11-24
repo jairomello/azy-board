@@ -25,4 +25,5 @@
 - [x] 4.3 Texto de ajuda da densidade corrigido (compacta esconde só o caminho do card); botão do menu em es = "Vista".
 - [x] 4.4 Interruptores com descrição acessível; segmentado de Módulos oculto quando os módulos estão ocultos no projeto.
 - [x] 4.5 Testes das correções e prova de mutação: 16 mutações, todas reprovadas.
+- [x] 4.6 Segunda refutação (navegador em 390/768/1024/1440 px): o menu ficava preso no contexto de empilhamento da barra, atrás das faixas "+" da Árvore e do botão do Azy Agent, e o `fixed` virava relativo à barra. O menu passa a ser desenhado num portal no `<body>`, com posição fixa calculada a partir do botão, altura limitada à tela e camada acima do Azy Agent (6 testes, 7 mutações reprovadas).
 

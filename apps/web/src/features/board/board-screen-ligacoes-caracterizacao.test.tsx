@@ -222,8 +222,10 @@ const botaoDaBarra = (nome: string) => barra().getByRole('button', { name: nome 
 const consultaBotaoDaBarra = (nome: string) => barra().queryByRole('button', { name: nome })
 // P5: o menu "Opções" virou "Exibir".
 const abrirExibir = () => fireEvent.click(botaoDaBarra(t('displayMenu')))
+// P5 — o menu Exibir é desenhado num portal no <body>, fora da barra.
+const menuExibir = () => within(screen().getByTestId('board-display-menu'))
 const opcaoDeDensidade = (nome: string) =>
-  within(barra().getByRole('group', { name: t('density') })).getByRole('button', { name: nome })
+  within(menuExibir().getByRole('group', { name: t('density') })).getByRole('button', { name: nome })
 const lerJson = (chave: string) => JSON.parse(localStorage.getItem(chave) ?? 'null') as unknown
 const mutacoes = () => requisicoes.filter(([metodo]) => metodo !== 'GET')
 const ultimo = <T,>(lista: T[]): T | undefined => lista[lista.length - 1]
@@ -355,10 +357,10 @@ describe('BoardScreen — badge, Limpar, chips e resumo compacto contam o mesmo 
 
     await irParaCompacta()
     // Sanidade: as preferências persistidas chegaram à tela (o Exibir segue aberto).
-    expect(barra().getByRole('switch', { name: t('showSubtasks') })).toHaveAttribute('aria-checked', 'true')
-    expect(barra().getByRole('switch', { name: t('hideEmptyEpics') })).toHaveAttribute('aria-checked', 'true')
-    expect(within(barra().getByRole('group', { name: t('moduleModeLabel') })).getByRole('button', { name: t('displayModulesTabs') })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(barra().getByRole('group', { name: t('displayStories') })).getByRole('button', { name: t('displayStoriesCards') })).toHaveAttribute('aria-pressed', 'true')
+    expect(menuExibir().getByRole('switch', { name: t('showSubtasks') })).toHaveAttribute('aria-checked', 'true')
+    expect(menuExibir().getByRole('switch', { name: t('hideEmptyEpics') })).toHaveAttribute('aria-checked', 'true')
+    expect(within(menuExibir().getByRole('group', { name: t('moduleModeLabel') })).getByRole('button', { name: t('displayModulesTabs') })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(menuExibir().getByRole('group', { name: t('displayStories') })).getByRole('button', { name: t('displayStoriesCards') })).toHaveAttribute('aria-pressed', 'true')
     expect(badge()).toBe('')
     expect(consultaBotaoDaBarra(t('clearAllFilters'))).toBeNull()
     expect(resumoCompacto()).toBeNull()
@@ -465,7 +467,7 @@ describe('BoardScreen — cronograma em Exibir (A5-02, A5-03)', () => {
     renderBoard()
     await boardMontado()
     abrirExibir()
-    fireEvent.click(botaoDaBarra(t('scheduleRecalculate')))
+    fireEvent.click(menuExibir().getByRole('button', { name: t('scheduleRecalculate') }))
 
     await waitFor(() => expect(estadoDoBoard.invalidacoes).toBe(1))
     expect(mutacoes()).toHaveLength(1)
@@ -478,7 +480,7 @@ describe('BoardScreen — cronograma em Exibir (A5-02, A5-03)', () => {
     renderBoard()
     await boardMontado()
     abrirExibir()
-    const chave = barra().getByRole('switch', { name: t('scheduleCriticalPath') })
+    const chave = menuExibir().getByRole('switch', { name: t('scheduleCriticalPath') })
     // Habilitado porque um card exibido tem dependencyCount > 0.
     expect(chave).toBeEnabled()
     expect(chave).toHaveAttribute('aria-checked', 'false')
@@ -487,7 +489,7 @@ describe('BoardScreen — cronograma em Exibir (A5-02, A5-03)', () => {
 
     await waitFor(() => expect(toasts).toEqual([[t('scheduleNoDependencies'), 'error']]))
     expect(requisicoes.some(([metodo, url]) => metodo === 'GET' && url.endsWith('/projects/p1/schedule/critical-path'))).toBe(true)
-    expect(barra().getByRole('switch', { name: t('scheduleCriticalPath') })).toHaveAttribute('aria-checked', 'false')
+    expect(menuExibir().getByRole('switch', { name: t('scheduleCriticalPath') })).toHaveAttribute('aria-checked', 'false')
     expect(document.querySelector('.kanban-card.ring-amber-400\\/80')).toBeNull()
   })
 })
@@ -499,7 +501,7 @@ describe('BoardScreen — caminho crítico em Exibir (A5-03)', () => {
     await boardMontado()
     abrirExibir()
 
-    const chave = barra().getByRole('switch', { name: t('scheduleCriticalPath') })
+    const chave = menuExibir().getByRole('switch', { name: t('scheduleCriticalPath') })
     expect(chave).toBeDisabled()
     expect(chave).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(chave)
@@ -514,11 +516,11 @@ describe('BoardScreen — caminho crítico em Exibir (A5-03)', () => {
     expect(cardPorId('task-1')!.classList.contains('ring-amber-400/80')).toBe(false)
     abrirExibir()
 
-    fireEvent.click(barra().getByRole('switch', { name: t('scheduleCriticalPath') }))
+    fireEvent.click(menuExibir().getByRole('switch', { name: t('scheduleCriticalPath') }))
 
     await waitFor(() => expect(cardPorId('task-1')!.classList.contains('ring-amber-400/80')).toBe(true))
     expect(cardPorId('task-2')!.classList.contains('ring-amber-400/80')).toBe(false)
-    expect(barra().getByRole('switch', { name: t('scheduleCriticalPath') })).toHaveAttribute('aria-checked', 'true')
+    expect(menuExibir().getByRole('switch', { name: t('scheduleCriticalPath') })).toHaveAttribute('aria-checked', 'true')
     expect(toasts).toEqual([])
   })
 })
@@ -528,7 +530,7 @@ describe('BoardScreen — Recolher tudo em Exibir (A5-08)', () => {
     renderBoard()
     await boardMontado()
     abrirExibir()
-    fireEvent.click(botaoDaBarra(t('collapseAll')))
+    fireEvent.click(menuExibir().getByRole('button', { name: t('collapseAll') }))
 
     await waitFor(() => expect((lerJson('board-collapsed-epics:p1') as string[] | null)?.length).toBe(3))
     expect((lerJson('board-collapsed-modules:p1') as string[]).sort()).toEqual(['mod-1', 'mod-2'])

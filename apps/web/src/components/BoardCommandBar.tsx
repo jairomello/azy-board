@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
@@ -97,6 +98,8 @@ export function BoardCommandBar({
   const [createOpen, setCreateOpen] = useState(false)
   const filtersRef = useRef<HTMLDivElement>(null)
   const optionsRef = useRef<HTMLDivElement>(null)
+  const displayMenuRef = useRef<HTMLDivElement>(null)
+  const [displayMenuStyle, setDisplayMenuStyle] = useState<CSSProperties>({})
   const createRef = useRef<HTMLDivElement>(null)
 
   const activeCount = countActiveBoardFilters(filters)
@@ -105,12 +108,45 @@ export function BoardCommandBar({
     function closeMenus(event: MouseEvent) {
       const target = event.target as Node
       if (filtersRef.current && !filtersRef.current.contains(target)) setFiltersOpen(false)
-      if (optionsRef.current && !optionsRef.current.contains(target)) setOptionsOpen(false)
+      if (optionsRef.current && !optionsRef.current.contains(target) && !displayMenuRef.current?.contains(target)) setOptionsOpen(false)
       if (createRef.current && !createRef.current.contains(target)) setCreateOpen(false)
     }
     document.addEventListener('mousedown', closeMenus)
     return () => document.removeEventListener('mousedown', closeMenus)
   }, [])
+
+  // P5 — o menu Exibir é desenhado num portal no <body>, com posição fixa
+  // calculada a partir do botão. Dentro da barra ele ficava preso no contexto de
+  // empilhamento dela (z-20 + backdrop-blur), atrás das faixas "+" da Árvore e
+  // do botão do Azy Agent, e o `fixed` virava relativo à barra.
+  const placeDisplayMenu = useCallback(() => {
+    const anchor = optionsRef.current
+    if (!anchor) return
+    const rect = anchor.getBoundingClientRect()
+    const gutter = 16
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+    const top = Math.round(rect.bottom + 8)
+    const maxHeight = Math.max(160, viewportHeight - top - gutter)
+    if (viewportWidth < 640) {
+      setDisplayMenuStyle({ position: 'fixed', top, left: gutter, right: gutter, maxHeight, zIndex: 60 })
+      return
+    }
+    const width = 380
+    const left = Math.round(Math.min(Math.max(rect.left, gutter), viewportWidth - width - gutter))
+    setDisplayMenuStyle({ position: 'fixed', top, left, width, maxHeight, zIndex: 60 })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!optionsOpen) return
+    placeDisplayMenu()
+    window.addEventListener('resize', placeDisplayMenu)
+    window.addEventListener('scroll', placeDisplayMenu, true)
+    return () => {
+      window.removeEventListener('resize', placeDisplayMenu)
+      window.removeEventListener('scroll', placeDisplayMenu, true)
+    }
+  }, [optionsOpen, placeDisplayMenu])
 
   function quickUpdate(partial: Partial<BoardFilterState>) {
     onFiltersChange({ ...filters, ...partial })
@@ -236,7 +272,12 @@ export function BoardCommandBar({
            {optionsOpen && (
              // P5 — "Opções" virou "Exibir": preferências de exibição com rótulos,
              // só o que vale para a visão atual, densidade dentro e Restaurar padrão.
-             <div className="fixed inset-x-4 top-24 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border border-border bg-popover shadow-2xl sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[380px] sm:max-h-[min(640px,calc(100dvh-8rem))]">
+             createPortal(
+             <div
+               ref={displayMenuRef}
+               style={displayMenuStyle}
+               className="overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover shadow-2xl"
+             >
                <BoardDisplayMenu
                  view={view}
                  boardMode={boardMode}
@@ -254,7 +295,9 @@ export function BoardCommandBar({
                  criticalPathActive={criticalPathActive}
                  criticalPathAvailable={criticalPathAvailable}
                />
-             </div>
+             </div>,
+             document.body,
+             )
            )}
          </div>
 
