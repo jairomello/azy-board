@@ -1,0 +1,19 @@
+# Tasks
+
+## 1. Menu Exibir
+
+- [x] 1.1 `BoardDisplayMenu` com seções Layout, Mostrar e Cronograma e dados, mesmas regras de visibilidade por visão e modo de projeto do antigo Opções.
+- [x] 1.2 Densidade como controle segmentado no Exibir; botão de densidade removido da barra (a % de progresso no compacto continua na barra).
+- [x] 1.3 "Restaurar padrão" só fora do padrão, restaurando as cinco preferências de exibição e a densidade sem tocar nos filtros.
+- [x] 1.4 Exportar pelo Exibir fecha o menu antes de abrir o diálogo, como antes.
+- [x] 1.5 Rótulos novos em pt-BR, en e es (`bun run check:i18n`).
+
+## 2. Vazios fora da contagem de filtros
+
+- [x] 2.1 `countActiveBoardFilters` e `clearBoardFilters` deixam de contar e de limpar `hideEmptyEpics`/`hideEmptyStories`.
+
+## 3. Verificação
+
+- [x] 3.1 Testes de caracterização atualizados para o novo caminho (Exibir, densidade no menu) sem perder asserções; testes novos do `BoardDisplayMenu`.
+- [x] 3.2 Prova de mutação no código novo: 31 mutações, todas reprovadas.
+- [x] 3.3 `bun run check`, `bun run openspec:validate`, `bun run check:docs`, `bun run check:i18n` verdes.

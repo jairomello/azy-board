@@ -4,16 +4,12 @@ import {
   Archive,
   BookOpen,
   Bug,
-  CalendarRange,
   CheckSquare,
   ChevronDown,
   Download,
   ExternalLink,
   Filter,
-  Flag,
-  Gauge,
   Layers,
-  Loader2,
   Network,
   Package,
   SlidersHorizontal,
@@ -25,6 +21,7 @@ import type { BoardMode, ItemType } from '@azy-board/domain'
 import type { BoardView } from '../features/board/model/types'
 import type { Tag } from './TagSelector'
 import { BoardFilters, clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
+import { BoardDisplayMenu } from './BoardDisplayMenu'
 
 interface Option { id: string; name: string }
 interface Member { userId: string; name: string }
@@ -234,82 +231,27 @@ export function BoardCommandBar({
              className={`${controlClass} flex items-center gap-2 ${optionsOpen ? 'border-primary/40 text-primary' : ''}`}
            >
              <SlidersHorizontal className="w-3.5 h-3.5" />
-             <span className="hidden sm:inline">{t('optionsMenu')}</span>
+             <span className="hidden sm:inline">{t('displayMenu')}</span>
            </button>
            {optionsOpen && (
-             <div className="absolute left-0 top-full mt-2 z-40 w-[min(720px,calc(100vw-2rem))] rounded-xl border border-border bg-popover shadow-2xl p-4">
-<div className="mb-3">
-                  <p className="text-sm font-semibold text-foreground">{t('optionsMenu')}</p>
-                  <p className="text-xs text-muted-foreground">{t('optionsDescription')}</p>
-                </div>
-                {(onRecalculate || onToggleCriticalPath) && (
-                  <div className="mb-4 rounded-lg border border-border/70 bg-surface p-3">
-                    <p className="mb-2 text-xs font-semibold text-muted-foreground">{t('scheduleGroup')}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {onRecalculate && (
-                        <button
-                          type="button"
-                          disabled={recalculating}
-                          onClick={onRecalculate}
-                          title={t('scheduleHint')}
-                          aria-label={t('scheduleRecalculate')}
-                          className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
-                        >
-                          {recalculating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CalendarRange className="h-3.5 w-3.5" />}
-                          <span>{t('scheduleRecalculate')}</span>
-                        </button>
-                      )}
-                      {onToggleCriticalPath && (
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={criticalPathActive}
-                          disabled={!criticalPathAvailable && !criticalPathActive}
-                          onClick={onToggleCriticalPath}
-                          title={t('scheduleCriticalPathHint')}
-                          aria-label={t('scheduleCriticalPath')}
-                          className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50 ${criticalPathActive ? 'border-amber-400/60 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-border text-foreground'}`}
-                        >
-                          <Flag className="h-3.5 w-3.5" />
-                          <span>{t('scheduleCriticalPath')}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-                {onOpenExport && (
-                  <div className="mb-4 rounded-lg border border-border/70 bg-surface p-3">
-                    <p className="mb-2 text-xs font-semibold text-muted-foreground">{t('dataGroup')}</p>
-                    <button
-                      type="button"
-                      onClick={() => { setOptionsOpen(false); onOpenExport() }}
-                      className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>{t('exportData')}</span>
-                    </button>
-                  </div>
-                )}
-                <BoardFilters
-                 modules={hideModules ? [] : modules}
-                 sprints={sprints}
-                 members={members}
-                 squads={squads}
-                  tags={tags}
-                   versions={versions}
-                   costCenters={costCenters}
-                 filters={filters}
-                 onChange={onFiltersChange}
-                 showSubtasks={filters.showSubtasks}
-                 onToggleSubtasks={() => quickUpdate({ showSubtasks: !filters.showSubtasks })}
-                 storiesAsCards={filters.storyDisplay === 'cards'}
-                 onToggleStoryDisplay={() => quickUpdate({ storyDisplay: filters.storyDisplay === 'cards' ? 'lanes' : 'cards' })}
-                 showExpandCollapse={view === 'kanban' && boardMode === 'HIERARCHICAL'}
-                 showModuleViewMode={boardMode === 'HIERARCHICAL'}
+             // P5 — "Opções" virou "Exibir": preferências de exibição com rótulos,
+             // só o que vale para a visão atual, densidade dentro e Restaurar padrão.
+             <div className="absolute left-0 top-full mt-2 z-40 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-popover shadow-2xl">
+               <BoardDisplayMenu
                  view={view}
+                 boardMode={boardMode}
+                 filters={filters}
+                 onFiltersChange={onFiltersChange}
+                 density={density}
+                 onDensityChange={onDensityChange}
                  onExpandAll={onExpandAll}
                  onCollapseAll={onCollapseAll}
-                 section="options"
+                 onOpenExport={onOpenExport ? () => { setOptionsOpen(false); onOpenExport() } : undefined}
+                 onRecalculate={onRecalculate}
+                 recalculating={recalculating}
+                 onToggleCriticalPath={onToggleCriticalPath}
+                 criticalPathActive={criticalPathActive}
+                 criticalPathAvailable={criticalPathAvailable}
                />
              </div>
            )}
@@ -338,15 +280,6 @@ export function BoardCommandBar({
             <span className="tabular-nums">{progress.completed}/{progress.total}</span>
           </span>
         )}
-        <button
-          onClick={() => onDensityChange(density === 'comfortable' ? 'compact' : 'comfortable')}
-           title={`${t('density')}: ${density === 'comfortable' ? t('comfortable') : t('compact')}`}
-           aria-label={t('toggleDensity')}
-          className={`${controlClass} hidden sm:flex items-center gap-2`}
-        >
-          <Gauge className="w-3.5 h-3.5" />
-           <span className="hidden xl:inline">{density === 'comfortable' ? t('comfortable') : t('compact')}</span>
-        </button>
         {onOpenExport && (
           <button
             onClick={onOpenExport}

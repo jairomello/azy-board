@@ -4,7 +4,8 @@
 // teste verifica o efeito na tela quando o usuário aciona a barra:
 // - A4-01/A4-03: Board ↔ Unificado ↔ Árvore trocam o canvas; na Árvore some o menu Criar;
 // - A4-05: no Unificado o contexto publicado ao assistente usa a visão `kanban`;
-// - A5-13: densidade compacta aplica `density-compact`, esconde os chips e grava `board-density`;
+// - A5-13: densidade compacta aplica `density-compact`, esconde os chips e grava `board-density`
+//   (P5: a densidade é escolhida no menu Exibir, não mais por um botão da barra);
 // - A5-04/A5-14: Exportar abre o ExportDialog (lazy) e Arquivados abre o modal;
 // - A3-24: o ExportDialog recebe os filtros atuais (com status, sem preferências de exibição),
 //   cada valor na chave do filtro de origem;
@@ -219,6 +220,10 @@ const barra = () => within(screen().getByTestId('barra'))
 const screen = () => within(document.body)
 const botaoDaBarra = (nome: string) => barra().getByRole('button', { name: nome })
 const consultaBotaoDaBarra = (nome: string) => barra().queryByRole('button', { name: nome })
+// P5: o menu "Opções" virou "Exibir".
+const abrirExibir = () => fireEvent.click(botaoDaBarra(t('displayMenu')))
+const opcaoDeDensidade = (nome: string) =>
+  within(barra().getByRole('group', { name: t('density') })).getByRole('button', { name: nome })
 const lerJson = (chave: string) => JSON.parse(localStorage.getItem(chave) ?? 'null') as unknown
 const mutacoes = () => requisicoes.filter(([metodo]) => metodo !== 'GET')
 const ultimo = <T,>(lista: T[]): T | undefined => lista[lista.length - 1]
@@ -289,7 +294,9 @@ describe('BoardScreen — troca de visão pela barra (A4-01, A4-03, A4-05)', () 
   })
 })
 
-describe('BoardScreen — densidade pela barra (A5-13)', () => {
+describe('BoardScreen — densidade pelo Exibir (A5-13)', () => {
+  // P5: mudou de propósito — o botão de densidade saiu da barra; a densidade é o
+  // controle segmentado Confortável/Compacta dentro do Exibir. O efeito na tela é o mesmo.
   test('alternar para compacta aplica density-compact, esconde os chips ativos e grava board-density', async () => {
     // Prioridade MEDIUM mantém os cards visíveis e gera um chip de filtro ativo.
     localStorage.setItem('board-filters:p1', JSON.stringify({ priority: 'MEDIUM' }))
@@ -298,15 +305,19 @@ describe('BoardScreen — densidade pela barra (A5-13)', () => {
     const canvas = document.querySelector('.board-canvas') as HTMLElement
     expect(canvas.classList.contains('density-compact')).toBe(false)
     expect(document.querySelector('.board-filter-chips')).not.toBeNull()
+    expect(consultaBotaoDaBarra(t('toggleDensity'))).toBeNull()
 
-    fireEvent.click(botaoDaBarra(t('toggleDensity')))
+    abrirExibir()
+    expect(opcaoDeDensidade(t('comfortable'))).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(opcaoDeDensidade(t('compact')))
 
     await waitFor(() => expect((document.querySelector('.board-canvas') as HTMLElement).classList.contains('density-compact')).toBe(true))
     expect(document.querySelector('.board-filter-chips')).toBeNull()
     expect(localStorage.getItem('board-density')).toBe('compact')
-    expect(botaoDaBarra(t('toggleDensity'))).toHaveAttribute('title', `${t('density')}: ${t('compact')}`)
+    expect(opcaoDeDensidade(t('compact'))).toHaveAttribute('aria-pressed', 'true')
+    expect(opcaoDeDensidade(t('comfortable'))).toHaveAttribute('aria-pressed', 'false')
 
-    fireEvent.click(botaoDaBarra(t('toggleDensity')))
+    fireEvent.click(opcaoDeDensidade(t('comfortable')))
     await waitFor(() => expect(document.querySelector('.board-filter-chips')).not.toBeNull())
     expect((document.querySelector('.board-canvas') as HTMLElement).classList.contains('density-compact')).toBe(false)
     expect(localStorage.getItem('board-density')).toBe('comfortable')
@@ -382,11 +393,11 @@ describe('BoardScreen — Exportar e Arquivados pela barra (A5-04, A5-14, A3-24)
   })
 })
 
-describe('BoardScreen — cronograma em Opções (A5-02, A5-03)', () => {
+describe('BoardScreen — cronograma em Exibir (A5-02, A5-03)', () => {
   test('Recalcular datas faz POST /schedule/recalculate, avisa a contagem e invalida o board', async () => {
     renderBoard()
     await boardMontado()
-    fireEvent.click(botaoDaBarra(t('optionsMenu')))
+    abrirExibir()
     fireEvent.click(botaoDaBarra(t('scheduleRecalculate')))
 
     await waitFor(() => expect(estadoDoBoard.invalidacoes).toBe(1))
@@ -399,7 +410,7 @@ describe('BoardScreen — cronograma em Opções (A5-02, A5-03)', () => {
   test('caminho crítico com 0 dependências no servidor mostra toast de erro e não destaca nada', async () => {
     renderBoard()
     await boardMontado()
-    fireEvent.click(botaoDaBarra(t('optionsMenu')))
+    abrirExibir()
     const chave = barra().getByRole('switch', { name: t('scheduleCriticalPath') })
     // Habilitado porque um card exibido tem dependencyCount > 0.
     expect(chave).toBeEnabled()
@@ -414,12 +425,12 @@ describe('BoardScreen — cronograma em Opções (A5-02, A5-03)', () => {
   })
 })
 
-describe('BoardScreen — caminho crítico em Opções (A5-03)', () => {
+describe('BoardScreen — caminho crítico em Exibir (A5-03)', () => {
   test('sem nenhum card com dependência, o switch do caminho crítico fica desabilitado', async () => {
     cenario.itens = ITENS.map(item => ({ ...item, dependencyCount: 0 }) as ItemData)
     renderBoard()
     await boardMontado()
-    fireEvent.click(botaoDaBarra(t('optionsMenu')))
+    abrirExibir()
 
     const chave = barra().getByRole('switch', { name: t('scheduleCriticalPath') })
     expect(chave).toBeDisabled()
@@ -434,7 +445,7 @@ describe('BoardScreen — caminho crítico em Opções (A5-03)', () => {
     renderBoard()
     await boardMontado()
     expect(cardPorId('task-1')!.classList.contains('ring-amber-400/80')).toBe(false)
-    fireEvent.click(botaoDaBarra(t('optionsMenu')))
+    abrirExibir()
 
     fireEvent.click(barra().getByRole('switch', { name: t('scheduleCriticalPath') }))
 
@@ -445,11 +456,11 @@ describe('BoardScreen — caminho crítico em Opções (A5-03)', () => {
   })
 })
 
-describe('BoardScreen — Recolher tudo em Opções (A5-08)', () => {
+describe('BoardScreen — Recolher tudo em Exibir (A5-08)', () => {
   test('grava módulos, épicos + "orphan" e os grupos de história em board-collapsed-*:p1', async () => {
     renderBoard()
     await boardMontado()
-    fireEvent.click(botaoDaBarra(t('optionsMenu')))
+    abrirExibir()
     fireEvent.click(botaoDaBarra(t('collapseAll')))
 
     await waitFor(() => expect((lerJson('board-collapsed-epics:p1') as string[] | null)?.length).toBe(3))

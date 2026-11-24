@@ -72,7 +72,8 @@ function selectedStatuses(status: string): string[] {
 
 /**
  * Filtros que restringem a população exibida. As preferências de exibição
- * (`showSubtasks`, `storyDisplay`, `moduleViewMode`) não entram na contagem nem
+ * (`showSubtasks`, `storyDisplay`, `moduleViewMode` e, desde o P5, ocultar
+ * épicos/histórias vazios, que vivem no menu Exibir) não entram na contagem nem
  * no "Limpar": limpar filtros não deve desfazer a forma de visualização.
  */
 export function countActiveBoardFilters(filters: BoardFilterState): number {
@@ -89,8 +90,6 @@ export function countActiveBoardFilters(filters: BoardFilterState): number {
     filters.authorId,
     filters.costCenterId,
     filters.updatedWithin,
-    filters.hideEmptyEpics,
-    filters.storyDisplay === 'lanes' && filters.hideEmptyStories,
   ].filter(Boolean).length
 }
 
@@ -110,8 +109,6 @@ export function clearBoardFilters(filters: BoardFilterState): BoardFilterState {
     authorId: '',
     costCenterId: '',
     updatedWithin: '',
-    hideEmptyEpics: false,
-    hideEmptyStories: false,
   }
 }
 

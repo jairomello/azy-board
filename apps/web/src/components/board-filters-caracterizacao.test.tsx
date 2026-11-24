@@ -1,14 +1,15 @@
 // Testes de caracterização (P0 do redesenho da barra do board).
 // Prendem o comportamento atual dos filtros de dados do popover "Filtros" e a
 // regra de contagem do badge. Devem continuar passando após o redesenho.
-// Inventário: A3-04 (selects no DOM), A3-07 (tags múltiplas), A3-10 (contagem).
+// Inventário: A3-04 (selects no DOM), A3-07 (tags múltiplas), A3-10 (contagem),
+// A3-11 (limpar).
 import { screen } from '../test/setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import i18n from '../i18n'
-import { BoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
+import { BoardFilters, clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
 import { EMPTY_FILTER_VALUE } from '../features/board/model/types'
 
 const t = (key: string) => i18n.t(key, { ns: 'board' })
@@ -215,8 +216,6 @@ describe('caracterização A3-10 — regra completa de countActiveBoardFilters',
     ['autor', { authorId: 'user-1' }],
     ['centro de custo', { costCenterId: 'cc-1' }],
     ['última alteração', { updatedWithin: '1w' }],
-    ['ocultar épicos vazios', { hideEmptyEpics: true }],
-    ['ocultar histórias vazias com histórias em lanes', { hideEmptyStories: true, storyDisplay: 'lanes' }],
   ]
 
   for (const [nome, parcial] of camposQueContamUm) {
@@ -224,6 +223,16 @@ describe('caracterização A3-10 — regra completa de countActiveBoardFilters',
       expect(countActiveBoardFilters({ ...baseFilters, ...parcial })).toBe(1)
     })
   }
+
+  // P5: mudou de propósito — ocultar épicos/histórias vazios virou preferência do
+  // menu Exibir e saiu da contagem (antes cada um contava 1; histórias só em lanes).
+  test('ocultar épicos vazios e ocultar histórias vazias (lanes) não contam', () => {
+    expect(countActiveBoardFilters({ ...baseFilters, hideEmptyEpics: true })).toBe(0)
+    expect(countActiveBoardFilters({ ...baseFilters, hideEmptyStories: true, storyDisplay: 'lanes' })).toBe(0)
+    expect(countActiveBoardFilters({ ...baseFilters, hideEmptyEpics: true, hideEmptyStories: true, storyDisplay: 'lanes' })).toBe(0)
+    // Somados a um filtro de população, só o filtro conta.
+    expect(countActiveBoardFilters({ ...baseFilters, priority: 'HIGH', hideEmptyEpics: true, hideEmptyStories: true })).toBe(1)
+  })
 
   test('ocultar histórias vazias NÃO conta quando as histórias estão como cards', () => {
     expect(countActiveBoardFilters({ ...baseFilters, hideEmptyStories: true, storyDisplay: 'cards' })).toBe(0)
@@ -236,7 +245,9 @@ describe('caracterização A3-10 — regra completa de countActiveBoardFilters',
     expect(countActiveBoardFilters({ ...baseFilters, showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' })).toBe(0)
   })
 
-  test('com todos os 14 critérios aplicados (lanes), conta 14', () => {
+  // P5: mudou de propósito — eram 14 critérios com os dois "ocultar vazios";
+  // sem eles a conta é 12, com histórias em lanes ou como cards.
+  test('com todos os 12 critérios de população aplicados (e vazios ocultos, lanes), conta 12', () => {
     const tudo: BoardFilterState = {
       ...baseFilters,
       moduleId: 'module-1', sprintId: 'sprint-1', assigneeId: 'user-1', squadId: 'squad-1',
@@ -245,8 +256,43 @@ describe('caracterização A3-10 — regra completa de countActiveBoardFilters',
       hideEmptyEpics: true, hideEmptyStories: true, storyDisplay: 'lanes',
       showSubtasks: true, moduleViewMode: 'tabs',
     }
-    expect(countActiveBoardFilters(tudo)).toBe(14)
-    // Mesma combinação com histórias como cards: hideEmptyStories sai da conta.
-    expect(countActiveBoardFilters({ ...tudo, storyDisplay: 'cards' })).toBe(13)
+    expect(countActiveBoardFilters(tudo)).toBe(12)
+    // Mesma combinação com histórias como cards: a conta não muda.
+    expect(countActiveBoardFilters({ ...tudo, storyDisplay: 'cards' })).toBe(12)
+    // Desligar os vazios também não muda a conta.
+    expect(countActiveBoardFilters({ ...tudo, hideEmptyEpics: false, hideEmptyStories: false })).toBe(12)
+  })
+})
+
+describe('caracterização A3-11 — clearBoardFilters', () => {
+  const tudo: BoardFilterState = {
+    ...baseFilters,
+    moduleId: 'module-1', sprintId: 'sprint-1', assigneeId: 'user-1', squadId: 'squad-1',
+    types: ['TASK', 'BUG'], tagIds: ['tag-1'], versionId: 'version-1', priority: 'HIGH',
+    status: 'IN_PROGRESS,DONE', authorId: 'user-2', costCenterId: 'cc-1', updatedWithin: '1d',
+    hideEmptyEpics: true, hideEmptyStories: true, storyDisplay: 'cards',
+    showSubtasks: true, moduleViewMode: 'tabs',
+  }
+
+  test('zera todos os filtros de população', () => {
+    const limpo = clearBoardFilters(tudo)
+    expect(countActiveBoardFilters(limpo)).toBe(0)
+    expect(limpo).toMatchObject({
+      moduleId: '', sprintId: '', assigneeId: '', squadId: '', types: [], tagIds: [], versionId: '',
+      priority: '', status: '', authorId: '', costCenterId: '', updatedWithin: '',
+    })
+  })
+
+  // P5: mudou de propósito — ocultar vazios agora é preferência do Exibir e o
+  // "Limpar" não a desliga (antes voltava hideEmptyEpics/hideEmptyStories para false).
+  test('preserva as preferências de exibição, inclusive ocultar épicos/histórias vazios', () => {
+    const limpo = clearBoardFilters(tudo)
+    expect(limpo.hideEmptyEpics).toBe(true)
+    expect(limpo.hideEmptyStories).toBe(true)
+    expect(limpo.showSubtasks).toBe(true)
+    expect(limpo.storyDisplay).toBe('cards')
+    expect(limpo.moduleViewMode).toBe('tabs')
+    // Não muta o estado recebido.
+    expect(tudo.priority).toBe('HIGH')
   })
 })
