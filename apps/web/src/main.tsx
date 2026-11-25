@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
-import './i18n/index'
+import { i18nReady, withLanguageWait } from './i18n/index'
 import './styles/globals.css'
 import { getEffectiveTheme, readAutoThemeByTime } from './lib/theme'
 import { queryClient } from './lib/queryClient'
@@ -59,7 +59,11 @@ const effectiveTheme = getEffectiveTheme({ auto: readAutoThemeByTime(), manual: 
 document.documentElement.classList.toggle('dark', effectiveTheme === 'dark')
 document.documentElement.dataset.lightShellTheme = savedShellTheme
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+// PB2 — en/es chegam sob demanda: o primeiro render espera o idioma inicial
+// para a tela não abrir em português e trocar logo depois. Em pt-BR (embutido)
+// a espera é imediata; se o chunk do idioma falhar ou demorar mais que
+// LANGUAGE_WAIT_MS, a tela abre em pt-BR.
+void withLanguageWait(i18nReady).finally(() => ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={((window as { __BASE_PATH__?: string }).__BASE_PATH__ || '')}>
@@ -67,4 +71,4 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>
-)
+))
