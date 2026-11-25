@@ -850,6 +850,43 @@ describe.skipIf(!runPostgres)('Paridade SIMPLE ↔ ADVANCED', () => {
     }
   })
 
+  // P2 — preferências do usuário no servidor: mesmo padrão, mesma gravação e
+  // mesma leitura (só overrides; nulo = padrão) nos dois adapters.
+  test('preferências de abertura do card e atalhos persistem igual nos dois adapters', async () => {
+    const sqlite = await setupSqlite()
+    const pg = await setupPostgres()
+    try {
+      const ctx = makeContext('tenant-1')
+      const tenantSqlite = await sqlite.ports.tenants.createTenant({ name: 'T', slug: `prefs-sqlite-${crypto.randomUUID()}` })
+      const tenantPg = await pg.ports.tenants.createTenant({ name: 'T', slug: `prefs-pg-${crypto.randomUUID()}` })
+      const entrada = { name: 'Prefs', email: `prefs-${crypto.randomUUID()}@test.local`, globalGroup: 'TEAM_MEMBER' as const, passwordHash: 'hash' }
+      const userSqlite = await sqlite.ports.identity.createUser({ ...ctx, tenantId: tenantSqlite.id }, entrada)
+      const userPg = await pg.ports.identity.createUser({ ...ctx, tenantId: tenantPg.id }, { ...entrada, email: `pg-${entrada.email}` })
+      const resumo = (user: { cardOpenMode: unknown; keyboardShortcuts: unknown } | null) => user && ({ cardOpenMode: user.cardOpenMode, keyboardShortcuts: user.keyboardShortcuts })
+
+      expect(resumo(userSqlite)).toEqual({ cardOpenMode: 'modal', keyboardShortcuts: { enabled: true, keys: {} } })
+      expect(resumo(userPg)).toEqual(resumo(userSqlite))
+
+      const patch = { cardOpenMode: 'drawer' as const, keyboardShortcuts: { enabled: false, keys: { create: 'N' } } }
+      const atualizadoSqlite = await sqlite.ports.identity.updateUserPreferences({ ...ctx, tenantId: tenantSqlite.id }, userSqlite.id, patch)
+      const atualizadoPg = await pg.ports.identity.updateUserPreferences({ ...ctx, tenantId: tenantPg.id }, userPg.id, patch)
+      expect(resumo(atualizadoSqlite)).toEqual(patch)
+      expect(resumo(atualizadoPg)).toEqual(patch)
+      expect(resumo(await pg.ports.identity.findUser({ ...ctx, tenantId: tenantPg.id }, userPg.id))).toEqual(patch)
+
+      const padrao = { keyboardShortcuts: { enabled: true, keys: {} } }
+      await sqlite.ports.identity.updateUserPreferences({ ...ctx, tenantId: tenantSqlite.id }, userSqlite.id, padrao)
+      await pg.ports.identity.updateUserPreferences({ ...ctx, tenantId: tenantPg.id }, userPg.id, padrao)
+      const bruto = await pg.pool.query('SELECT keyboard_shortcuts FROM users WHERE id = $1', [userPg.id])
+      expect(bruto.rows[0]?.keyboard_shortcuts).toBeNull()
+      expect(resumo(await pg.ports.identity.findUser({ ...ctx, tenantId: tenantPg.id }, userPg.id)))
+        .toEqual(resumo(await sqlite.ports.identity.findUser({ ...ctx, tenantId: tenantSqlite.id }, userSqlite.id)))
+    } finally {
+      sqlite.cleanup()
+      await pg.cleanup()
+    }
+  })
+
   test('listagem administrativa de usuários ordena, filtra e pagina igual nos dois adapters', async () => {
     const sqlite = await setupSqlite()
     const pg = await setupPostgres()

@@ -143,6 +143,8 @@ authRouter.post('/login', async (c) => {
       lightShellTheme: user.lightShellTheme,
       language: user.language,
       autoThemeByTime: user.autoThemeByTime,
+      cardOpenMode: user.cardOpenMode,
+      keyboardShortcuts: user.keyboardShortcuts,
       globalGroup: user.globalGroup,
     },
     features: { notifications: await isNotificationsEnabled(user.tenantId) },

@@ -148,6 +148,7 @@ invitationsRouter.post('/:token/accept', async (c) => {
       user: {
         id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl, theme: user.theme,
         lightShellTheme: user.lightShellTheme, language: user.language, autoThemeByTime: user.autoThemeByTime,
+        cardOpenMode: user.cardOpenMode, keyboardShortcuts: user.keyboardShortcuts,
         globalGroup: user.globalGroup,
       },
       features: { notifications: await isNotificationsEnabled(user.tenantId) },

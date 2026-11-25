@@ -1,6 +1,7 @@
 // Contratos de UI: preferências, board adapter, checklists e helpers de apresentação
 
 import type { ItemDependencyType, ItemType, Priority, TaskStatus } from '@azy-board/domain'
+import type { CardOpenMode, KeyboardShortcutsPreference } from './userPreferences'
 
 // Catálogo de ícones do produto — fonte única dos nomes válidos (kebab-case),
 // servido por lucide-react (ISC). Compartilhado por web, API e MCP; o mapa de
@@ -159,6 +160,9 @@ export interface UserPreferences {
   lightShellTheme: LightShellTheme
   language: Language
   autoThemeByTime: boolean
+  // P2 — guardadas no servidor com cópia no navegador (ver ./userPreferences).
+  cardOpenMode: CardOpenMode
+  keyboardShortcuts: KeyboardShortcutsPreference
 }
 
 // Board adapter
@@ -546,3 +550,4 @@ export interface DashboardTokens {
 
 // Card T18 — avaliador compartilhado de visibilidade (interface + agente).
 export * from './visibility'
+export * from './userPreferences'

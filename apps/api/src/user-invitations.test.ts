@@ -152,6 +152,9 @@ describe('convites de usuário', () => {
     expect(accept.status).toBe(200)
     expect(accept.headers.get('set-cookie')).toContain('session=')
     expect(accept.headers.get('referrer-policy')).toBe('no-referrer')
+    // P2 — o aceite devolve as preferências do servidor como o login (padrões para conta nova).
+    const accepted = await accept.json() as { user: Record<string, unknown> }
+    expect(accepted.user).toMatchObject({ cardOpenMode: 'modal', keyboardShortcuts: { enabled: true, keys: {} } })
 
     expect((await login(email, strong)).status).toBe(200)
 

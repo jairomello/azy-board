@@ -94,6 +94,8 @@ Representa uma conta humana.
 | `is_active` | Sim | Estado ativo/inativo da conta; padrão ativo. Conta inativa não autentica nem usa API Keys/MCP OAuth. |
 | `last_login_at` | Não | Instante UTC do último login humano bem-sucedido (local, integrado ou aceite de convite). |
 | `sessions_invalidated_at` | Não | Instante de corte gravado na desativação; sessões emitidas antes dele não voltam a valer ao reativar. |
+| `card_open_mode` | Sim | Como abrir o detalhe do card: `modal` (padrão) ou `drawer` (cortina lateral). |
+| `keyboard_shortcuts` | Não | Atalhos de teclado em JSON `{ enabled, keys }`, só com as teclas trocadas; vazio significa os atalhos padrão. |
 | `created_at` | Sim | Data de criação. |
 
 O usuário pode ser autor, responsável, gerente de projeto, autor de atividade e proprietário de API Keys. O grupo global define o escopo de navegação e administração.

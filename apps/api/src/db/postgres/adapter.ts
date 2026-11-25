@@ -135,6 +135,7 @@ import { statusMappingRelocationActivity } from '../statusMappingActivity'
 import { foldNameForSearch, likeContainsPattern, nameSortKeySql } from '../nameNormalization'
 import { parseColumnStatuses, serializeColumnStatuses } from '../columnStatuses'
 import type { BoardMode, ColumnBaseStatus, TaskStatus } from '@azy-board/domain'
+import { DEFAULT_CARD_OPEN_MODE, isCardOpenMode, parseStoredKeyboardShortcuts, serializeKeyboardShortcuts } from '@azy-board/ui-contracts'
 
 /** Mesmo limite de profundidade hierárquica usado pelos comandos SQLite. */
 const MAX_HIERARCHY_DEPTH = 50
@@ -171,6 +172,9 @@ function mapUser(row: PgRow): UserCredentialRecord {
     isActive: (row.is_active as boolean | undefined) ?? true,
     lastLoginAt: (row.last_login_at as string | null | undefined) ?? null,
     sessionsInvalidatedAt: (row.sessions_invalidated_at as string | null | undefined) ?? null,
+    // P2 — nulo/inválido no banco vira o padrão (usuário que nunca escolheu).
+    cardOpenMode: isCardOpenMode(row.card_open_mode) ? row.card_open_mode : DEFAULT_CARD_OPEN_MODE,
+    keyboardShortcuts: parseStoredKeyboardShortcuts(row.keyboard_shortcuts),
   }
 }
 
@@ -1763,6 +1767,8 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         if (patch.lightShellTheme !== undefined) { sets.push(`light_shell_theme = $${idx++}`); params.push(patch.lightShellTheme) }
         if (patch.language !== undefined) { sets.push(`language = $${idx++}`); params.push(patch.language) }
         if (patch.autoThemeByTime !== undefined) { sets.push(`auto_theme_by_time = $${idx++}`); params.push(patch.autoThemeByTime) }
+        if (patch.cardOpenMode !== undefined) { sets.push(`card_open_mode = $${idx++}`); params.push(patch.cardOpenMode) }
+        if (patch.keyboardShortcuts !== undefined) { sets.push(`keyboard_shortcuts = $${idx++}`); params.push(serializeKeyboardShortcuts(patch.keyboardShortcuts)) }
         if (!sets.length) return null
         await q(`UPDATE users SET ${sets.join(', ')} WHERE tenant_id = $1 AND id = $2`, params)
         const row = await q1('SELECT * FROM users WHERE tenant_id = $1 AND id = $2', [context.tenantId, userId])

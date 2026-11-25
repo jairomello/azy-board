@@ -521,3 +521,68 @@ describe('migração de ciclo de vida do usuário e presença', () => {
     sqlite.close()
   })
 })
+
+describe('migration das preferências do usuário no servidor (P2)', () => {
+  const source = fileURLToPath(new URL('./migrations', import.meta.url))
+  const MIGRATION_PREFIX = '0066_'
+
+  async function migrarAteAntesDaP2(sqlite: Database) {
+    const database = drizzle(sqlite, { schema })
+    const pre = `/tmp/azyboard-p2-prefs-${crypto.randomUUID()}`
+    await mkdir(`${pre}/meta`, { recursive: true })
+    const journal = JSON.parse(await Bun.file(`${source}/meta/_journal.json`).text()) as { version: string; dialect: string; entries: Array<{ tag: string; idx: number }> }
+    expect(journal.entries.some(entry => entry.tag.startsWith(MIGRATION_PREFIX))).toBe(true)
+    const antes = journal.entries.filter(entry => !entry.tag.startsWith(MIGRATION_PREFIX))
+    for (const entry of antes) await Bun.write(`${pre}/${entry.tag}.sql`, await Bun.file(`${source}/${entry.tag}.sql`).text())
+    await Bun.write(`${pre}/meta/_journal.json`, JSON.stringify({ ...journal, entries: antes }))
+    migrate(database, { migrationsFolder: pre })
+    return database
+  }
+
+  test('usuário existente recebe modal e atalhos nulos (= padrão), sem backfill', async () => {
+    const sqlite = new Database(':memory:')
+    const database = await migrarAteAntesDaP2(sqlite)
+    const colunasAntes = (sqlite.query("PRAGMA table_info('users')").all() as Array<{ name: string }>).map(column => column.name)
+    expect(colunasAntes).not.toContain('card_open_mode')
+    const now = new Date().toISOString()
+    sqlite.query('INSERT INTO tenants (id, name, slug, created_at) VALUES (?, ?, ?, ?)').run('p2-t', 'P2', 'p2', now)
+    sqlite.query('INSERT INTO users (id, tenant_id, email, password_hash, name, global_group, theme, light_shell_theme, language, auto_theme_by_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
+      .run('p2-u', 'p2-t', 'p2@example.com', 'h', 'Legado', 'TEAM_MEMBER', 'dark', 'ruby', 'en', now)
+
+    migrate(database, { migrationsFolder: source })
+    migrate(database, { migrationsFolder: source })
+
+    const colunas = sqlite.query("PRAGMA table_info('users')").all() as Array<{ name: string; notnull: number; dflt_value: string | null }>
+    const modo = colunas.find(column => column.name === 'card_open_mode')
+    const atalhos = colunas.find(column => column.name === 'keyboard_shortcuts')
+    expect(modo).toMatchObject({ notnull: 1, dflt_value: "'modal'" })
+    expect(atalhos).toMatchObject({ notnull: 0, dflt_value: null })
+    expect(sqlite.query("SELECT theme, light_shell_theme, language, card_open_mode, keyboard_shortcuts FROM users WHERE id = 'p2-u'").get())
+      .toEqual({ theme: 'dark', light_shell_theme: 'ruby', language: 'en', card_open_mode: 'modal', keyboard_shortcuts: null })
+    expect(sqlite.query('PRAGMA foreign_key_check').all()).toEqual([])
+    sqlite.close()
+  })
+
+  test('o banco recusa modo de abertura fora de modal/drawer', async () => {
+    const sqlite = new Database(':memory:')
+    const database = drizzle(sqlite, { schema })
+    migrate(database, { migrationsFolder: source })
+    const now = new Date().toISOString()
+    sqlite.query('INSERT INTO tenants (id, name, slug, created_at) VALUES (?, ?, ?, ?)').run('p2-t', 'P2', 'p2', now)
+    const inserir = sqlite.query('INSERT INTO users (id, tenant_id, email, password_hash, name, card_open_mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    inserir.run('p2-ok', 'p2-t', 'ok@example.com', 'h', 'Ok', 'drawer', now)
+    expect(() => inserir.run('p2-ruim', 'p2-t', 'ruim@example.com', 'h', 'Ruim', 'side', now)).toThrow()
+    sqlite.close()
+  })
+
+  test('PostgreSQL tem a migration equivalente, aditiva e com o mesmo padrão', async () => {
+    const pgDir = fileURLToPath(new URL('./postgres/migrations', import.meta.url))
+    const { readdirSync } = await import('node:fs')
+    const arquivos = readdirSync(pgDir).filter(name => name.endsWith('.sql'))
+    const conteudos = await Promise.all(arquivos.map(name => Bun.file(`${pgDir}/${name}`).text()))
+    const sql = conteudos.find(text => /card_open_mode/.test(text)) ?? ''
+    expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS "?card_open_mode"? text NOT NULL DEFAULT 'modal'/)
+    expect(sql).toMatch(/card_open_mode"? IN \('modal',\s*'drawer'\)/)
+    expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS "?keyboard_shortcuts"? text(?! NOT NULL)/)
+  })
+})

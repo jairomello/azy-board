@@ -1,6 +1,9 @@
 import type { Context } from 'hono'
 import { z } from 'zod'
-import { isIconColor, isIconName, LIGHT_SHELL_THEMES } from '@azy-board/ui-contracts'
+import {
+  CARD_OPEN_MODES, isIconColor, isIconName, KEYBOARD_SHORTCUT_ACTIONS, KEYBOARD_SHORTCUT_COMBO_PATTERN, keyboardShortcutIssues, LIGHT_SHELL_THEMES,
+  type KeyboardShortcutAction,
+} from '@azy-board/ui-contracts'
 import { passwordPolicyIssues } from './services/passwordPolicy'
 import { COMMENT_BODY_MAX_LENGTH, DONE_COLUMN_ORDERS, DONE_COLUMN_PERIODS, parseCommentBody, type DoneColumnOrder, type DoneColumnPeriod } from '@azy-board/domain'
 
@@ -300,7 +303,21 @@ export const notificationSettingsUpdateSchema = z.object({
 export const invitationAcceptSchema = z.object({ password: z.string().max(200).optional(), confirmPassword: z.string().max(200).optional() }).strict()
 export const groupSchema = z.object({ globalGroup: z.enum(['TEAM_MEMBER', 'MANAGER', 'ADMIN', 'ROOT']) }).strict()
 export const userStatusSchema = z.object({ active: z.boolean() }).strict()
-export const preferencesSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), theme: z.enum(['light', 'dark']).optional(), lightShellTheme: z.enum(LIGHT_SHELL_THEMES).optional(), language: z.enum(['pt-BR', 'en', 'es']).optional(), autoThemeByTime: z.boolean().optional() }).strict()
+// P2 — atalhos de teclado. A forma (para o contrato/OpenAPI) é derivada da
+// lista de ações e do padrão de tecla compartilhados; a regra completa (ação
+// desconhecida, tecla inválida e duas ações com a mesma tecla, medida já com os
+// padrões aplicados) é a do validador único `keyboardShortcutIssues`.
+const keyboardShortcutKeysSchema = z.object(Object.fromEntries(
+  KEYBOARD_SHORTCUT_ACTIONS.map(action => [action, z.string().regex(KEYBOARD_SHORTCUT_COMBO_PATTERN).optional()]),
+) as Record<KeyboardShortcutAction, z.ZodOptional<z.ZodString>>).strict()
+export const keyboardShortcutsSchema = z.object({ enabled: z.boolean(), keys: keyboardShortcutKeysSchema }).strict().superRefine((value, ctx) => {
+  for (const issue of keyboardShortcutIssues(value)) ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message })
+})
+export const preferencesSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(), theme: z.enum(['light', 'dark']).optional(), lightShellTheme: z.enum(LIGHT_SHELL_THEMES).optional(),
+  language: z.enum(['pt-BR', 'en', 'es']).optional(), autoThemeByTime: z.boolean().optional(),
+  cardOpenMode: z.enum(CARD_OPEN_MODES).optional(), keyboardShortcuts: keyboardShortcutsSchema.optional(),
+}).strict()
 
 // change concluidas-recentes — preferências do Board do próprio usuário no projeto.
 export const notificationFeatureToggleSchema = z.object({ enabled: z.boolean() }).strict()

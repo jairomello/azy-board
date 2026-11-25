@@ -1477,6 +1477,80 @@
           },
           "autoThemeByTime": {
             "type": "boolean"
+          },
+          "cardOpenMode": {
+            "type": "string",
+            "enum": [
+              "modal",
+              "drawer"
+            ]
+          },
+          "keyboardShortcuts": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "keys": {
+                "type": "object",
+                "properties": {
+                  "create": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "filters": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "clearFilters": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "display": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "density": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "viewKanban": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "viewUnified": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "viewTree": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "move": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "cardMode": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "agent": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  },
+                  "help": {
+                    "type": "string",
+                    "pattern": "^(?:(?:Shift\\+)?[A-Z]|[0-9]|[?/.,])$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "enabled",
+              "keys"
+            ],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

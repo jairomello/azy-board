@@ -7,7 +7,11 @@ import { gravarEmailLembrado, limparEmailLembrado } from '../lib/rememberedEmail
 import { clearAllItemDrafts } from '../lib/itemDraft'
 import { applyTheme, getEffectiveTheme, persistAutoThemeByTime, readAutoThemeByTime, readManualTheme } from '../lib/theme'
 import type { GlobalGroup } from '@azy-board/domain'
-import { DEFAULT_LIGHT_SHELL_THEME, isLightShellTheme, type Language, type LightShellTheme, type Theme } from '@azy-board/ui-contracts'
+import {
+  DEFAULT_CARD_OPEN_MODE, DEFAULT_LIGHT_SHELL_THEME, isCardOpenMode, isLightShellTheme, parseStoredKeyboardShortcuts,
+  type CardOpenMode, type KeyboardShortcutsPreference, type Language, type LightShellTheme, type Theme,
+} from '@azy-board/ui-contracts'
+import { readCardOpenModeCopy, readKeyboardShortcutsCopy, writeCardOpenModeCopy, writeKeyboardShortcutsCopy } from '../lib/userPreferencesCopy'
 
 export interface AuthFeatures {
   notifications: boolean
@@ -22,16 +26,22 @@ export interface User {
   lightShellTheme: LightShellTheme
   language: Language
   autoThemeByTime: boolean
+  // P2 — guardadas no servidor (decisão Q-1); `keyboardShortcuts.keys` traz só overrides.
+  cardOpenMode: CardOpenMode
+  keyboardShortcuts: KeyboardShortcutsPreference
   globalGroup: GlobalGroup
 }
 
-type PreferenceUpdate = Partial<Pick<User, 'theme' | 'lightShellTheme' | 'language' | 'autoThemeByTime'>>
+export type PreferenceUpdate = Partial<Pick<User, 'theme' | 'lightShellTheme' | 'language' | 'autoThemeByTime' | 'cardOpenMode' | 'keyboardShortcuts'>>
 
 function normalizeUser(user: User): User {
   return {
     ...user,
     lightShellTheme: isLightShellTheme(user.lightShellTheme) ? user.lightShellTheme : DEFAULT_LIGHT_SHELL_THEME,
     autoThemeByTime: user.autoThemeByTime === true,
+    // P2 — servidor antigo (sem os campos) ou valor inválido: vale o padrão.
+    cardOpenMode: isCardOpenMode(user.cardOpenMode) ? user.cardOpenMode : DEFAULT_CARD_OPEN_MODE,
+    keyboardShortcuts: parseStoredKeyboardShortcuts(user.keyboardShortcuts),
   }
 }
 
@@ -42,6 +52,10 @@ interface AuthContextValue {
   login: (email: string, password: string, remember?: boolean) => Promise<void>
   logout: () => Promise<void>
   updatePreferences: (preferences: PreferenceUpdate) => Promise<void>
+  /** P2 — modo de abertura do card; padrão (ou cópia local) até a API responder. */
+  cardOpenMode: CardOpenMode
+  /** P2 — atalhos no formato salvo (só overrides); padrão (ou cópia local) até a API responder. */
+  keyboardShortcuts: KeyboardShortcutsPreference
   updateName: (name: string) => Promise<void>
   updateAvatar: (file: Blob) => Promise<void>
   removeAvatar: () => Promise<void>
@@ -56,6 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [features, setFeatures] = useState<AuthFeatures>({ notifications: false })
   const [loading, setLoading] = useState(true)
   const [showHiddenProjects, setShowHiddenProjectsState] = useState(lerMostrarProjetosOcultos)
+  // P2 — começam pela cópia local (abrir rápido) e passam a refletir o servidor.
+  const [cardOpenMode, setCardOpenMode] = useState<CardOpenMode>(readCardOpenModeCopy)
+  const [keyboardShortcuts, setKeyboardShortcuts] = useState<KeyboardShortcutsPreference>(readKeyboardShortcutsCopy)
 
   // A preferência vale só para a sessão: o sessionStorage é zerado a cada login e logout.
   function setShowHiddenProjects(valor: boolean) {
@@ -84,6 +101,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (preferences.language) {
       localStorage.setItem('language', preferences.language)
       language = changeLanguageTo(preferences.language)
+    }
+    if (preferences.cardOpenMode !== undefined) {
+      const mode = isCardOpenMode(preferences.cardOpenMode) ? preferences.cardOpenMode : DEFAULT_CARD_OPEN_MODE
+      writeCardOpenModeCopy(mode)
+      setCardOpenMode(mode)
+    }
+    if (preferences.keyboardShortcuts !== undefined) {
+      const shortcuts = parseStoredKeyboardShortcuts(preferences.keyboardShortcuts)
+      writeKeyboardShortcutsCopy(shortcuts)
+      setKeyboardShortcuts(shortcuts)
     }
     // Card T4: aplica o tema efetivo considerando o modo automático por horário.
     applyTheme(getEffectiveTheme({ auto: readAutoThemeByTime(), manual: readManualTheme() }))
@@ -174,11 +201,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function updatePreferences(preferences: PreferenceUpdate) {
+    const previous = { cardOpenMode, keyboardShortcuts }
     void applyPreferences(preferences)
     setUser(current => current ? { ...current, ...preferences } : current)
     if (!user) return
 
-    const data = await api.patch<{ user: User }>('/users/me', preferences)
+    let data: { user: User }
+    try {
+      data = await api.patch<{ user: User }>('/users/me', preferences)
+    } catch (error) {
+      // P2 — o servidor é a fonte da verdade do modo de abertura e dos atalhos:
+      // se ele recusar, volta ao valor anterior (servidor e cópia local iguais).
+      // Tema e idioma mantêm o comportamento de hoje (preferência local mantida).
+      const revert: PreferenceUpdate = {}
+      if (preferences.cardOpenMode !== undefined) revert.cardOpenMode = previous.cardOpenMode
+      if (preferences.keyboardShortcuts !== undefined) revert.keyboardShortcuts = previous.keyboardShortcuts
+      if (Object.keys(revert).length > 0) {
+        void applyPreferences(revert)
+        setUser(current => current ? { ...current, ...revert } : current)
+      }
+      throw error
+    }
     const normalized = normalizeUser(data.user)
     setUser(normalized)
     void applyPreferences(normalized)
@@ -186,7 +229,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      features, user, loading, login, logout, updatePreferences, updateName, updateAvatar, removeAvatar, showHiddenProjects, setShowHiddenProjects }}>
+      features, user, loading, login, logout, updatePreferences, cardOpenMode, keyboardShortcuts,
+      updateName, updateAvatar, removeAvatar, showHiddenProjects, setShowHiddenProjects }}>
       {children}
     </AuthContext.Provider>
   )
