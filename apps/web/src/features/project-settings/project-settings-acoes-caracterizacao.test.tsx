@@ -126,13 +126,36 @@ const GRUPO_DA_SECAO: Record<string, string> = {
 }
 
 // Único ponto que conhece a navegação: escolhe o grupo da seção, se ela não estiver
-// na tela, e devolve o card (região) da seção.
+// na tela, e devolve o card (região) da seção. O título e a descrição do card vêm da
+// casca (SettingsNavigationLayout), não do componente da seção: por isso o helper
+// exige que o corpo do card tenha recebido conteúdo do componente — sem isso, uma
+// seção que não desenha nada passaria por "revelada".
 async function revelarSecao(titulo: string) {
   if (!screen.queryByRole('region', { name: titulo })) {
     const navegacao = screen.getByRole('navigation', { name: 'Seções de configuração' })
     fireEvent.click(within(navegacao).getByRole('link', { name: GRUPO_DA_SECAO[titulo] }))
   }
-  return screen.getByRole('region', { name: titulo })
+  const secao = screen.getByRole('region', { name: titulo })
+  const corpo = secao.querySelector('[data-settings-section-body]')
+  if (!corpo || corpo.childElementCount === 0) throw new Error(`A seção "${titulo}" está na navegação, mas o componente dela não desenhou nada no card.`)
+  return secao
+}
+
+// Um controle que só o componente de cada seção desenha (nunca a casca da navegação).
+const CONTEUDO_PROPRIO: Record<string, (secao: HTMLElement) => Promise<HTMLElement>> = {
+  'Formato do board': secao => within(secao).findByRole('radio', { name: /Hierárquico/ }),
+  'Aparência': secao => within(secao).findByRole('button', { name: 'Aparência' }),
+  'Visibilidade do projeto': secao => within(secao).findByRole('switch', { name: 'Restrito' }),
+  'Checklists detalhados': secao => within(secao).findByRole('switch'),
+  'Planejamento': secao => within(secao).findByLabelText('Total de Horas Previsto'),
+  'Gerente Geral do Projeto': secao => within(secao).findByRole('combobox'),
+  'Colunas': secao => within(secao).findByRole('button', { name: 'Nova coluna' }),
+  'Membros & Squads': secao => within(secao).findByRole('button', { name: 'Criar squad' }),
+  'Centros de Custo': secao => within(secao).findByRole('button', { name: 'Adicionar' }),
+  'Integrações': secao => within(secao).findByRole('button', { name: 'Salvar integração' }),
+  'Módulos': secao => within(secao).findByRole('button', { name: 'Criar módulo' }),
+  'Sprints': secao => within(secao).findByRole('button', { name: 'Criar sprint' }),
+  'Versões': secao => within(secao).findByRole('button', { name: '+ Nova versão' }),
 }
 
 const botoesSemNome = (linha: HTMLElement) => within(linha).getAllByRole('button').filter(botao => !botao.textContent?.trim())
@@ -184,6 +207,8 @@ describe('ProjectSettingsScreen — acesso (A8-03)', () => {
       'Colunas', 'Membros & Squads', 'Centros de Custo', 'Integrações', 'Módulos', 'Sprints', 'Versões']) {
       const secao = await revelarSecao(titulo)
       expect(within(secao).getAllByRole('heading', { name: titulo }).length).toBeGreaterThan(0)
+      // O título é da casca; o conteúdo próprio prova que o componente da seção renderizou.
+      expect(await CONTEUDO_PROPRIO[titulo]!(secao)).toBeInTheDocument()
     }
   })
 })

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
 import { Check, Network, Pencil, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { SettingsSection } from './SettingsSection'
+import { SettingsSection, useSettingsViewLeave } from './SettingsSection'
 import type { Column, CostCenter, Manager, Member, MemberBatchEntry, MemberBatchResult, Squad } from '../model/types'
 import { columnStatuses, resolveColumnProgressWeights, type ColumnBaseStatus, type StatusMappingMode } from '@azy-board/domain'
 import { ColumnWeightControl } from './ColumnWeightControl'
@@ -48,6 +48,8 @@ export function OrganizationSettingsSections(props: Props) {
   const [ccCode, setCcCode] = useState(''); const [ccDescription, setCcDescription] = useState(''); const [editingCc, setEditingCc] = useState<CostCenter | null>(null)
   const section = (id: string) => ({ isOpen: props.openSections.has(id), onToggle: props.onToggleSection })
   const submit = (callback: () => Promise<void>) => (event: FormEvent) => { event.preventDefault(); void callback() }
+  // Trocar de grupo fecha os diálogos abertos a partir destas seções como cancelados.
+  useSettingsViewLeave(() => { setDeleteColumn(null); setDeleteSquad(null); setRemoveMember(null); setMemberDialog(null); setStructure(false) })
   // Pesos derivados (sem override) servem de sugestão e de destino da ação de restaurar.
   const derivedWeights = useMemo(() => resolveColumnProgressWeights(props.columns.map(column => ({
     id: column.id, baseStatus: column.baseStatus, position: column.position, progressWeight: null, statuses: column.statuses ?? null,

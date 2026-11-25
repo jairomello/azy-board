@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { CalendarRange, Plug, Search, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
 import type { BoardMode } from '@azy-board/domain'
-import { SettingsSectionSlotsContext } from './SettingsSection'
+import { SettingsSectionSlotsContext, SettingsViewLeaveContext, type SettingsViewLeaveSubscribe } from './SettingsSection'
 import {
   SETTINGS_GROUPS,
   highlightSettingsText,
@@ -22,25 +22,50 @@ const sectionDomId = (id: SettingsSectionId) => `settings-section-${id}`
 
 // Corpos dos cards indexados pelo id da seção. As refs são estáveis por id para que
 // o React só as chame ao montar/desmontar o card, sem laço de atualização.
-function useSectionSlots() {
+//
+// Guarda de foco: levar o conteúdo de uma seção para o card não pode mover o foco
+// para dentro do conteúdo (ex.: o `autoFocus` do campo de uma coluna em edição ao
+// voltar ao grupo Fluxo, ou ao aparecer na busca). O foco de antes da montagem é
+// anotado quando um card nasce e, se a montagem dos portais o levou para o conteúdo,
+// ele é devolvido. Só os links de seção põem o foco no conteúdo, de propósito.
+function useSectionSlots(contentRef: RefObject<HTMLElement>) {
   const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement>>>({})
   const refs = useRef(new Map<string, (element: HTMLElement | null) => void>())
+  const focusBeforeMount = useRef<Element | null | undefined>(undefined)
   const slotRef = useCallback((id: string) => {
     let ref = refs.current.get(id)
     if (!ref) {
-      ref = element => setSlots(previous => {
-        if ((previous[id] ?? null) === element) return previous
-        const next = { ...previous }
-        if (element) next[id] = element
-        else delete next[id]
-        return next
-      })
+      ref = element => {
+        if (element && focusBeforeMount.current === undefined) focusBeforeMount.current = document.activeElement
+        setSlots(previous => {
+          if ((previous[id] ?? null) === element) return previous
+          const next = { ...previous }
+          if (element) next[id] = element
+          else delete next[id]
+          return next
+        })
+      }
       refs.current.set(id, ref)
     }
     return ref
   }, [])
+  // Roda no mesmo commit em que os portais montam, depois do `autoFocus` dos filhos.
+  useLayoutEffect(() => {
+    const before = focusBeforeMount.current
+    if (before === undefined) return
+    focusBeforeMount.current = undefined
+    const content = contentRef.current
+    const active = document.activeElement
+    if (!content || active === before || !(active instanceof HTMLElement) || !content.contains(active)) return
+    if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus({ preventScroll: true })
+    else active.blur()
+  }, [slots])
   return { slots, slotRef }
 }
+
+// Na tela fica o grupo ativo ou, com termo, os resultados da busca.
+const SEARCH_VIEW = 'busca'
+type SettingsView = SettingsGroupId | typeof SEARCH_VIEW
 
 function Highlighted({ text, query }: { text: string; query: string }) {
   return <>{highlightSettingsText(text, query).map((part, index) => part.match
@@ -65,8 +90,38 @@ export function SettingsNavigationLayout({ boardMode, children }: Props) {
   const activeGroup = settingsGroupFromHash(location.hash)
   const [query, setQuery] = useState('')
   const searching = normalizeSettingsQuery(query) !== ''
-  const { slots, slotRef } = useSectionSlots()
   const rootRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const groupsListRef = useRef<HTMLUListElement>(null)
+  const { slots, slotRef } = useSectionSlots(contentRef)
+
+  // Troca de grupo por qualquer caminho (link, hash, voltar/avançar) tem o mesmo
+  // efeito do clique no link de grupo: o conteúdo continua o da visão anterior por
+  // um commit (sem pintura) enquanto o elemento focado nele perde o foco — e salva,
+  // nos campos que gravam ao sair — e os diálogos abertos a partir das seções são
+  // fechados como cancelados. Só então as seções saem e os portais mudam de lugar.
+  const desiredView: SettingsView = searching ? SEARCH_VIEW : activeGroup
+  const [shownView, setShownView] = useState<SettingsView>(desiredView)
+  const leaving = shownView !== desiredView
+  const shownQuery = useRef(query)
+  const contentSearching = shownView === SEARCH_VIEW
+  const contentQuery = contentSearching ? (leaving ? shownQuery.current : query) : ''
+  const leaveListeners = useRef(new Set<() => void>())
+  const subscribeLeave = useCallback<SettingsViewLeaveSubscribe>(listener => {
+    leaveListeners.current.add(listener)
+    return () => { leaveListeners.current.delete(listener) }
+  }, [])
+  useLayoutEffect(() => {
+    if (!leaving) {
+      if (contentSearching) shownQuery.current = query
+      return
+    }
+    const content = contentRef.current
+    const active = document.activeElement
+    if (content && active instanceof HTMLElement && content.contains(active)) active.blur()
+    for (const listener of [...leaveListeners.current]) listener()
+    setShownView(desiredView)
+  })
 
   const groupText: Record<SettingsGroupId, { label: string; description: string }> = {
     geral: { label: t('settings:settingsGroupGeneral'), description: t('settings:settingsGroupGeneralDescription') },
@@ -92,10 +147,10 @@ export function SettingsNavigationLayout({ boardMode, children }: Props) {
   }
 
   const groups = useMemo(() => SETTINGS_GROUPS.map(group => ({ id: group.id, sections: visibleSettingsSections(group.id, boardMode) })), [boardMode])
-  const shown: Array<{ id: SettingsSectionId; group: SettingsGroupId }> = searching
-    ? groups.flatMap(group => group.sections.filter(id => matchesSettingsQuery(sectionText[id], query)).map(id => ({ id, group: group.id })))
-    : (groups.find(group => group.id === activeGroup)?.sections ?? []).map(id => ({ id, group: activeGroup }))
-  const highlight = searching ? query.trim() : ''
+  const shown: Array<{ id: SettingsSectionId; group: SettingsGroupId }> = shownView === SEARCH_VIEW
+    ? groups.flatMap(group => group.sections.filter(id => matchesSettingsQuery(sectionText[id], contentQuery)).map(id => ({ id, group: group.id })))
+    : (groups.find(group => group.id === shownView)?.sections ?? []).map(id => ({ id, group: shownView }))
+  const highlight = contentSearching ? contentQuery.trim() : ''
 
   // Ao trocar de grupo com a página rolada, volta ao topo da navegação.
   const previousGroup = useRef(activeGroup)
@@ -105,6 +160,13 @@ export function SettingsNavigationLayout({ boardMode, children }: Props) {
     const root = rootRef.current
     if (root && root.getBoundingClientRect().top < 0) root.scrollIntoView?.({ block: 'start' })
   }, [activeGroup])
+
+  // Na faixa horizontal (abaixo de md) o grupo ativo pode estar fora da parte visível:
+  // ao abrir e ao trocar de grupo, a faixa rola até ele. Na lateral não há o que rolar.
+  useEffect(() => {
+    if (searching) return
+    groupsListRef.current?.querySelector<HTMLElement>('a[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [activeGroup, searching])
 
   function goToSection(id: SettingsSectionId) {
     const section = document.getElementById(sectionDomId(id))
@@ -128,7 +190,7 @@ export function SettingsNavigationLayout({ boardMode, children }: Props) {
             className="w-full min-w-0 rounded-md border border-input bg-background py-2 pl-9 pr-3 text-sm text-foreground transition placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
-        <ul aria-label={t('settings:settingsNavGroupsLabel')} className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+        <ul ref={groupsListRef} aria-label={t('settings:settingsNavGroupsLabel')} className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
           {groups.map(group => {
             const Icon = GROUP_ICONS[group.id]
             const current = !searching && group.id === activeGroup
@@ -158,21 +220,21 @@ export function SettingsNavigationLayout({ boardMode, children }: Props) {
       </nav>
 
       {/* Não é <main>: o AppShell já tem o landmark principal da página. */}
-      <div data-settings-content className="min-w-0 space-y-4">
-        {searching
+      <div ref={contentRef} data-settings-content className="min-w-0 space-y-4">
+        {shownView === SEARCH_VIEW
           ? <div>
             <h2 className="text-lg font-semibold text-foreground">{t('settings:settingsSearchResults')}</h2>
             <p aria-live="polite" className="mt-0.5 text-sm text-muted-foreground">
-              {shown.length ? t('settings:settingsSearchCount', { count: shown.length, query: query.trim() }) : t('settings:settingsSearchEmpty', { query: query.trim() })}
+              {shown.length ? t('settings:settingsSearchCount', { count: shown.length, query: contentQuery.trim() }) : t('settings:settingsSearchEmpty', { query: contentQuery.trim() })}
             </p>
           </div>
           : <div>
-            <h2 className="text-lg font-semibold text-foreground">{groupText[activeGroup].label}</h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">{groupText[activeGroup].description}</p>
+            <h2 className="text-lg font-semibold text-foreground">{groupText[shownView].label}</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">{groupText[shownView].description}</p>
           </div>}
 
         {shown.map(({ id, group }) => <div key={id} className="space-y-1.5">
-          {searching && <p data-settings-result-group className="text-xs font-medium text-muted-foreground">{groupText[group].label}</p>}
+          {contentSearching && <p data-settings-result-group className="text-xs font-medium text-muted-foreground">{groupText[group].label}</p>}
           <section
             id={sectionDomId(id)}
             data-settings-section={id}
@@ -185,12 +247,14 @@ export function SettingsNavigationLayout({ boardMode, children }: Props) {
               <h3 className="text-sm font-semibold text-foreground"><Highlighted text={sectionText[id].title} query={highlight} /></h3>
               <p className="mt-0.5 text-xs text-muted-foreground"><Highlighted text={sectionText[id].description} query={highlight} /></p>
             </header>
-            <div ref={slotRef(id)} className="min-w-0 p-4" />
+            <div ref={slotRef(id)} data-settings-section-body className="min-w-0 p-4" />
           </section>
         </div>)}
       </div>
     </div>
 
-    <SettingsSectionSlotsContext.Provider value={slots}>{children}</SettingsSectionSlotsContext.Provider>
+    <SettingsViewLeaveContext.Provider value={subscribeLeave}>
+      <SettingsSectionSlotsContext.Provider value={slots}>{children}</SettingsSectionSlotsContext.Provider>
+    </SettingsViewLeaveContext.Provider>
   </>
 }

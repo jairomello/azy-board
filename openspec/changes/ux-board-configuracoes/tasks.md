@@ -17,3 +17,14 @@
 - [x] 2.3 Prova de mutação na casca nova, com todas as mutações reprovadas.
 - [x] 2.4 Jornadas do navegador (`e2e/`) ajustadas ao novo caminho e verificação visual em 1440 e 390 px.
 - [x] 2.5 `bun run check`, `bun run openspec:validate`, `bun run check:docs`, `bun run check:i18n` e `bun run check:frontend-tests` verdes.
+
+## 3. Correções da refutação
+
+- [x] 3.1 Caracterização de ações: `revelarSecao` exige que o corpo do card tenha conteúdo do componente da seção, e "as 13 seções existem" procura um controle que só o componente de cada seção desenha (título e descrição vêm da casca). A mutação `{false && <SettingsSection id="sprints">}` volta a reprovar.
+- [x] 3.2 Troca de grupo por qualquer caminho (link, hash, voltar/avançar): o conteúdo continua o do grupo anterior por um commit, sem pintura, enquanto o elemento focado nele perde o foco (campos que gravam ao sair gravam) e só então as seções saem e os portais mudam de lugar.
+- [x] 3.3 `useSettingsViewLeave`: os blocos de seções fecham como cancelados os diálogos abertos a partir delas (excluir coluna/squad/membro, membro, estrutura, excluir módulo, versão, board simples e ocultar nível) ao trocar de grupo.
+- [x] 3.4 Guarda de foco: a montagem dos portais na troca de grupo ou na busca não leva o foco para o conteúdo (ex.: `autoFocus` da coluna em edição); o foco volta para onde estava.
+- [x] 3.5 Faixa horizontal: ao abrir e ao trocar de grupo, rola até o grupo ativo (`scrollIntoView` com `inline: 'nearest'`).
+- [x] 3.6 Contagem da busca com plural do i18n (`settingsSearchCount_one`/`_other`) em pt-BR, en e es.
+- [x] 3.7 `project-settings-navegacao.test.tsx` com `setDefaultTimeout(20000)` e `asyncUtilTimeout` de 5 s, como os outros testes de tela inteira.
+- [x] 3.8 Testes novos para cada correção, reprovando antes da correção, e prova de mutação com todas as mutações reprovadas; roteiros no navegador real (voltar/avançar com campo focado, diálogo aberto, foco ao voltar ao grupo, faixa em 390 px).

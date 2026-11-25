@@ -62,7 +62,7 @@ A navegação SHALL ter um campo "Buscar configuração" que, com um termo não 
 - **THEN** a seção Módulos não aparece nos resultados
 
 ### Requirement: Resultados da busca de configuração
-Os resultados da busca SHALL aparecer na ordem dos grupos, cada um com o nome do grupo de origem, com o termo destacado no título e na descrição, e com a seção funcional. Sem resultado, a página SHALL informar que nenhuma seção corresponde ao termo.
+Os resultados da busca SHALL aparecer na ordem dos grupos, cada um com o nome do grupo de origem, com o termo destacado no título e na descrição, e com a seção funcional. A quantidade de resultados SHALL ser anunciada no singular ou no plural do idioma da interface, sem formas como "seção(ões)". Sem resultado, a página SHALL informar que nenhuma seção corresponde ao termo.
 
 #### Scenario: Busca pelo título
 - **WHEN** o usuário digita "sprint" na busca
@@ -75,6 +75,10 @@ Os resultados da busca SHALL aparecer na ordem dos grupos, cada um com o nome do
 #### Scenario: Nada encontrado
 - **WHEN** o termo não corresponde a nenhuma seção
 - **THEN** a página informa que nenhuma seção corresponde ao termo e não mostra seções
+
+#### Scenario: Contagem no singular e no plural
+- **WHEN** a busca encontra uma seção, e depois mais de uma
+- **THEN** a página anuncia "1 seção com “termo”" e depois "N seções com “termo”" (e as formas equivalentes em inglês e espanhol)
 
 ### Requirement: Grupo ativo no endereço da página
 O grupo ativo SHALL ficar no fragmento (hash) da URL da página de configurações, com os valores `#geral`, `#pessoas`, `#fluxo`, `#entrega` e `#integracoes`. Escolher um grupo SHALL criar uma entrada no histórico do navegador. Hash ausente ou desconhecido SHALL exibir o grupo Geral.
@@ -91,12 +95,35 @@ O grupo ativo SHALL ficar no fragmento (hash) da URL da página de configuraçõ
 - **WHEN** o hash da URL não corresponde a nenhum grupo
 - **THEN** o grupo Geral é exibido
 
+### Requirement: Troca de grupo encerra a interação com a seção que sai
+Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avançar do navegador) SHALL ter o mesmo efeito do clique no link de grupo: antes de as seções saírem da tela, o elemento focado no conteúdo SHALL perder o foco, e os campos que gravam ao perder o foco SHALL gravar; os diálogos abertos a partir das seções que saem SHALL fechar como cancelados, sem executar a ação. A troca de grupo SHALL NOT levar o foco para dentro do conteúdo; só os links de seção fazem isso.
+
+#### Scenario: Voltar e avançar com campo focado
+- **WHEN** o usuário, no grupo Planejamento e entrega, digita em Total de Horas Previsto e, sem sair do campo, aciona voltar e depois avançar
+- **THEN** o valor digitado é gravado uma vez, ao sair do grupo, o campo mostra o valor digitado ao voltar a ele e, após recarregar a página, o valor gravado continua lá
+
+#### Scenario: Trocar o hash com campo focado
+- **WHEN** um campo que grava ao perder o foco está focado e o hash da URL muda para outro grupo
+- **THEN** o campo é gravado antes de a seção sair da tela
+
+#### Scenario: Voltar com diálogo de confirmação aberto
+- **WHEN** o diálogo "Excluir coluna" (ou outra confirmação aberta a partir de uma seção) está aberto e o usuário aciona voltar para outro grupo
+- **THEN** o diálogo fecha como cancelado, nada é excluído nem gravado e, ao avançar de volta, o diálogo não reaparece
+
+#### Scenario: Voltar ao grupo com coluna em edição
+- **WHEN** uma coluna está em edição no grupo Fluxo de trabalho, o usuário vai a outro grupo e volta a Fluxo de trabalho pelo link, por voltar/avançar ou pela busca
+- **THEN** a edição continua aberta, mas o foco fica onde estava (no link de grupo ou na busca), sem ir para o campo da coluna
+
 ### Requirement: Navegação em tela estreita
-Em larguras abaixo de 768 px, a navegação de grupos SHALL ficar acima do conteúdo como uma faixa horizontal rolável, com a busca ocupando a largura disponível, e nenhum elemento da página SHALL ultrapassar a largura da tela. Os links de seção sob o grupo ativo SHALL aparecer só na navegação lateral (768 px ou mais).
+Em larguras abaixo de 768 px, a navegação de grupos SHALL ficar acima do conteúdo como uma faixa horizontal rolável, com a busca ocupando a largura disponível, e nenhum elemento da página SHALL ultrapassar a largura da tela. Ao abrir a página e ao trocar de grupo, a faixa SHALL rolar o mínimo necessário para mostrar o grupo ativo inteiro. Os links de seção sob o grupo ativo SHALL aparecer só na navegação lateral (768 px ou mais).
 
 #### Scenario: Celular
 - **WHEN** a página é aberta numa tela de 390 px de largura
 - **THEN** busca, grupos e conteúdo cabem na largura da tela, e os grupos que não cabem são alcançados rolando a faixa na horizontal
+
+#### Scenario: Grupo ativo visível na faixa
+- **WHEN** a página é aberta em 390 px já em `#entrega`, ou o grupo muda por link, hash, voltar ou avançar
+- **THEN** a faixa rola até o grupo ativo, que fica inteiro na parte visível
 
 ### Requirement: Seções preservadas na navegação por grupos
 A navegação por grupos SHALL mudar só a apresentação da página: cada seção SHALL manter o mesmo conteúdo, as mesmas ações, endpoints, confirmações, invalidação por seção e atualização em tempo real, e o mesmo gating de administração, incluindo o aviso "Somente administradores podem alterar esta configuração." nas seções que já o exibiam. Membros de Equipe SHALL continuar vendo só o acesso negado, sem navegação nem busca.

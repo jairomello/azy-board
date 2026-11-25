@@ -1,10 +1,18 @@
 import { screen } from '../../test/setup'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { render, within } from '@testing-library/react'
+import { act, configure, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom'
 import * as bunTest from 'bun:test'
 import i18n from '../../i18n'
+
+// A tela inteira montada é pesada: sob carga (suíte inteira em paralelo) um teste longo
+// passa dos 5 s padrão e, ao estourar, continua rodando por baixo do teste seguinte.
+// Mesmos tempos dos outros testes de tela inteira da suíte.
+configure({ asyncUtilTimeout: 5000 })
+const { setDefaultTimeout } = bunTest as unknown as { setDefaultTimeout: (ms: number) => void }
+setDefaultTimeout(20000)
 
 // P9: mudou de propósito. Este arquivo substitui
 // `project-settings-navegacao-atual-caracterizacao.test.tsx`, que prendia a navegação
@@ -15,13 +23,33 @@ import i18n from '../../i18n'
 // caracterização do P0 (`components/*-caracterizacao.test.tsx` e
 // `project-settings-acoes-caracterizacao.test.tsx`).
 
+class ErroDaApi extends Error {
+  status: number
+  constructor(mensagem: string, status = 500) { super(mensagem); this.status = status }
+}
+
+// Mutações enviadas à API, para provar o que a troca de grupo grava (ou não grava).
+type Mutacao = { metodo: string; caminho: string; corpo?: unknown }
+let mutacoesEnviadas: Mutacao[] = []
+const falhas = new Map<string, Error>()
+function registrar(metodo: string, caminho: string, corpo?: unknown) {
+  mutacoesEnviadas.push(corpo === undefined ? { metodo, caminho } : { metodo, caminho, corpo })
+  const falha = falhas.get(`${metodo} ${caminho}`)
+  if (falha) { falhas.delete(`${metodo} ${caminho}`); return Promise.reject(falha) }
+  return Promise.resolve({})
+}
+const mutacoes = () => mutacoesEnviadas
+
 const mockModule = (bunTest as unknown as { mock: { module: (specifier: string, factory: () => unknown) => void } }).mock.module
 mockModule('../../lib/api', () => ({
-  ApiError: class extends Error { status = 500 },
+  ApiError: ErroDaApi,
   isAbortError: () => false,
   api: {
     get: async (caminho: string) => caminho.includes('/items') ? { data: [] } : { enabled: true, configured: false, url: null, moduleId: null, parentItemId: null, defaultType: 'TASK', messages: [] },
-    post: async () => ({}), put: async () => ({}), patch: async () => ({}), delete: async () => ({}),
+    post: (caminho: string, corpo: unknown) => registrar('POST', caminho, corpo),
+    put: (caminho: string, corpo: unknown) => registrar('PUT', caminho, corpo),
+    patch: (caminho: string, corpo: unknown) => registrar('PATCH', caminho, corpo),
+    delete: (caminho: string, corpo?: unknown) => registrar('DELETE', caminho, corpo),
   },
 }))
 mockModule('../../hooks/useWebSocket', () => ({ useWebSocket: () => 'live' }))
@@ -31,13 +59,20 @@ mockModule('../../components/RichTextEditor', () => ({ RichTextEditor: () => <te
 
 let estado: Record<string, unknown> = {}
 mockModule('./hooks/useProjectSettingsData', () => ({
-  useProjectSettingsData: () => ({
-    ...estado,
-    invalidate: async () => [], invalidateAll: async () => {}, applyProject: () => {},
-    setBoardMode: () => {}, setIsRestricted: () => {}, setIsHidden: () => {}, setAdvancedChecklists: () => {},
-    setHideModules: () => {}, setHideEpics: () => {}, setStartDate: () => {}, setPlannedEndDate: () => {},
-    setPlannedPoints: () => {}, setPlannedHours: () => {}, setScope: () => {}, setManagerUserId: () => {},
-  }),
+  useProjectSettingsData: () => {
+    // Os campos de planejamento guardam o que é digitado, como o hook de verdade:
+    // o valor do campo sobrevive à troca de grupo e é o que sai ao perder o foco.
+    const [planejamento, setPlanejamento] = useState<Record<string, string>>({})
+    const editar = (campo: string) => (valor: string) => setPlanejamento(atual => ({ ...atual, [campo]: valor }))
+    return {
+      ...estado,
+      ...planejamento,
+      invalidate: async () => [], invalidateAll: async () => {}, applyProject: () => {},
+      setBoardMode: () => {}, setIsRestricted: () => {}, setIsHidden: () => {}, setAdvancedChecklists: () => {},
+      setHideModules: () => {}, setHideEpics: () => {}, setStartDate: editar('startDate'), setPlannedEndDate: editar('plannedEndDate'),
+      setPlannedPoints: editar('plannedPoints'), setPlannedHours: editar('plannedHours'), setScope: () => {}, setManagerUserId: () => {},
+    }
+  },
 }))
 
 const { default: ProjectSettingsScreen } = await import('./ProjectSettingsScreen')
@@ -78,6 +113,16 @@ function Voltar() {
   return <button type="button" onClick={() => navegar(-1)}>voltar-no-navegador</button>
 }
 
+// Voltar/avançar e troca de hash sem mexer no foco, como os botões do navegador.
+let navegarSemFoco: NavigateFunction = () => {}
+function Navegador() {
+  navegarSemFoco = useNavigate()
+  return null
+}
+async function navegar(destino: number | string) {
+  await act(async () => { typeof destino === 'number' ? navegarSemFoco(destino) : navegarSemFoco({ hash: destino }) })
+}
+
 function renderTela(overrides: Record<string, unknown> = {}, entrada = '/projects/p-1/settings') {
   estado = {
     user: { id: 'u1', name: 'Ana', globalGroup: 'ADMIN' },
@@ -91,7 +136,7 @@ function renderTela(overrides: Record<string, unknown> = {}, entrada = '/project
   }
   return render(
     <MemoryRouter initialEntries={[entrada]}>
-      <Routes><Route path="/projects/:projectId/settings" element={<><ProjectSettingsScreen /><Local /><Voltar /></>} /></Routes>
+      <Routes><Route path="/projects/:projectId/settings" element={<><ProjectSettingsScreen /><Local /><Voltar /><Navegador /></>} /></Routes>
     </MemoryRouter>,
   )
 }
@@ -118,7 +163,11 @@ function grupoAtivo() {
   return within(navegacao()).getAllByRole('link').filter(link => link.getAttribute('aria-current') === 'page').map(link => link.textContent?.replace(/\d+$/, ''))
 }
 
-beforeEach(async () => { await i18n.changeLanguage('pt-BR') })
+beforeEach(async () => {
+  await i18n.changeLanguage('pt-BR')
+  mutacoesEnviadas = []
+  falhas.clear()
+})
 
 describe('Configurações do projeto — navegação por grupos (P9)', () => {
   test('a navegação lista os 5 grupos na ordem, cada um com a contagem de seções', () => {
@@ -224,6 +273,8 @@ describe('Configurações do projeto — links de seção (P9)', () => {
     Element.prototype.scrollIntoView = function (this: Element) { rolados.push(this) }
   })
   afterEach(() => { Element.prototype.scrollIntoView = scrollOriginal })
+  // A faixa de grupos também rola (até o grupo ativo); aqui só interessam as seções.
+  const secoesRoladas = () => rolados.filter(elemento => elemento.hasAttribute('data-settings-section'))
 
   test('sob o grupo ativo aparecem links para cada seção, e só para as dele', () => {
     renderTela({}, '/projects/p-1/settings#entrega')
@@ -239,8 +290,8 @@ describe('Configurações do projeto — links de seção (P9)', () => {
     await user.click(within(navegacao()).getByRole('button', { name: 'Versões' }))
     const versoes = screen.getByRole('region', { name: 'Versões' })
     // Compara por nome: diferença entre elementos do DOM trava o formatador do bun.
-    expect(rolados.map(elemento => elemento.getAttribute('aria-label'))).toEqual(['Versões'])
-    expect(rolados[0] === versoes).toBe(true)
+    expect(secoesRoladas().map(elemento => elemento.getAttribute('aria-label'))).toEqual(['Versões'])
+    expect(secoesRoladas()[0] === versoes).toBe(true)
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Versões')
     expect(document.activeElement === versoes).toBe(true)
   })
@@ -250,8 +301,8 @@ describe('Configurações do projeto — links de seção (P9)', () => {
     renderTela({}, '/projects/p-1/settings#pessoas')
     await user.click(within(navegacao()).getByRole('button', { name: 'Membros & Squads' }))
     expect(hashAtual()).toBe('#pessoas')
-    expect(rolados.map(elemento => elemento.getAttribute('aria-label'))).toEqual(['Membros & Squads'])
-    expect(rolados[0] === screen.getByRole('region', { name: 'Membros & Squads' })).toBe(true)
+    expect(secoesRoladas().map(elemento => elemento.getAttribute('aria-label'))).toEqual(['Membros & Squads'])
+    expect(secoesRoladas()[0] === screen.getByRole('region', { name: 'Membros & Squads' })).toBe(true)
   })
 })
 
@@ -261,7 +312,7 @@ describe('Configurações do projeto — busca (P9)', () => {
     renderTela()
     await user.type(busca(), 'sprint')
     expect(within(conteudo()).getByRole('heading', { level: 2, name: 'Resultados' })).toBeInTheDocument()
-    expect(within(conteudo()).getByText('1 seção(ões) com “sprint”')).toBeInTheDocument()
+    expect(within(conteudo()).getByText('1 seção com “sprint”')).toBeInTheDocument()
     expect(secoesVisiveis()).toEqual(['Sprints'])
     const regiao = screen.getByRole('region', { name: 'Sprints' })
     expect([...regiao.querySelectorAll('mark')].map(marca => marca.textContent)).toEqual(['Sprint'])
@@ -292,7 +343,7 @@ describe('Configurações do projeto — busca (P9)', () => {
     await user.type(busca(), 'MODULOS')
     expect(secoesVisiveis()).toEqual(['Formato do board', 'Módulos'])
     expect([...screen.getByRole('region', { name: 'Módulos' }).querySelectorAll('mark')].map(marca => marca.textContent)).toEqual(['Módulos'])
-    expect(within(conteudo()).getByText('2 seção(ões) com “MODULOS”')).toBeInTheDocument()
+    expect(within(conteudo()).getByText('2 seções com “MODULOS”')).toBeInTheDocument()
   })
 
   test('em board simples a busca não devolve Módulos', async () => {
@@ -433,5 +484,223 @@ describe('Configurações do projeto — acesso e gating de admin por grupo (P9)
 
     await user.click(linkDoGrupo('Integrações'))
     expect(within(screen.getByRole('region', { name: 'Integrações' })).getByRole('button', { name: 'Salvar integração' })).toBeInTheDocument()
+  })
+})
+
+describe('Configurações do projeto — contagem da busca no plural do idioma (P9, refutação)', () => {
+  for (const [idioma, um, varios] of [
+    ['pt-BR', '1 seção com “sprint”', (n: number) => `${n} seções com “o”`],
+    ['en', '1 section matching “sprint”', (n: number) => `${n} sections matching “o”`],
+    ['es', '1 sección con “sprint”', (n: number) => `${n} secciones con “o”`],
+  ] as const) {
+    test(`${idioma}: singular com 1 resultado e plural com mais`, async () => {
+      await i18n.changeLanguage(idioma)
+      const user = userEvent.setup()
+      renderTela()
+      // A navegação muda de nome com o idioma: a caixa é a única de busca da tela.
+      const caixa = screen.getByRole('searchbox')
+      await user.type(caixa, 'sprint')
+      expect(within(conteudo()).getByText(um)).toBeInTheDocument()
+      await user.type(caixa, '{Backspace}'.repeat('sprint'.length))
+      await user.type(caixa, 'o')
+      const quantas = within(conteudo()).queryAllByRole('region').filter(regiao => regiao.hasAttribute('data-settings-section')).length
+      expect(quantas).toBeGreaterThan(1)
+      expect(within(conteudo()).getByText(varios(quantas))).toBeInTheDocument()
+      expect(/\(ões\)|\(s\)|\(es\)/.test(conteudo().textContent ?? '')).toBe(false)
+    })
+  }
+})
+
+// Refutação do P9: trocar de grupo por qualquer caminho tem de se comportar como o
+// clique no link de grupo — o campo focado perde o foco (e salva) antes de a seção
+// sair, os diálogos abertos a partir dela fecham como cancelados e o foco não é
+// levado para dentro do conteúdo.
+const botoesSemNome = (linha: HTMLElement) => within(linha).getAllByRole('button').filter(botao => !botao.textContent?.trim())
+const linhaDe = (secao: HTMLElement, texto: string) => within(secao).getByText(texto).closest('div.flex.items-center.justify-between') as HTMLElement
+const DUAS_COLUNAS = [
+  { id: 'c1', name: 'A Fazer', baseStatus: 'NOT_STARTED', position: 0, progressWeight: 0, progressWeightOverride: null },
+  { id: 'c2', name: 'Feito', baseStatus: 'DONE', position: 1, progressWeight: 100, progressWeightOverride: null },
+]
+const focoNoConteudo = () => conteudo().contains(document.activeElement)
+// Ausências comparadas por contagem: ao falhar, o bun tenta formatar o elemento do DOM
+// (com a fibra do React) e trava por segundos.
+
+describe('Configurações do projeto — troca de grupo com campo focado (P9, refutação)', () => {
+  test('voltar e avançar com Total de Horas focado: salva ao sair, mostra o digitado e não salva de novo', async () => {
+    const user = userEvent.setup()
+    renderTela({ plannedHours: '120' }, '/projects/p-1/settings#geral')
+    await user.click(linkDoGrupo('Planejamento e entrega'))
+    const campo = screen.getByLabelText('Total de Horas Previsto')
+    await user.click(campo)
+    await user.keyboard('{Backspace}{Backspace}{Backspace}789')
+    expect(document.activeElement === campo).toBe(true)
+    expect(mutacoes()).toEqual([])
+
+    await navegar(-1)
+    expect(hashAtual()).toBe('#geral')
+    expect(secoesVisiveis()).toEqual(['Formato do board', 'Aparência', 'Visibilidade do projeto'])
+    await waitFor(() => expect(mutacoes()).toEqual([{ metodo: 'PATCH', caminho: '/projects/p-1', corpo: { plannedHours: 789 } }]))
+    expect(focoNoConteudo()).toBe(false)
+
+    await navegar(1)
+    expect(hashAtual()).toBe('#entrega')
+    expect(screen.getByLabelText('Total de Horas Previsto')).toHaveValue(789)
+    expect(mutacoes()).toHaveLength(1)
+  })
+
+  test('trocar o hash com um campo focado salva o campo antes de a seção sair', async () => {
+    const user = userEvent.setup()
+    renderTela({}, '/projects/p-1/settings#entrega')
+    await user.click(screen.getByLabelText('Total de Pontos Previsto'))
+    await user.keyboard('40')
+    await navegar('#integracoes')
+    expect(secoesVisiveis()).toEqual(['Integrações'])
+    await waitFor(() => expect(mutacoes()).toEqual([{ metodo: 'PATCH', caminho: '/projects/p-1', corpo: { plannedPoints: 40 } }]))
+  })
+
+  test('mudar de grupo sem campo focado não grava nada', async () => {
+    renderTela({}, '/projects/p-1/settings#entrega')
+    await navegar('#pessoas')
+    await navegar(-1)
+    expect(secoesVisiveis()).toEqual(['Planejamento', 'Módulos', 'Sprints', 'Versões', 'Centros de Custo'])
+    expect(mutacoes()).toEqual([])
+  })
+})
+
+describe('Configurações do projeto — troca de grupo com diálogo aberto (P9, refutação)', () => {
+  test('Excluir coluna aberto: voltar fecha o diálogo como cancelado e nada é excluído', async () => {
+    const user = userEvent.setup()
+    renderTela({ columns: DUAS_COLUNAS }, '/projects/p-1/settings#pessoas')
+    await user.click(linkDoGrupo('Fluxo de trabalho'))
+    const [, lixeira] = botoesSemNome(linhaDe(screen.getByRole('region', { name: 'Colunas' }), 'A Fazer'))
+    await user.click(lixeira!)
+    expect(screen.getByText('Excluir coluna "A Fazer"')).toBeInTheDocument()
+
+    await navegar(-1)
+    expect(hashAtual()).toBe('#pessoas')
+    expect(screen.queryAllByText('Excluir coluna "A Fazer"').length).toBe(0)
+    expect(screen.queryAllByRole('button', { name: 'Confirmar' }).length).toBe(0)
+
+    // Avançar de volta não reabre o diálogo: ele foi cancelado, não escondido.
+    await navegar(1)
+    expect(secoesVisiveis()).toEqual(['Colunas', 'Checklists detalhados'])
+    expect(screen.queryAllByText('Excluir coluna "A Fazer"').length).toBe(0)
+    expect(mutacoes()).toEqual([])
+  })
+
+  test('confirmação de board simples aberta: trocar de grupo cancela e não grava', async () => {
+    const user = userEvent.setup()
+    renderTela({}, '/projects/p-1/settings#pessoas')
+    await user.click(linkDoGrupo('Geral'))
+    await user.click(within(screen.getByRole('region', { name: 'Formato do board' })).getByRole('radio', { name: /Simples/ }))
+    expect(screen.getByRole('dialog', { name: 'Usar board simples?' })).toBeInTheDocument()
+
+    await navegar(-1)
+    expect(screen.queryAllByRole('dialog', { name: 'Usar board simples?' }).length).toBe(0)
+    await navegar(1)
+    expect(screen.queryAllByRole('dialog', { name: 'Usar board simples?' }).length).toBe(0)
+    expect(mutacoes()).toEqual([])
+  })
+
+  test('confirmação de ocultar módulos aberta: trocar o hash cancela e não grava', async () => {
+    const user = userEvent.setup()
+    renderTela()
+    await user.click(within(screen.getByRole('region', { name: 'Formato do board' })).getByLabelText('Não exibir módulos'))
+    expect(screen.getByRole('dialog', { name: 'Ocultar este nível?' })).toBeInTheDocument()
+    await navegar('#entrega')
+    expect(screen.queryAllByRole('dialog', { name: 'Ocultar este nível?' }).length).toBe(0)
+    expect(mutacoes()).toEqual([])
+  })
+
+  test('escolha ao excluir módulo com épicos aberta: voltar cancela e não exclui em cascata', async () => {
+    const user = userEvent.setup()
+    falhas.set('DELETE /projects/p-1/modules/m1', new ErroDaApi('Módulo com épicos', 409))
+    renderTela({ modules: [{ id: 'm1', name: 'Financeiro', position: 0 }] }, '/projects/p-1/settings#geral')
+    await user.click(linkDoGrupo('Planejamento e entrega'))
+    const [, lixeira] = botoesSemNome(linhaDe(screen.getByRole('region', { name: 'Módulos' }), 'Financeiro'))
+    await user.click(lixeira!)
+    expect(await screen.findByRole('button', { name: 'Excluir tudo' })).toBeInTheDocument()
+
+    await navegar(-1)
+    expect(screen.queryAllByRole('button', { name: 'Excluir tudo' }).length).toBe(0)
+    await navegar(1)
+    expect(screen.queryAllByRole('button', { name: 'Excluir tudo' }).length).toBe(0)
+    // Só a tentativa que descobriu os épicos; nenhuma exclusão em cascata.
+    expect(mutacoes()).toEqual([{ metodo: 'DELETE', caminho: '/projects/p-1/modules/m1' }])
+  })
+})
+
+describe('Configurações do projeto — a troca de grupo não leva o foco ao conteúdo (P9, refutação)', () => {
+  async function editarColuna(user: ReturnType<typeof userEvent.setup>) {
+    const [lapis] = botoesSemNome(linhaDe(screen.getByRole('region', { name: 'Colunas' }), 'A Fazer'))
+    await user.click(lapis!)
+    const campo = within(screen.getByRole('region', { name: 'Colunas' })).getByDisplayValue('A Fazer')
+    // Ao abrir a edição pelo lápis o autoFocus vale: é ação do usuário dentro da seção.
+    expect(document.activeElement === campo).toBe(true)
+  }
+
+  test('voltar ao grupo Fluxo pelo link com coluna em edição deixa o foco no link', async () => {
+    const user = userEvent.setup()
+    renderTela({}, '/projects/p-1/settings#fluxo')
+    await editarColuna(user)
+    await user.click(linkDoGrupo('Geral'))
+    await user.click(linkDoGrupo('Fluxo de trabalho'))
+    // A edição continua aberta, mas o foco fica no link de grupo.
+    expect(within(screen.getByRole('region', { name: 'Colunas' })).getByDisplayValue('A Fazer')).toBeInTheDocument()
+    expect(document.activeElement === linkDoGrupo('Fluxo de trabalho')).toBe(true)
+  })
+
+  test('voltar/avançar até o grupo Fluxo com coluna em edição não põe o foco no conteúdo', async () => {
+    const user = userEvent.setup()
+    renderTela({}, '/projects/p-1/settings#pessoas')
+    await user.click(linkDoGrupo('Fluxo de trabalho'))
+    await editarColuna(user)
+    await navegar(-1)
+    expect(hashAtual()).toBe('#pessoas')
+    await navegar(1)
+    expect(within(screen.getByRole('region', { name: 'Colunas' })).getByDisplayValue('A Fazer')).toBeInTheDocument()
+    expect(focoNoConteudo()).toBe(false)
+  })
+
+  test('na busca, a seção com coluna em edição aparece sem tirar o foco da caixa de busca', async () => {
+    const user = userEvent.setup()
+    renderTela({}, '/projects/p-1/settings#fluxo')
+    await editarColuna(user)
+    await user.click(linkDoGrupo('Geral'))
+    await user.type(busca(), 'colunas')
+    expect(secoesVisiveis()).toEqual(['Colunas'])
+    expect(document.activeElement === busca()).toBe(true)
+    expect(busca()).toHaveValue('colunas')
+  })
+})
+
+describe('Configurações do projeto — faixa de grupos mostra o grupo ativo (P9, refutação)', () => {
+  const scrollOriginal = Element.prototype.scrollIntoView
+  let rolagens: Array<{ elemento: Element; opcoes: unknown }> = []
+  beforeEach(() => {
+    rolagens = []
+    Element.prototype.scrollIntoView = function (this: Element, opcoes?: unknown) { rolagens.push({ elemento: this, opcoes }) }
+  })
+  afterEach(() => { Element.prototype.scrollIntoView = scrollOriginal })
+  const linksRolados = () => rolagens.filter(({ elemento }) => elemento.tagName === 'A').map(({ elemento, opcoes }) => [elemento.getAttribute('href'), opcoes])
+  const AO_LADO = { block: 'nearest', inline: 'nearest' }
+
+  test('ao abrir em #entrega a faixa rola até o grupo ativo', () => {
+    renderTela({}, '/projects/p-1/settings#entrega')
+    expect(linksRolados()).toEqual([['/projects/p-1/settings#entrega', AO_LADO]])
+  })
+
+  test('ao trocar de grupo (link, hash ou voltar) a faixa rola até o novo grupo ativo', async () => {
+    const user = userEvent.setup()
+    renderTela({}, '/projects/p-1/settings#geral')
+    await user.click(linkDoGrupo('Integrações'))
+    await navegar('#entrega')
+    await navegar(-1)
+    expect(linksRolados()).toEqual([
+      ['/projects/p-1/settings#geral', AO_LADO],
+      ['/projects/p-1/settings#integracoes', AO_LADO],
+      ['/projects/p-1/settings#entrega', AO_LADO],
+      ['/projects/p-1/settings#integracoes', AO_LADO],
+    ])
   })
 })

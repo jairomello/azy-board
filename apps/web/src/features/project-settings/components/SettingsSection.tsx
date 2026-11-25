@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AccordionSection } from '../../../components/AccordionSection'
 
@@ -16,6 +16,25 @@ export interface SettingsSectionProps {
  * quando um bloco de seções é renderizado isolado (testes de componente).
  */
 export const SettingsSectionSlotsContext = createContext<Readonly<Record<string, HTMLElement>> | null>(null)
+
+/** Inscreve um ouvinte chamado quando as seções na tela saem (troca de grupo) e devolve o cancelamento. */
+export type SettingsViewLeaveSubscribe = (listener: () => void) => () => void
+
+/** P9 — aviso de saída das seções na tela; `null` fora da navegação por grupos. */
+export const SettingsViewLeaveContext = createContext<SettingsViewLeaveSubscribe | null>(null)
+
+/**
+ * Chama `onLeave` quando o grupo na tela é trocado por qualquer caminho (link de
+ * grupo, hash, voltar/avançar), antes de as seções saírem. Os blocos de seções usam
+ * para fechar como cancelados os diálogos abertos a partir delas: os diálogos ficam
+ * fora do card e, sem isso, continuariam abertos sobre outro grupo.
+ */
+export function useSettingsViewLeave(onLeave: () => void) {
+  const subscribe = useContext(SettingsViewLeaveContext)
+  const latest = useRef(onLeave)
+  useLayoutEffect(() => { latest.current = onLeave })
+  useEffect(() => subscribe?.(() => latest.current()), [subscribe])
+}
 
 /**
  * Fronteira única de apresentação das seções. Na tela de configurações o conteúdo é

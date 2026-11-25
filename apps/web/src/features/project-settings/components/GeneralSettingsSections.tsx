@@ -3,7 +3,7 @@ import type { BoardMode } from '@azy-board/domain'
 import { VisibilityToggles } from '../../../components/VisibilityToggles'
 import { AppearancePicker } from '../../../components/AppearancePicker'
 import { ProjectPlanningFields } from '../../../components/ProjectPlanningFields'
-import { SettingsSection } from './SettingsSection'
+import { SettingsSection, useSettingsViewLeave } from './SettingsSection'
 import type { Manager, Member } from '../model/types'
 
 interface GeneralSettingsProps {
@@ -68,6 +68,11 @@ export function GeneralSettingsSections({
 }: GeneralSettingsProps) {
   const { t } = useTranslation(['settings', 'common'])
   const section = (id: string) => ({ isOpen: openSections.has(id), onToggle: onToggleSection })
+  // Trocar de grupo fecha as confirmações abertas como canceladas: nada é gravado.
+  useSettingsViewLeave(() => {
+    if (pendingBoardMode) onCancelBoardMode()
+    if (pendingCollapse) onCancelCollapse()
+  })
 
   return <>
     <SettingsSection id="board-format" title={t('settings:boardFormat')} {...section('board-format')}>

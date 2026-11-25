@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Eye, Pencil, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { SettingsSection } from './SettingsSection'
+import { SettingsSection, useSettingsViewLeave } from './SettingsSection'
 import { formatDate } from '../../../lib/formatters'
 import type { Module, ProjectVersion, Sprint } from '../model/types'
 
@@ -23,6 +23,8 @@ export function DeliverySettingsSections(props: Props) {
   const [sprint, setSprint] = useState({ name: '', startDate: '', endDate: '' }); const [editingSprint, setEditingSprint] = useState<string | null>(null); const [sprintError, setSprintError] = useState(''); const [savingSprint, setSavingSprint] = useState(false)
   const [showVersionForm, setShowVersionForm] = useState(false); const [versionForm, setVersionForm] = useState({ name: '', releaseDate: '', description: '', status: 'PLANNED' as ProjectVersion['status'] }); const [versionModal, setVersionModal] = useState<{ version: ProjectVersion; mode: 'view' | 'edit' } | null>(null)
   const submit = (fn: () => Promise<void>) => (event: FormEvent) => { event.preventDefault(); void fn() }
+  // Trocar de grupo fecha os diálogos abertos a partir destas seções como cancelados.
+  useSettingsViewLeave(() => { setDeleteModule(null); setVersionModal(null) })
   const statusName = (status: ProjectVersion['status']) => t(`settings:versionStatus${status === 'IN_DEV' ? 'InDev' : status[0] + status.slice(1).toLowerCase()}`)
   return <>
     {props.boardMode === 'HIERARCHICAL' && <SettingsSection id="modules" title={t('settings:modules')} {...section('modules')}><div className="space-y-2">{props.modules.map(module => <div key={module.id} className="flex items-center justify-between bg-card border border-border rounded-lg px-4 py-3">{editingModule?.id === module.id ? <div className="flex gap-2 flex-1"><input autoFocus value={editingModule.name} onChange={e => setEditingModule({ ...editingModule, name: e.target.value })} className="flex-1 text-sm px-2 py-1 border border-border rounded-lg bg-background" /><button onClick={() => { void props.onRenameModule(module.id, editingModule.name); setEditingModule(null) }}><Pencil className="w-3.5 h-3.5" /></button></div> : <span className="font-medium text-sm">{module.name}</span>}{props.isAdmin && editingModule?.id !== module.id && <div className="flex gap-2"><button onClick={() => setEditingModule(module)}><Pencil className="w-3.5 h-3.5" /></button><button onClick={() => { void props.onCheckDeleteModule(module).then(shouldConfirm => { if (shouldConfirm) setDeleteModule(module) }) }}><Trash2 className="w-3.5 h-3.5 text-destructive" /></button></div>}</div>)}{props.modules.length === 0 && <p className="text-sm text-muted-foreground italic">{t('settings:noModulesCreated')}</p>}</div>{props.isAdmin && <form onSubmit={submit(async () => { await props.onCreateModule(moduleName); setModuleName('') })} className="mt-4 flex gap-3"><input placeholder={t('settings:moduleNamePlaceholder')} value={moduleName} onChange={e => setModuleName(e.target.value)} className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm" /><button className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">{t('settings:createModuleAction')}</button></form>}</SettingsSection>}
