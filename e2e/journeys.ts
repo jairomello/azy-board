@@ -21,6 +21,7 @@ interface ApiItem {
   columnId: string
   position: number
   type: string
+  status: string
 }
 
 interface ApiColumn {
@@ -86,6 +87,34 @@ async function dragCard(page: Page, cardTitle: string, target: { x: number; y: n
   await page.waitForTimeout(120)
   await page.mouse.move(start.x + 14, start.y + 14, { steps: 6 })
   await page.waitForTimeout(80)
+  await page.mouse.move(target.x, target.y, { steps: 30 })
+  await page.waitForTimeout(120)
+  await page.mouse.move(target.x, target.y + 2, { steps: 4 })
+  await page.waitForTimeout(80)
+  await page.mouse.up()
+  await page.waitForTimeout(200)
+}
+
+/**
+ * Arrasta o card até a zona de um status (coluna com vários status, modo mapeado):
+ * as zonas só aparecem durante o arrasto, então o alvo é medido depois de começar.
+ */
+async function dragCardToStatusZone(page: Page, cardTitle: string, columnId: string, status: string) {
+  const dragHandle = cardDragHandle(page, cardTitle)
+  await dragHandle.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'nearest' }))
+  const source = await dragHandle.boundingBox()
+  assert(source, `não localizou a alça visível do card ${cardTitle}`)
+  const start = { x: source!.x + source!.width / 2, y: source!.y + source!.height / 2 }
+  await page.mouse.move(start.x, start.y)
+  await page.waitForTimeout(120)
+  await page.mouse.down()
+  await page.waitForTimeout(120)
+  await page.mouse.move(start.x + 14, start.y + 14, { steps: 6 })
+  const zone = page.locator(`[data-status-zone-column="${columnId}"][data-status-zone-status="${status}"]`).first()
+  await zone.waitFor({ timeout: 10_000 })
+  const box = await zone.boundingBox()
+  assert(box, `zona ${status} não apareceu durante o arrasto`)
+  const target = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
   await page.mouse.move(target.x, target.y, { steps: 30 })
   await page.waitForTimeout(120)
   await page.mouse.move(target.x, target.y + 2, { steps: 4 })
@@ -206,6 +235,29 @@ export const journeys: Journey[] = [
         const items = await fetchItems(page, projectId)
         return items.find(item => item.title === 'Card B')?.columnId === doing!.id
       }, 'Card B persistido na coluna Fazendo')
+    },
+  },
+  {
+    // Change mapeamento-status-colunas — projeto novo nasce no modo mapeado; a coluna
+    // Fazendo (Em andamento e Bloqueada) vira uma zona por status durante o arrasto.
+    name: 'arrasta para a zona de status de coluna com vários status',
+    run: async page => {
+      const projectId = projectIdFromUrl(page)
+      const doing = (await fetchColumns(page, projectId)).find(column => column.name === 'Fazendo')
+      assert(doing, 'coluna Fazendo não encontrada')
+
+      await dragCardToStatusZone(page, 'Card A', doing!.id, 'IN_PROGRESS')
+      await waitFor(async () => {
+        const card = (await fetchItems(page, projectId)).find(item => item.title === 'Card A')
+        return card?.columnId === doing!.id && card.status === 'IN_PROGRESS'
+      }, 'Card A em Fazendo com status Em andamento')
+
+      // Mesma coluna, outra zona: troca o status sem trocar a coluna.
+      await dragCardToStatusZone(page, 'Card A', doing!.id, 'BLOCKED')
+      await waitFor(async () => {
+        const card = (await fetchItems(page, projectId)).find(item => item.title === 'Card A')
+        return card?.columnId === doing!.id && card.status === 'BLOCKED'
+      }, 'Card A em Fazendo com status Bloqueada')
     },
   },
   {

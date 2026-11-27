@@ -202,7 +202,8 @@ export async function createModule(page: Page, moduleName: string) {
 export async function deleteColumn(page: Page, columnName: string) {
   await page.getByRole('link', { name: 'Configurações' }).click()
   await page.waitForURL('**/settings', { timeout: 15_000 })
-  await page.getByRole('button', { name: 'Colunas' }).click()
+  // Nome exato: a seção "Status e colunas" também contém "colunas".
+  await page.getByRole('button', { name: 'Colunas', exact: true }).click()
   const row = page.getByText(columnName, { exact: true }).locator('..')
   await row.getByRole('button').nth(1).click()
   await page.getByRole('heading', { name: `Excluir coluna "${columnName}"` }).waitFor({ timeout: 15_000 })
