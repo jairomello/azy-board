@@ -122,7 +122,8 @@ describe('contratos de UI dos modos de board', () => {
     const boardView = await source('./features/board/model/boardView.ts')
     contains(board, '<TreeViewPage')
     contains(board, '<DndContext')
-    contains(board, 'handleDragEnd(e, effectiveOver)')
+    // Modo mapeado: a soltura também leva a zona de status sob o ponteiro.
+    contains(board, 'handleDragEnd(e, effectiveOver, dropStatus)')
     contains(boardView, 'getEpicIdFromPath')
     contains(boardView, 'getStoryIdFromPath')
   })

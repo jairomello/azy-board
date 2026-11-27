@@ -102,10 +102,16 @@ interface Props {
   dragging?: boolean
   // B19 — nome da coluna atual quando o status do card não combina com ela.
   statusMismatchColumn?: string | null
+  /** Modo mapeado: o status do card não tem coluna no board. */
+  statusUnmapped?: boolean
 }
 
-export function KanbanCard({ card, onOpenDetail, onTitleSave, onDelete, onArchive, critical = false, advance, subtasksProgress = null, dragging, statusMismatchColumn = null }: Props) {
+export function KanbanCard({ card, onOpenDetail, onTitleSave, onDelete, onArchive, critical = false, advance, subtasksProgress = null, dragging, statusMismatchColumn = null, statusUnmapped = false }: Props) {
   const { t } = useTranslation('board')
+  // Alerta do status: fora da coluna (B19) ou, no modo mapeado, sem coluna no board.
+  const statusAlert = statusUnmapped
+    ? t('statusWithoutColumn')
+    : statusMismatchColumn ? t('statusOutOfColumn', { column: statusMismatchColumn }) : null
   const { toast } = useToast()
   const [breadcrumbOpen, setBreadcrumbOpen] = useState(false)
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 })
@@ -372,17 +378,17 @@ export function KanbanCard({ card, onOpenDetail, onTitleSave, onDelete, onArchiv
               {card.status && (
                 <span
                   data-card-status={card.status}
-                  data-status-mismatch={statusMismatchColumn ? 'true' : undefined}
-                  title={statusMismatchColumn ? t('statusOutOfColumn', { column: statusMismatchColumn }) : undefined}
-                  className={`card-status-chip inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs font-medium ${statusMismatchColumn
+                  data-status-mismatch={statusAlert ? 'true' : undefined}
+                  title={statusAlert ?? undefined}
+                  className={`card-status-chip inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs font-medium ${statusAlert
                     ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-400 dark:bg-amber-900/40 dark:text-amber-200 dark:ring-amber-500'
                     : 'bg-muted text-muted-foreground'}`}
                 >
-                  {statusMismatchColumn
+                  {statusAlert
                     ? <AlertTriangle className="w-3 h-3" aria-hidden />
                     : <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[card.status]}`} aria-hidden />}
                   {t(`common:status.${card.status}`, { defaultValue: card.status })}
-                  {statusMismatchColumn && <span className="sr-only">{t('statusOutOfColumn', { column: statusMismatchColumn })}</span>}
+                  {statusAlert && <span className="sr-only">{statusAlert}</span>}
                 </span>
               )}
               {card.type && TYPE_STYLES[card.type] && (

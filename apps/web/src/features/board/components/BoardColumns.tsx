@@ -1,4 +1,4 @@
-import { Fragment, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import {
@@ -15,9 +15,10 @@ import { CardDropPlaceholder } from './CardDropPlaceholder'
 import { useBoardDragAnimationValue } from '../hooks/useBoardDragAnimation'
 import { useCardFlip } from '../hooks/useCardFlip'
 import { CARD_REORDER_TRANSITION } from '../model/dragAnimation'
-import type { ItemType } from '@azy-board/domain'
+import { columnStatuses, statusCategory, type ColumnBaseStatus, type ItemType } from '@azy-board/domain'
+import { STATUS_CATEGORY_DOT } from '../../../lib/statusCategory'
 import type { Column, ItemData, Sprint } from '../model/types'
-import { createCardAdvance, statusColumnMismatch } from '../model/cardAdvance'
+import { createCardAdvance, isMappedBoard, statusColumnMismatch, statusWithoutColumn } from '../model/cardAdvance'
 import type { SubtasksProgress } from '../model/subtaskProgress'
 import { sortBoardItemsByPosition } from '../model/interaction'
 import type { ProjectVersion } from '../../../components/ItemModal'
@@ -82,6 +83,9 @@ export function BoardColumns({
   const activeTargetId = dragAnimation ? preview?.targetId ?? null : undefined
   const activeId = dragAnimation?.activeId ?? null
   const dragging = Boolean(dragAnimation?.dragging)
+  // Modo mapeado: durante o arrasto de card, coluna com vários status vira uma zona por
+  // status (como no Jira) e coluna sem status avisa que não recebe cards.
+  const mapped = isMappedBoard(columns)
 
   // O deslizamento dos cards é do quadro, não do sortable: o dnd-kit não desloca
   // itens entre listas, e a prévia precisa valer em qualquer destino.
@@ -109,11 +113,14 @@ export function BoardColumns({
           const vagaEm = dragging && preview?.targetId === sortableId ? preview.index : -1
           const alturaDaVaga = preview?.height ?? 0
           const renderCard = (task: ItemData, arrastando = false) => (
-            <KanbanCard key={task.id} card={task} advance={cardAdvance(task) ?? undefined} subtasksProgress={subtasksByParent.get(task.id) ?? null} statusMismatchColumn={statusColumnMismatch(task, columns)?.name ?? null} onOpenDetail={onOpenDetail} onTitleSave={onTitleSave} onDelete={onDelete} onArchive={onArchive} critical={criticalIds?.has(task.id)} dragging={arrastando} />
+            <KanbanCard key={task.id} card={task} advance={cardAdvance(task) ?? undefined} subtasksProgress={subtasksByParent.get(task.id) ?? null} statusMismatchColumn={statusColumnMismatch(task, columns)?.name ?? null} statusUnmapped={statusWithoutColumn(task, columns)} onOpenDetail={onOpenDetail} onTitleSave={onTitleSave} onDelete={onDelete} onArchive={onArchive} critical={criticalIds?.has(task.id)} dragging={arrastando} />
           )
           return (
             <SortableColumn key={column.id} id={sortableId} colName={column.name} colCount={columnTasks.length} baseStatus={column.baseStatus}>
               <DroppableColumn droppableId={`${laneId}:drop:${column.id}`} isTarget={activeTargetId === undefined ? undefined : activeTargetId === sortableId}>
+                {mapped && dragging && activeId && (columnStatuses(column).length !== 1) && (
+                  <StatusDropZones laneId={laneId} columnId={column.id} statuses={columnStatuses(column)} />
+                )}
                 {allowAdd && (
                   <div className="board-column-add px-3 pt-2.5">
                     {onQuickAdd ? (
@@ -185,5 +192,96 @@ function DroppableColumn({ droppableId, isTarget, children }: { droppableId: str
   // Card T89 — o destaque de destino segue o ponteiro (dnd-kit entrega `isOver` do
   // `pointerWithin`), não o `over`, e por isso pode ser desligado de fora.
   const highlighted = isTarget ?? isOver
-  return <div ref={setNodeRef} className={`board-column-dropzone flex-1 flex flex-col min-h-24 transition-colors ${highlighted ? 'board-column-dropzone--over' : ''}`}>{children}</div>
+  return <div ref={setNodeRef} className={`board-column-dropzone relative flex-1 flex flex-col min-h-24 transition-colors ${highlighted ? 'board-column-dropzone--over' : ''}`}>{children}</div>
+}
+
+/**
+ * Zonas de status de uma coluna durante o arrasto (modo mapeado). A camada não recebe
+ * eventos (`pointer-events: none`) para não disputar a colisão do dnd-kit: o destaque
+ * segue o ponteiro e a soltura lê a zona pelo retângulo (`findStatusZoneAt`).
+ */
+function StatusDropZones({ laneId, columnId, statuses }: { laneId: string; columnId: string; statuses: ColumnBaseStatus[] }) {
+  const { t } = useTranslation(['board', 'common'])
+  const frameRef = useRef<HTMLDivElement | null>(null)
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [hovered, setHovered] = useState<string | null>(null)
+  // As zonas ocupam só a parte visível da coluna: numa coluna mais alta que a área do
+  // board, a zona de baixo ficaria fora da tela e a soltura cairia fora da coluna.
+  const [visible, setVisible] = useState<{ top: number; height: number } | null>(null)
+  useLayoutEffect(() => {
+    const frame = frameRef.current
+    if (!frame) return
+    const measure = () => setVisible(visiblePart(frame))
+    measure()
+    window.addEventListener('scroll', measure, true)
+    window.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('scroll', measure, true)
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      let found: string | null = null
+      for (const zone of Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-status-zone-status]') ?? [])) {
+        const rect = zone.getBoundingClientRect()
+        if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) found = zone.dataset.statusZoneStatus ?? null
+      }
+      setHovered(found)
+    }
+    window.addEventListener('pointermove', onMove)
+    return () => window.removeEventListener('pointermove', onMove)
+  }, [])
+
+  const style = visible ? { top: visible.top, height: visible.height } : { top: 0, bottom: 0 }
+  if (statuses.length === 0) {
+    return (
+      <div ref={frameRef} className="pointer-events-none absolute inset-0 z-10">
+        <div data-column-without-status="true" style={style} className="absolute inset-x-1.5 flex items-center justify-center rounded-md border-2 border-dashed border-border bg-card/90 px-3 text-center text-xs text-muted-foreground">
+          {t('board:columnWithoutStatus')}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div ref={frameRef} className="pointer-events-none absolute inset-0 z-10" aria-hidden>
+    <div ref={ref} style={style} className="absolute inset-x-0 flex flex-col gap-1.5 p-1.5">
+      {statuses.map(status => {
+        const category = statusCategory(status)
+        const active = hovered === status
+        return (
+          <div
+            key={status}
+            data-status-zone-lane={laneId}
+            data-status-zone-column={columnId}
+            data-status-zone-status={status}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md border-2 border-dashed text-xs font-semibold transition-colors ${active ? 'border-primary bg-primary/15 text-foreground' : 'border-border bg-card/90 text-muted-foreground'}`}
+          >
+            {category && <span className={`h-2 w-2 rounded-full ${STATUS_CATEGORY_DOT[category]}`} />}
+            {t(`common:status.${status}`, { defaultValue: status })}
+          </div>
+        )
+      })}
+    </div>
+    </div>
+  )
+}
+
+/**
+ * Parte visível de um elemento: o retângulo dele recortado pelos ancestrais que rolam
+ * e pela janela, em coordenadas relativas ao topo do próprio elemento.
+ */
+function visiblePart(element: HTMLElement): { top: number; height: number } {
+  const rect = element.getBoundingClientRect()
+  let top = Math.max(rect.top, 0)
+  let bottom = Math.min(rect.bottom, window.innerHeight)
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY
+    if (overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'hidden') continue
+    const box = node.getBoundingClientRect()
+    top = Math.max(top, box.top)
+    bottom = Math.min(bottom, box.bottom)
+  }
+  const height = Math.max(bottom - top, 48)
+  return { top: Math.max(0, top - rect.top), height }
 }

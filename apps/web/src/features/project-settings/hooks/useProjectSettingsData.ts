@@ -133,6 +133,8 @@ export function useProjectSettingsData(projectId: string | undefined) {
      setIcon: (value: string | null) => setData(previous => updateSettingsField(previous, 'icon', value)),
      setColor: (value: string | null) => setData(previous => updateSettingsField(previous, 'color', value)),
     columns, members, squads, modules, versions, costCenters, sprints,
+    // Lido direto da consulta: o modo não é editável nas Settings.
+    statusMappingMode: projectQuery.data?.statusMappingMode ?? 'LEGACY',
     invalidate, invalidateAll, applyProject,
     currentMember, isAdmin,
   }

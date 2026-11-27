@@ -130,3 +130,33 @@ export function sortBoardItemsByPosition(items: ItemData[]): ItemData[] {
     || left.title.localeCompare(right.title),
   )
 }
+
+/** Zona de status sob o ponteiro na soltura (coluna com vários status, modo mapeado). */
+export interface StatusZoneHit {
+  laneId: string
+  columnId: string
+  status: string
+}
+
+/**
+ * Lê a zona de status que contém o ponto, pelas marcações `data-status-zone-*` das
+ * camadas desenhadas durante o arrasto. A leitura é por retângulo: as camadas têm
+ * `pointer-events: none` para não disputar a colisão do dnd-kit.
+ */
+export function findStatusZoneAt(point: { x: number; y: number }, root: ParentNode = document): StatusZoneHit | null {
+  for (const element of Array.from(root.querySelectorAll<HTMLElement>('[data-status-zone-status]'))) {
+    const rect = element.getBoundingClientRect()
+    if (point.x < rect.left || point.x > rect.right || point.y < rect.top || point.y > rect.bottom) continue
+    const { statusZoneLane, statusZoneColumn, statusZoneStatus } = element.dataset
+    if (statusZoneLane === undefined || !statusZoneColumn || !statusZoneStatus) continue
+    return { laneId: statusZoneLane, columnId: statusZoneColumn, status: statusZoneStatus }
+  }
+  return null
+}
+
+/** Ponto final do ponteiro no fim do arraste (ponto de ativação + deslocamento). */
+export function dragEndPoint(event: Pick<DragEndEvent, 'activatorEvent' | 'delta'>): { x: number; y: number } | null {
+  const activator = event.activatorEvent as (Event & { clientX?: number; clientY?: number }) | null
+  if (!activator || typeof activator.clientX !== 'number' || typeof activator.clientY !== 'number') return null
+  return { x: activator.clientX + event.delta.x, y: activator.clientY + event.delta.y }
+}

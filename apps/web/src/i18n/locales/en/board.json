@@ -389,5 +389,8 @@
   "dragMoveRefused": "Move refused: the previous order and column were kept.",
   "exportData": "Export data",
   "dataGroup": "Data",
-  "statusOutOfColumn": "Status differs from the column \"{{column}}\""
+  "statusOutOfColumn": "Status differs from the column \"{{column}}\"",
+  "statusWithoutColumn": "Status has no column on the board",
+  "columnWithoutStatus": "Column without status: it does not accept cards",
+  "columnWithoutStatusRefused": "This column has no mapped status and does not accept cards."
 }

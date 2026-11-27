@@ -2,7 +2,9 @@ import { useCallback } from 'react'
 import { arrayMove } from '@dnd-kit/sortable'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { api } from '../../../lib/api'
+import { columnStatuses, resolveDropStatus } from '@azy-board/domain'
 import { destinationOrderWithInserted, getDropColumnId } from '../model/interaction'
+import { isMappedBoard } from '../model/cardAdvance'
 import { runOptimisticMutation } from '../model/mutation'
 import type { Column, ItemData } from '../model/types'
 
@@ -18,13 +20,16 @@ export interface BoardInteractionOptions {
   mutationRefusedMessage?: string
   /** Cancela leituras do quadro em voo antes de aplicar o estado otimista. */
   cancelPendingReads?: () => void
+  /** Modo mapeado: coluna sem status não recebe cards (mensagem já traduzida). */
+  emptyColumnMessage?: string
 }
 
-export function createBoardInteractionHandler({ projectId, columns, items, setColumns, setItems, onError, mutationRefusedMessage, cancelPendingReads }: BoardInteractionOptions, patch = api.patch) {
+export function createBoardInteractionHandler({ projectId, columns, items, setColumns, setItems, onError, mutationRefusedMessage, cancelPendingReads, emptyColumnMessage }: BoardInteractionOptions, patch = api.patch) {
   // Card T89 — a recusa restaura ordem e coluna anteriores; a mensagem explica isso
   // em vez de só nomear a falha.
   const refused = (fallback: string) => mutationRefusedMessage ?? fallback
-  return async (event: DragEndEvent, effectiveOver?: string) => {
+  // `dropStatus`: zona de status sob o ponteiro na soltura (coluna com vários status).
+  return async (event: DragEndEvent, effectiveOver?: string, dropStatus?: string) => {
     const activeId = event.active.id.toString()
     const over = effectiveOver ?? event.over?.id?.toString()
     if (!projectId || !over) return
@@ -49,7 +54,21 @@ export function createBoardInteractionHandler({ projectId, columns, items, setCo
     if (!item || !item.isLeaf || item.type === 'EPIC') return
     const target = getDropColumnId(event, columns, items, effectiveOver)
     if (!target) return
-    if (item.columnId === target) {
+    // Modo mapeado: a coluna decide o status (zona escolhida, status atual aceito ou o
+    // padrão da coluna); coluna sem status não recebe cards.
+    const mapped = isMappedBoard(columns)
+    const targetColumn = columns.find(candidate => candidate.id === target)
+    let mappedStatus: string | undefined
+    if (mapped && targetColumn) {
+      const zone = dropStatus && columnStatuses(targetColumn).includes(dropStatus as never) ? dropStatus : undefined
+      const drop = resolveDropStatus(targetColumn, item.status, zone)
+      if (!drop.ok) {
+        onError(emptyColumnMessage ?? refused('Coluna sem status'))
+        return
+      }
+      mappedStatus = drop.status
+    }
+    if (item.columnId === target && !(mapped && mappedStatus && mappedStatus !== item.status)) {
       // Card B14 — a âncora é o card que fica depois da vaga, então a ordem nova é
       // montada inserindo o card nesse ponto. `arrayMove` até o índice da âncora
       // deixava o card um slot abaixo da vaga quando o arraste era para baixo.
@@ -85,7 +104,8 @@ export function createBoardInteractionHandler({ projectId, columns, items, setCo
       apply: () => setItems(current => current.map(candidate => {
         const position = positions[candidate.id]
         if (candidate.id === activeId && column) {
-          return { ...candidate, columnId: target, status: column.baseStatus as ItemData['status'], position: position ?? candidate.position }
+          const status = (mappedStatus ?? column.baseStatus) as ItemData['status']
+          return { ...candidate, columnId: target, status, position: position ?? candidate.position }
         }
         return position === undefined ? candidate : { ...candidate, position }
       })),
@@ -97,7 +117,7 @@ export function createBoardInteractionHandler({ projectId, columns, items, setCo
         return anterior === undefined ? candidate : { ...candidate, position: anterior }
       })),
       request: async () => {
-        await patch(`/projects/${projectId}/items/${activeId}/move`, { columnId: target })
+        await patch(`/projects/${projectId}/items/${activeId}/move`, { columnId: target, ...(mappedStatus ? { status: mappedStatus } : {}) })
         if (order.length > 0) await patch(`/projects/${projectId}/items/reorder`, { columnId: target, order })
       },
       onError: () => onError(refused('Erro ao mover card')),

@@ -74,7 +74,7 @@ import {
 } from './model/dragAnimation'
 import { dropAnchor, type PreviewColumn } from './model/dragPreview'
 
-import { resolveBoardModalTarget, resolveCreationIntent, type NewItemCreation } from './model/interaction'
+import { dragEndPoint, findStatusZoneAt, resolveBoardModalTarget, resolveCreationIntent, type NewItemCreation } from './model/interaction'
 import { buildEpicGroups, groupEpicsByModule, selectBoardCards, selectOrphanCards, selectProgressPopulation, selectStoryVirtualCards, selectUnifiedCards } from './model/boardView'
 import type { BoardView, ItemData } from './model/types'
 import { applyViewCommand, readPinnedResult, subscribeViewSession } from '../../lib/assistantViewStore'
@@ -471,6 +471,7 @@ export default function BoardPage() {
     onError: toast,
     // Card T89 — a recusa do servidor restaura ordem e coluna; o quadro diz isso.
     mutationRefusedMessage: tBoard('dragMoveRefused'),
+    emptyColumnMessage: tBoard('columnWithoutStatusRefused'),
     // B16 — cancela leitura do quadro em voo: uma resposta pedida antes da soltura
     // chegava depois e devolvia o card para a coluna antiga.
     cancelPendingReads: cancelBoardReads,
@@ -837,6 +838,11 @@ export default function BoardPage() {
                 const vagaDoDestino = preview.targetId
                   ? document.querySelector(`[data-drop-id="${preview.targetId}"] .kanban-card-placeholder`)
                   : null
+                // Modo mapeado — zona de status sob o ponteiro, lida antes de as camadas
+                // saírem da tela; só vale se for da mesma coluna/lane do destino.
+                const point = isColumnDrag ? null : dragEndPoint(e)
+                const zone = point ? findStatusZoneAt(point) : null
+                const dropStatus = zone && preview.targetId === `${zone.laneId}:col:${zone.columnId}` ? zone.status : undefined
                 settleRef.current = measureRect(vagaDoDestino) ?? originRectRef.current
                 settleValidRef.current = dragAnimation.validRef.current
                 dragAnimation.onDragEnd(e)
@@ -848,7 +854,7 @@ export default function BoardPage() {
                   toast(tBoard('dragDropCanceled'))
                   return
                 }
-                 handleDragEnd(e, effectiveOver)
+                 handleDragEnd(e, effectiveOver, dropStatus)
               }}
               onDragCancel={() => {
                 lastOverRef.current = null
