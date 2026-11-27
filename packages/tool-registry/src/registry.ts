@@ -405,6 +405,7 @@ function schemaFor(field: string, isRequired: boolean, toolName?: string): Recor
   if (field === 'limit' && toolName === 'query_planning_gaps') return { ...nullable({ type: 'integer', minimum: 1, maximum: PLANNING_GAP_LIMITS.maxPageSize }), description: `Tamanho da página (padrão ${PLANNING_GAP_LIMITS.defaultPageSize}, máximo ${PLANNING_GAP_LIMITS.maxPageSize}).` }
   if (field === 'limit' || field === 'points' || field === 'offset') return nullable({ type: 'number' })
   if (field === 'tokensInput' || field === 'tokensOutput') return { ...nullable({ type: 'number' }), description: 'Tokens de IA consumidos (inteiro não negativo); o total é derivado da soma.' }
+  if (field === 'status' && toolName === 'move_task') return { type: ['string', 'null'], enum: ['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED', null], description: 'Status dentro da coluna de destino (coluna com vários status, modo mapeado). Precisa ser um dos status da coluna; omitir mantém o status atual quando aceito, senão usa o padrão da coluna.' }
   if (field === 'status' && toolName === 'create_task') return { type: ['string', 'null'], enum: ['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED', null], description: 'Status inicial do item; use o enum de status (não o nome da coluna). Omitir usa o padrão da coluna.' }
   if (field === 'baseStatus') return { type: 'string', enum: ['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED'], description: 'Status base da coluna. PLANNED separa o trabalho priorizado (Planejado) do backlog não priorizado; IN_HOMOLOGATION marca a entrega pronta aguardando aceite (coluna "Em Homologação"), dentro da faixa do fluxo e sem contar como concluída. O status do card passa a ser o da coluna ao movê-lo.' }
   if (field === 'durationMin') return { ...nullable({ type: 'number' }), description: 'Duração em minutos (inteiro não negativo); alternativa a duration.' }
@@ -620,7 +621,7 @@ const toolDescriptions: Record<string, string> = {
   list_tasks: 'Lista itens do projeto; onlyLeaves é true, includeDescriptions é false e limit é 50 por padrão. Filtros opcionais: type, status, assigneeId, sprintId, tagIds, parentId, columnId, moduleId, com projeção fields e paginação por limit/cursor. Omitir um filtro equivale a não filtrar.',
   list_modules: 'Lista os módulos do projeto.',
   get_current_sprint: 'Retorna a sprint ativa (CURRENT) do projeto, se houver.',
-  list_columns: 'Lista as colunas do board com seus status base.',
+  list_columns: 'Lista as colunas do board com o status base (padrão) e, no modo mapeado, a lista statuses de status aceitos (cada status fica em uma única coluna; categorias A fazer, Em andamento e Concluído).',
   list_sprints: 'Lista as sprints do projeto.',
   list_tags: 'Lista as tags do projeto.',
   list_versions: 'Lista as versões do projeto.',
@@ -639,8 +640,8 @@ const toolDescriptions: Record<string, string> = {
   update_item_dependency: 'Atualiza uma dependência existente. Requer dependencyId e ao menos um de dependsOnItemId/dependsOnProjectId/dependencyType/lagDays. Revalida auto-dependência, unicidade do par e ciclos no servidor.',
   delete_item_dependency: 'Remove uma dependência existente do item. Requer dependencyId (obtido em list_item_dependencies).',
   claim_task: 'Atribui o item ao usuário atual (claim). Use apenas quando o item estiver disponível.',
-  move_task: 'Move um item para a coluna informada pelo nome exato (ou ID).',
-  complete_task: 'Conclui um item. Para card folha, move-o para a coluna com baseStatus DONE. Quando o card foi trabalhado por IA e não tem tokens registrados, a resposta inclui um aviso não bloqueante sugerindo registrar tokens (set_item_tokens).',
+  move_task: 'Move um item para a coluna informada pelo nome exato (ou ID). Em coluna com vários status (modo mapeado), status opcional escolhe qual; sem ele, o status atual é mantido se a coluna o aceitar, senão vale o status padrão da coluna. Coluna sem status não recebe cards.',
+  complete_task: 'Conclui um item. Para card folha, move-o para a coluna que aceita o status DONE. Quando o card foi trabalhado por IA e não tem tokens registrados, a resposta inclui um aviso não bloqueante sugerindo registrar tokens (set_item_tokens).',
   update_item: 'Atualiza um item específico. changes aceita a lista {field, operation, value}; as operações CLEAR, TODAY, OFFSET_DAYS e COPY_CREATED_DATE dependem do campo. Os campos tokensInput/tokensOutput registram o consumo de tokens de IA (inteiro não negativo); o total é derivado.',
   set_item_tokens: 'Registra tokens de IA (entrada/saída) de vários cards em uma única chamada. items é a lista { itemId, tokensInput, tokensOutput }; cada entrada é aplicada de forma independente e o total é derivado. Prefira esta ferramenta ao registrar tokens de muitos cards (ex.: backfill a partir dos logs de sessão).',
   release_task: 'Libera a atribuição do item, removendo o responsável atual.',

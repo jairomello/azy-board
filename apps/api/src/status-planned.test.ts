@@ -42,7 +42,7 @@ beforeAll(async () => {
   })
   adminSession = await token(adminId, tenantId)
   const created = await request('/projects', adminSession, {
-    method: 'POST', body: JSON.stringify({ name: 'Projeto Planejado', boardMode: 'SIMPLE' }),
+    method: 'POST', body: JSON.stringify({ name: 'Projeto Planejado', boardMode: 'SIMPLE', statusMappingMode: 'LEGACY' }),
   })
   expect(created.status).toBe(201)
   projectId = ((await created.json()) as { id: string }).id

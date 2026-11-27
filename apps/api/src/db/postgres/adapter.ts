@@ -117,6 +117,7 @@ import { fingerprintTransition } from '../../services/sprintTransition'
 import { buildPlanningGapSnapshot, planningGapPage, type PlanningGapCandidate } from '../../services/planningGaps'
 import { parseAncestorIds, touchedItemIds } from '../itemTouch'
 import { foldNameForSearch, likeContainsPattern, nameSortKeySql } from '../nameNormalization'
+import { parseColumnStatuses, serializeColumnStatuses } from '../columnStatuses'
 import type { BoardMode, ColumnBaseStatus, TaskStatus } from '@azy-board/domain'
 
 /** Mesmo limite de profundidade hierárquica usado pelos comandos SQLite. */
@@ -188,6 +189,7 @@ function mapProject(row: PgRow): ProjectRecord {
     isHidden: row.is_hidden as boolean,
     isArchived: row.is_archived as boolean,
     advancedChecklists: row.advanced_checklists as boolean,
+    statusMappingMode: (row.status_mapping_mode as ProjectRecord['statusMappingMode'] | null) ?? 'LEGACY',
     startDate: row.start_date as string | null,
     plannedEndDate: row.planned_end_date as string | null,
     plannedPoints: row.planned_points as number | null,
@@ -204,6 +206,7 @@ function mapColumn(row: PgRow): ColumnRecord {
     id: row.id as string, tenantId: row.tenant_id as string, projectId: row.project_id as string,
     name: row.name as string, baseStatus: row.base_status as ColumnRecord['baseStatus'],
     progressWeight: (row.progress_weight as number | null) ?? null,
+    statuses: parseColumnStatuses(row.statuses),
     position: row.position as number,
   }
 }
@@ -1803,15 +1806,16 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
       async createProject(context: PersistenceContext, input: NewProjectRecord): Promise<ProjectRecord> {
         const id = generateId()
         const row = await q1(
-          `INSERT INTO projects (id, tenant_id, name, description, board_mode, simple_story_id, hide_modules, hide_epics, manager_user_id, is_restricted, is_hidden, is_archived, advanced_checklists, start_date, planned_end_date, planned_points, planned_hours, scope, icon, color, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now())
+          `INSERT INTO projects (id, tenant_id, name, description, board_mode, simple_story_id, hide_modules, hide_epics, manager_user_id, is_restricted, is_hidden, is_archived, advanced_checklists, start_date, planned_end_date, planned_points, planned_hours, scope, icon, color, status_mapping_mode, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, now())
            RETURNING *`,
           [id, context.tenantId, input.name, input.description ?? null, input.boardMode,
            input.simpleStoryId ?? null, input.hideModules ?? false, input.hideEpics ?? false,
            input.managerUserId ?? context.actorUserId,
            input.isRestricted ?? false, input.isHidden ?? false, input.isArchived ?? false, input.advancedChecklists ?? false,
            input.startDate ?? null, input.plannedEndDate ?? null, input.plannedPoints ?? null,
-           input.plannedHours ?? null, input.scope ?? null, input.icon ?? null, input.color ?? null],
+           input.plannedHours ?? null, input.scope ?? null, input.icon ?? null, input.color ?? null,
+           input.statusMappingMode ?? 'LEGACY'],
         )
         if (!row) throw new Error('Falha ao criar projeto no adapter PostgreSQL.')
         return mapProject(row)
@@ -1873,8 +1877,8 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           const position = (posResult.rows[0]?.cnt as number) ?? 0
           const id = generateId()
           const result = await client.query(
-            'INSERT INTO columns (id, tenant_id, project_id, name, base_status, progress_weight, position) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
-            [id, context.tenantId, projectId, input.name, input.baseStatus, input.progressWeight ?? null, position],
+            'INSERT INTO columns (id, tenant_id, project_id, name, base_status, progress_weight, statuses, position) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
+            [id, context.tenantId, projectId, input.name, input.baseStatus, input.progressWeight ?? null, serializeColumnStatuses(input.statuses), position],
           )
           if (!result.rows[0]) throw new Error('Falha ao criar coluna no adapter PostgreSQL.')
           await emitMetadataEventPg(client, context.tenantId, projectId, 'columns')
@@ -1891,16 +1895,17 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         if (patch.progressWeight !== undefined) { sets.push(`progress_weight = $${idx++}`); params.push(patch.progressWeight) }
         if (!sets.length) return null
         return tx(async (client) => {
-          const previous = await client.query<{ base_status: string }>(
-            'SELECT base_status FROM columns WHERE tenant_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE',
+          const previous = await client.query<{ base_status: string; statuses: string | null }>(
+            'SELECT base_status, statuses FROM columns WHERE tenant_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE',
             [context.tenantId, projectId, columnId],
           )
           if (!previous.rows[0]) return null
           const result = await client.query(`UPDATE columns SET ${sets.join(', ')} WHERE tenant_id = $1 AND project_id = $2 AND id = $3 RETURNING *`, params)
           if (!result.rows[0]) return null
           // Cards sincronizados com o status anterior acompanham a coluna; status
-          // divergente (ex.: bloqueio explícito) é preservado.
-          if (patch.baseStatus !== undefined && patch.baseStatus !== previous.rows[0].base_status) {
+          // divergente (ex.: bloqueio explícito) é preservado. Na coluna mapeada
+          // (statuses não nulo) o baseStatus é só o status padrão: os cards não mudam.
+          if (patch.baseStatus !== undefined && patch.baseStatus !== previous.rows[0].base_status && previous.rows[0].statuses === null) {
             await client.query(`UPDATE items SET status = $1, updated_at = now()
               WHERE tenant_id = $2 AND project_id = $3 AND column_id = $4 AND status = $5`,
               [patch.baseStatus, context.tenantId, projectId, columnId, previous.rows[0].base_status])
@@ -1939,6 +1944,30 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             [context.tenantId, projectId, columnId])
           if (result.rowCount === 1) await emitMetadataEventPg(client, context.tenantId, projectId, 'columns')
           return result.rowCount === 1
+        })
+      },
+      // [TENANT] Mapeamento inteiro do projeto e realocação dos cards na mesma transação.
+      async replaceStatusMapping(context: PersistenceContext, projectId: string, input): Promise<{ relocated: number }> {
+        return tx(async (client) => {
+          for (const column of input.columns) {
+            const result = await client.query(
+              'UPDATE columns SET statuses = $1, base_status = $2 WHERE tenant_id = $3 AND project_id = $4 AND id = $5',
+              [serializeColumnStatuses(column.statuses), column.baseStatus, context.tenantId, projectId, column.columnId],
+            )
+            if (result.rowCount !== 1) throw new Error('COLUMN_NOT_IN_PROJECT')
+          }
+          let relocated = 0
+          for (const relocation of input.relocations) {
+            // Pré-condição: o status não mudou desde o cálculo da realocação.
+            const result = await client.query(
+              `UPDATE items SET column_id = $1, updated_at = now()
+               WHERE tenant_id = $2 AND project_id = $3 AND id = $4 AND status = $5`,
+              [relocation.toColumnId, context.tenantId, projectId, relocation.itemId, relocation.status],
+            )
+            relocated += result.rowCount ?? 0
+          }
+          await emitMetadataEventPg(client, context.tenantId, projectId, 'columns')
+          return { relocated }
         })
       },
       async listProjectIds(context: PersistenceContext, projectIds: string[]): Promise<string[]> {
@@ -4331,12 +4360,12 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
     batch: {
       async loadItemUpdateSnapshot(context, projectId) {
         const [project, items, modules, sprints, versions, columns, costCenters, tags, memberships, users, sprintLinks, tagLinks] = await Promise.all([
-          q1('SELECT id, board_mode, simple_story_id FROM projects WHERE tenant_id = $1 AND id = $2', [context.tenantId, projectId]),
+          q1('SELECT id, board_mode, simple_story_id, status_mapping_mode FROM projects WHERE tenant_id = $1 AND id = $2', [context.tenantId, projectId]),
           q('SELECT * FROM items WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
           q('SELECT id, name FROM modules WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
           q('SELECT id, name, status FROM sprints WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
           q('SELECT id, name, status FROM project_versions WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
-          q('SELECT id, name, base_status FROM columns WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
+          q('SELECT id, name, base_status, statuses, position FROM columns WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
           q('SELECT id, code, sort_order FROM project_cost_centers WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
           q('SELECT id, name FROM tags WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
           q('SELECT user_id FROM memberships WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]),
@@ -4350,12 +4379,19 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         ])
         if (!project) return null
         return {
-          project: { id: project.id as string, boardMode: project.board_mode as 'SIMPLE' | 'HIERARCHICAL', simpleStoryId: project.simple_story_id as string | null },
+          project: {
+            id: project.id as string, boardMode: project.board_mode as 'SIMPLE' | 'HIERARCHICAL', simpleStoryId: project.simple_story_id as string | null,
+            statusMappingMode: (project.status_mapping_mode as 'LEGACY' | 'MAPPED' | null) ?? 'LEGACY',
+          },
           items: items.map(mapItem),
           modules: modules.map(r => ({ id: r.id as string, name: r.name as string })),
           sprints: sprints.map(r => ({ id: r.id as string, name: r.name as string, status: r.status as 'PROPOSED' | 'OPEN' | 'CLOSED' })),
           versions: versions.map(r => ({ id: r.id as string, name: r.name as string, status: r.status as 'PLANNED' | 'IN_DEV' | 'RELEASED' | 'CANCELLED' })),
-          columns: columns.map(r => ({ id: r.id as string, name: r.name as string, baseStatus: r.base_status as 'NOT_STARTED' | 'PLANNED' | 'IN_PROGRESS' | 'IN_HOMOLOGATION' | 'BLOCKED' | 'DONE' | 'CANCELLED' })),
+          columns: columns.map(r => ({
+            id: r.id as string, name: r.name as string,
+            baseStatus: r.base_status as 'NOT_STARTED' | 'PLANNED' | 'IN_PROGRESS' | 'IN_HOMOLOGATION' | 'BLOCKED' | 'DONE' | 'CANCELLED',
+            statuses: parseColumnStatuses(r.statuses), position: r.position as number,
+          })),
           costCenters: costCenters.map(r => ({ id: r.id as string, code: r.code as string, sortOrder: r.sort_order as number })),
           tags: tags.map(r => ({ id: r.id as string, name: r.name as string })),
           memberships: memberships.map(r => ({ userId: r.user_id as string })),
@@ -4408,13 +4444,14 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           const projectInput = input.project
           const simpleStoryId = projectInput.boardMode === 'SIMPLE' ? generateId() : null
           await client.query(
-            `INSERT INTO projects (id, tenant_id, name, description, board_mode, simple_story_id, hide_modules, hide_epics, manager_user_id, is_restricted, is_hidden, is_archived, advanced_checklists, start_date, planned_end_date, planned_points, planned_hours, scope, created_at)
-             VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+            `INSERT INTO projects (id, tenant_id, name, description, board_mode, simple_story_id, hide_modules, hide_epics, manager_user_id, is_restricted, is_hidden, is_archived, advanced_checklists, start_date, planned_end_date, planned_points, planned_hours, scope, created_at, status_mapping_mode)
+             VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
             [projectId, context.tenantId, projectInput.name, projectInput.description ?? null, projectInput.boardMode,
              projectInput.hideModules ?? false, projectInput.hideEpics ?? false,
              projectInput.managerUserId ?? context.actorUserId, projectInput.isRestricted ?? false, projectInput.isHidden ?? false,
              projectInput.isArchived ?? false, projectInput.advancedChecklists ?? false, projectInput.startDate ?? null, projectInput.plannedEndDate ?? null,
-             projectInput.plannedPoints ?? null, projectInput.plannedHours ?? null, projectInput.scope ?? null, now],
+             projectInput.plannedPoints ?? null, projectInput.plannedHours ?? null, projectInput.scope ?? null, now,
+             projectInput.statusMappingMode ?? 'LEGACY'],
           )
           await client.query(
             'INSERT INTO memberships (id, tenant_id, user_id, project_id, squad_id, role, created_at) VALUES ($1, $2, $3, $4, NULL, \'ADMIN\', $5)',
@@ -4433,8 +4470,8 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
               [generateId(), context.tenantId, projectId, input.defaultModuleName])
           }
           for (const [position, column] of input.defaultColumns.entries()) {
-            await client.query('INSERT INTO columns (id, tenant_id, project_id, name, base_status, position) VALUES ($1, $2, $3, $4, $5, $6)',
-              [generateId(), context.tenantId, projectId, column.name, column.baseStatus, position])
+            await client.query('INSERT INTO columns (id, tenant_id, project_id, name, base_status, statuses, position) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+              [generateId(), context.tenantId, projectId, column.name, column.baseStatus, serializeColumnStatuses(column.statuses), position])
           }
           await client.query(
             'INSERT INTO project_analytics_coverage (project_id, tenant_id, coverage_started_at, baseline_event_id, created_at) VALUES ($1, $2, $3, NULL, $4)',
@@ -4909,11 +4946,13 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           }
         })
       },
-      async claimItem(context, projectId, itemId, assigneeId, apiKeyId, columnId, oauthGrantId) {
+      async claimItem(context, projectId, itemId, assigneeId, apiKeyId, columnId, oauthGrantId, status) {
+        // Modo MAPPED informa o status (IN_PROGRESS); sem ele, o status gravado é mantido.
         const rows = await q(
-          `UPDATE items SET assignee_id = $1, assignee_api_key_id = $2, column_id = COALESCE($3, column_id), assignee_oauth_grant_id = $7, updated_at = now()
+          `UPDATE items SET assignee_id = $1, assignee_api_key_id = $2, column_id = COALESCE($3, column_id), assignee_oauth_grant_id = $7,
+             status = COALESCE($8, status), updated_at = now()
            WHERE tenant_id = $4 AND project_id = $5 AND id = $6 AND assignee_id IS NULL RETURNING id`,
-          [assigneeId, apiKeyId ?? null, columnId ?? null, context.tenantId, projectId, itemId, oauthGrantId ?? null],
+          [assigneeId, apiKeyId ?? null, columnId ?? null, context.tenantId, projectId, itemId, oauthGrantId ?? null, status ?? null],
         )
         // [T57] Card assumido marca os ancestrais como alterados.
         if (rows.length > 0) await touchItemMarkerPgPool(context.tenantId, projectId, itemId)
@@ -4942,13 +4981,15 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           await touchItemMarkerPg(client, context.tenantId, projectId, itemId)
         })
       },
-      async moveItem(context, projectId, itemId, column, fromColumnName) {
+      async moveItem(context, projectId, itemId, column, fromColumnName, status) {
+        // Modo MAPPED: o status resolvido (zona de status, status mantido) prevalece sobre o padrão.
+        const finalStatus = status ?? column.baseStatus
         await tx(async (client) => {
           // [T38] Reserva/replay idempotente na MESMA transação do movimento.
           await assertJournalAvailablePg(client, context)
           const before = await readItemSnapshot(client, context.tenantId, projectId, itemId)
           await client.query('UPDATE items SET column_id = $1, status = $2, updated_at = now() WHERE tenant_id = $3 AND project_id = $4 AND id = $5',
-            [column.id, column.baseStatus, context.tenantId, projectId, itemId])
+            [column.id, finalStatus, context.tenantId, projectId, itemId])
           // [T57] Mover o card marca seus ancestrais como alterados.
           await touchItemMarkerPg(client, context.tenantId, projectId, itemId)
           const now = new Date().toISOString()
@@ -4961,7 +5002,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           )
           const after = await readItemSnapshot(client, context.tenantId, projectId, itemId)
           if (before && after) await recordItemEvent(client, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after })
-          await reserveJournalPg(client, context, JSON.stringify({ status: 200, body: { itemId, columnId: column.id, status: column.baseStatus } }))
+          await reserveJournalPg(client, context, JSON.stringify({ status: 200, body: { itemId, columnId: column.id, status: finalStatus } }))
         })
       },
       async deleteItemSubtree(context, projectId, itemId, options) {

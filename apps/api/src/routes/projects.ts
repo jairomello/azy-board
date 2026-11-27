@@ -3,7 +3,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { HonoEnv } from '../types/hono'
 import { authMiddleware, requireRole, requestOrigin } from '../middleware/auth'
 import type { RequestContext } from '@azy-board/api-contracts'
-import { aggregatedAdvance, countsForProgress } from '@azy-board/domain'
+import { aggregatedAdvance, countsForProgress, DEFAULT_MAPPED_COLUMNS } from '@azy-board/domain'
 import type { ColumnRecord, ProjectProgressAggregateRow } from '../persistence/models'
 import { hasGlobalGroup } from '../services/auth'
 import { hasKeyPermission } from '../services/authorization'
@@ -83,6 +83,8 @@ function summarizeProjectProgress(
   return summaries
 }
 
+// Colunas clássicas (modo LEGACY): 1 status por coluna, com status repetidos. Projetos
+// novos usam DEFAULT_MAPPED_COLUMNS (packages/domain statusMapping.ts).
 const DEFAULT_COLUMNS: Array<{ name: string; baseStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'DONE' }> = [
   { name: 'Backlog', baseStatus: 'NOT_STARTED' },
   { name: 'A Fazer', baseStatus: 'NOT_STARTED' },
@@ -121,6 +123,11 @@ projectsRouter.post('/', async (c) => {
   // Defaults permissivos: um projeto novo nasce visível para todos, conforme o escopo por grupo.
   const isRestricted = body.isRestricted ?? false
   const isHidden = body.isHidden ?? false
+  // Mapeamento status → coluna estilo Jira: projetos novos nascem em MAPPED.
+  const statusMappingMode = body.statusMappingMode ?? 'MAPPED'
+  const defaultColumns = statusMappingMode === 'MAPPED'
+    ? DEFAULT_MAPPED_COLUMNS.map(column => ({ name: column.name, baseStatus: column.statuses[0]!, statuses: [...column.statuses] }))
+    : DEFAULT_COLUMNS
 
   // [TENANT] Impede nomes duplicados somente dentro do tenant autenticado.
   const duplicate = (await persistence.projects.listProjects(userPersistenceContext(ctx), { includeHidden: true, includeArchived: true }))
@@ -138,6 +145,7 @@ projectsRouter.post('/', async (c) => {
         isRestricted,
         isHidden,
         advancedChecklists: body.advancedChecklists ?? false,
+        statusMappingMode,
         // T61 — opções só valem para projetos hierárquicos.
         hideModules: boardMode === 'HIERARCHICAL' ? (body.hideModules ?? false) : false,
         hideEpics: boardMode === 'HIERARCHICAL' ? (body.hideEpics ?? false) : false,
@@ -149,7 +157,7 @@ projectsRouter.post('/', async (c) => {
         icon: body.icon ?? null,
         color: body.color ?? null,
       },
-      defaultColumns: DEFAULT_COLUMNS,
+      defaultColumns,
       defaultModuleName: 'Geral',
       simpleStoryTitle: 'Fluxo contínuo',
     },

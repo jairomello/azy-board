@@ -461,6 +461,10 @@ export const projects = sqliteTable('projects', {
   // [TENANT] Habilita data, responsável e descrição nos itens de checklist do projeto.
   // Padrão false (checklist simples); desligar preserva os valores já gravados.
   advancedChecklists: integer('advanced_checklists', { mode: 'boolean' }).notNull().default(false),
+  // [TENANT] Modo do mapeamento status → coluna. LEGACY (padrão de projetos existentes):
+  // cada coluna tem só o base_status. MAPPED (projetos novos): cada coluna agrupa N status
+  // em `columns.statuses` e cada status fica em uma única coluna (packages/domain statusMapping.ts).
+  statusMappingMode: text('status_mapping_mode', { enum: ['LEGACY', 'MAPPED'] }).notNull().default('LEGACY'),
   startDate: text('start_date'),
   plannedEndDate: text('planned_end_date'),
   plannedPoints: integer('planned_points'),
@@ -575,6 +579,11 @@ export const columns = sqliteTable('columns', {
   // entre as colunas do mesmo status (ver packages/domain progress.ts). A faixa é
   // validada na API; o SQLite não aceita adicionar CHECK por ALTER TABLE.
   progressWeight: integer('progress_weight'),
+  // Status aceitos pela coluna no modo MAPPED, em JSON (array; o primeiro é o padrão e
+  // espelha base_status). Nulo = coluna clássica (LEGACY), que aceita só o base_status.
+  // A unicidade "um status, uma coluna" é garantida na API, na mesma transação que grava
+  // o mapeamento inteiro do projeto.
+  statuses: text('statuses'),
   position: integer('position').notNull().default(0),
 }, (table) => ({
   tenantIdUnique: uniqueIndex('columns_tenant_id_id_unique').on(table.tenantId, table.id),

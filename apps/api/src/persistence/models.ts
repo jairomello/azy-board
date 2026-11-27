@@ -1,6 +1,6 @@
 /** Modelos internos de persistência; não expõem tabelas nem tipos Drizzle. */
 import type { AssistantApprovalStatus, AssistantEventType, AssistantRunStatus } from '@azy-board/assistant-contracts'
-import type { ActivityActorType, ActivitySource, BoardMode, ColumnBaseStatus, GlobalGroup, ItemDependencyType, ItemType, MemberRole, Priority, SprintStatus, TaskStatus } from '@azy-board/domain'
+import type { ActivityActorType, ActivitySource, BoardMode, ColumnBaseStatus, GlobalGroup, ItemDependencyType, ItemType, MemberRole, Priority, SprintStatus, StatusMappingMode, TaskStatus } from '@azy-board/domain'
 import type { Language, LightShellTheme, Theme } from '@azy-board/ui-contracts'
 
 export interface PersistenceContext {
@@ -127,6 +127,8 @@ export interface ProjectRecord {
   isHidden: boolean
   isArchived: boolean
   advancedChecklists: boolean
+  /** Mapeamento status → coluna: LEGACY (1 status por coluna) ou MAPPED (N status por coluna). */
+  statusMappingMode: StatusMappingMode
   startDate: string | null
   plannedEndDate: string | null
   plannedPoints: number | null
@@ -156,6 +158,8 @@ export interface ColumnRecord {
   baseStatus: ColumnBaseStatus
   /** Peso de avanço explícito (0–100); nulo = derivado do status base e da posição. */
   progressWeight: number | null
+  /** Status aceitos no modo MAPPED (o primeiro é o padrão); nulo = coluna clássica. */
+  statuses: ColumnBaseStatus[] | null
   position: number
 }
 
@@ -248,12 +252,12 @@ export interface ItemRelationLinkRecord {
 }
 
 export interface BatchUpdateReadSnapshot {
-  project: { id: string; boardMode: BoardMode; simpleStoryId: string | null }
+  project: { id: string; boardMode: BoardMode; simpleStoryId: string | null; statusMappingMode: StatusMappingMode }
   items: ItemRecord[]
   modules: Array<Pick<ModuleRecord, 'id' | 'name'>>
   sprints: Array<Pick<SprintRecord, 'id' | 'name' | 'status'>>
   versions: Array<Pick<ProjectVersionRecord, 'id' | 'name' | 'status'>>
-  columns: Array<Pick<ColumnRecord, 'id' | 'name' | 'baseStatus'>>
+  columns: Array<Pick<ColumnRecord, 'id' | 'name' | 'baseStatus' | 'statuses' | 'position'>>
   costCenters: Array<Pick<CostCenterRecord, 'id' | 'code' | 'sortOrder'>>
   tags: Array<Pick<TagRecord, 'id' | 'name'>>
   memberships: Array<Pick<MembershipRecord, 'userId'>>

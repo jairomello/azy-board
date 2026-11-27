@@ -34,9 +34,9 @@ type ItemMutationInput = {
   actor: MutationActor
 }
 
-export async function claimItem(input: ItemMutationInput): Promise<boolean> {
+export async function claimItem(input: ItemMutationInput & { status?: ColumnBaseStatus }): Promise<boolean> {
   return persistence.unitOfWork.claimItem(
-    persistenceMutationContext(input), input.projectId, input.itemId, input.userId, input.apiKeyId, input.columnId, input.oauthGrantId,
+    persistenceMutationContext(input), input.projectId, input.itemId, input.userId, input.apiKeyId, input.columnId, input.oauthGrantId, input.status,
   )
 }
 

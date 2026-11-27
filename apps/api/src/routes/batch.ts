@@ -10,6 +10,7 @@ import { persistence } from '../persistence/runtime'
 import { userMutationContext, userPersistenceContext } from '../persistence/context'
 import type { BatchItemCreateOperation, BatchItemUpdate, ItemPatch } from '../persistence/ports'
 import { DEFAULT_ITEM_ICON, isIconName } from '@azy-board/ui-contracts'
+import { reconcileMappedStatusAndColumn } from '@azy-board/domain'
 import { resolveActiveSprint, resolveActiveVersion } from '../services/creationDefaults'
 import { emitDomainEvent, findOperationId } from '../services/domainEventOutbox'
 import { applyItemBatchApplication, createItemsBatchApplication } from '../application/batch'
@@ -187,8 +188,23 @@ batchRouter.post('/items/update', requireRole('MEMBER'), async (c) => {
       if (project.boardMode === 'SIMPLE' && (nextType === 'TASK' || nextType === 'BUG')) { update.parentId = project.simpleStoryId; update.moduleId = null }
       if (changedFields.has('type') && project.boardMode !== 'SIMPLE' && (nextType === 'TASK' || nextType === 'BUG') && !item.parentId && update.parentId === undefined) throw new Error('HIERARCHY_REQUIRED')
       const nextColumnId = update.columnId === undefined ? item.columnId : update.columnId as string | null
-      if (changedFields.has('column') && nextColumnId) update.status = projectColumns.find(column => column.id === nextColumnId)!.baseStatus
-      if (changedFields.has('status') && (nextType === 'TASK' || nextType === 'BUG')) {
+      if (project.statusMappingMode === 'MAPPED') {
+        // Modo mapeado: mesma reconciliação da edição individual (status → coluna única do
+        // status; coluna → status aceito por ela; status sem coluna mantém o card).
+        if (['TASK', 'BUG', 'STORY', 'EXTERNAL'].includes(nextType) && (changedFields.has('column') || changedFields.has('status'))) {
+          const reconciliation = reconcileMappedStatusAndColumn({
+            currentColumnId: item.columnId,
+            currentStatus: item.status,
+            requestedStatus: changedFields.has('status') ? update.status as string : undefined,
+            requestedColumnId: changedFields.has('column') ? nextColumnId : undefined,
+            columns: projectColumns,
+          })
+          if (!reconciliation.ok) throw new Error(reconciliation.reason === 'EMPTY_COLUMN' ? 'COLUMN_WITHOUT_STATUS' : 'STATUS_NOT_IN_COLUMN')
+          if (reconciliation.status !== undefined) update.status = reconciliation.status
+          if (reconciliation.columnId !== undefined) update.columnId = reconciliation.columnId
+        }
+      } else if (changedFields.has('column') && nextColumnId) update.status = projectColumns.find(column => column.id === nextColumnId)!.baseStatus
+      if (project.statusMappingMode !== 'MAPPED' && changedFields.has('status') && (nextType === 'TASK' || nextType === 'BUG')) {
         const status = update.status as string
         const column = projectColumns.find(candidate => candidate.baseStatus === status)
         if (!column) throw new Error('COLUMN_FOR_STATUS_NOT_FOUND')
@@ -339,6 +355,8 @@ batchRouter.post('/items/update', requireRole('MEMBER'), async (c) => {
     if (code === 'SEQUENCE_CODE_DUPLICATED') return c.json({ code, error: 'O sequenceCode informado já existe neste projeto.' }, 409)
     if (code === 'INVALID_SEQUENCE_CODE') return c.json({ code, error: 'sequenceCode deve seguir o padrão [ESTBX]\\d+ (ex.: T12).' }, 422)
     if (code === 'INVALID_ACTUAL_DATE_RANGE') return c.json({ code, error: 'A data final não pode ser anterior à inicial.' }, 422)
+    if (code === 'COLUMN_WITHOUT_STATUS') return c.json({ code, error: 'A coluna não tem status mapeado e não recebe cards.' }, 422)
+    if (code === 'STATUS_NOT_IN_COLUMN') return c.json({ code, error: 'O status informado não pertence à coluna de destino.' }, 422)
     return c.json({ code, error: 'Nenhuma alteração foi aplicada. Revise os filtros e valores informados.' }, 422)
   }
 })

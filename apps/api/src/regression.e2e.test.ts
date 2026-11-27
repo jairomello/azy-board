@@ -109,7 +109,8 @@ describe('regressão ponta a ponta dos fluxos críticos', () => {
     const columns = await call(adminSession, 'GET', `/projects/${projectId}/columns`)
     expect(columns.status).toBe(200)
     const columnList = columns.data as unknown as Array<{ id: string; name: string; baseStatus: string }>
-    expect(columnList.length).toBe(6)
+    // Projeto novo nasce no modo mapeado: 5 colunas, cada status em uma única coluna.
+    expect(columnList.map(column => column.name)).toEqual(['Backlog', 'A Fazer', 'Fazendo', 'Em homologação', 'Concluídas'])
     doingColumnId = columnList.find(column => column.name === 'Fazendo')!.id
 
     const extraColumn = await call(adminSession, 'POST', `/projects/${projectId}/columns`, { name: 'Impedimentos', baseStatus: 'IN_PROGRESS' })

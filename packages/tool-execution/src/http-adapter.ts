@@ -74,7 +74,12 @@ export async function toolBatchMove(api: ApiCall, args: { projectId: string; ite
 
 // ─── Shapes de resposta usadas internamente ────────────────────────────────
 
-interface Column   { id: string; name: string; baseStatus: string }
+interface Column   { id: string; name: string; baseStatus: string; statuses?: string[] | null }
+
+/** Status aceitos pela coluna: lista do modo mapeado ou só o baseStatus (modo clássico). */
+function columnAccepts(column: Column, status: string): boolean {
+  return Array.isArray(column.statuses) ? column.statuses.includes(status) : column.baseStatus === status
+}
 interface Module   { id: string; name: string; position: number }
 interface Item     { id: string; type: string; title: string; isLeaf: boolean; parentId?: string | null; columnId?: string | null; status?: string; [key: string]: unknown }
 export interface Page<T> { data: T[]; page?: number; limit?: number; total?: number; hasMore?: boolean; nextCursor?: string | null }
@@ -795,15 +800,18 @@ export async function toolMoveTask(
   api: ApiCall,
   projectId: string,
   taskId: string,
-  columnName: string
+  columnName: string,
+  status?: string,
 ): Promise<unknown> {
   const cols = await api(`/projects/${projectId}/columns`) as Column[]
-  const col  = cols.find(c => c.name === columnName)
+  const col  = cols.find(c => c.name === columnName) ?? cols.find(c => c.id === columnName)
   if (!col) {
     const available = cols.map(c => `"${c.name}"`).join(', ')
     throw new Error(`Coluna "${columnName}" não encontrada. Colunas disponíveis: ${available}`)
   }
-  return api(`/projects/${projectId}/items/${taskId}/move`, 'PATCH', { columnId: col.id })
+  // Coluna com vários status (modo mapeado): `status` escolhe qual; sem ele, o servidor
+  // mantém o status aceito pela coluna ou aplica o status padrão dela.
+  return api(`/projects/${projectId}/items/${taskId}/move`, 'PATCH', { columnId: col.id, ...(status ? { status } : {}) })
 }
 
 export async function toolCompleteTask(api: ApiCall, projectId: string, taskId: string): Promise<unknown> {
@@ -814,9 +822,10 @@ export async function toolCompleteTask(api: ApiCall, projectId: string, taskId: 
   let result: unknown
   if (['TASK', 'BUG'].includes(item.type) && item.isLeaf) {
     const cols    = await api(`/projects/${projectId}/columns`) as Column[]
-    const doneCol = cols.find(c => c.baseStatus === 'DONE')
+    // Coluna que aceita DONE: no modo mapeado é única; no clássico, a primeira com baseStatus DONE.
+    const doneCol = cols.find(c => columnAccepts(c, 'DONE'))
     if (!doneCol) throw new Error('Nenhuma coluna mapeada para DONE no projeto')
-    result = await api(`/projects/${projectId}/items/${taskId}/move`, 'PATCH', { columnId: doneCol.id })
+    result = await api(`/projects/${projectId}/items/${taskId}/move`, 'PATCH', { columnId: doneCol.id, status: 'DONE' })
   } else {
     result = await api(`/projects/${projectId}/items/${taskId}`, 'PATCH', { status: 'DONE' })
   }

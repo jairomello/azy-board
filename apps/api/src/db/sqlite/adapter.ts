@@ -96,6 +96,7 @@ import { DASHBOARD_DIMENSION_PROJECTION_VERSION } from '../../services/dashboard
 import { fingerprintTransition } from '../../services/sprintTransition'
 import { buildPlanningGapSnapshot, planningGapPage, type PlanningGapCandidate } from '../../services/planningGaps'
 import { touchItemMarkerSqlite } from '../itemTouch'
+import { parseColumnStatuses, serializeColumnStatuses } from '../columnStatuses'
 
 function asMutation(context: PersistenceContext): MutationContext {
   return {
@@ -166,13 +167,14 @@ function mapProject(row: typeof projects.$inferSelect): ProjectRecord {
     boardMode: row.boardMode, simpleStoryId: row.simpleStoryId, managerUserId: row.managerUserId,
     hideModules: Boolean(row.hideModules), hideEpics: Boolean(row.hideEpics),
     isRestricted: row.isRestricted, isHidden: row.isHidden, isArchived: row.isArchived, advancedChecklists: row.advancedChecklists,
+    statusMappingMode: row.statusMappingMode ?? 'LEGACY',
     startDate: row.startDate, plannedEndDate: row.plannedEndDate, plannedPoints: row.plannedPoints,
     plannedHours: row.plannedHours, scope: row.scope, icon: row.icon, color: row.color, createdAt: row.createdAt,
   }
 }
 
 function mapColumn(row: typeof columns.$inferSelect): ColumnRecord {
-  return { id: row.id, tenantId: row.tenantId, projectId: row.projectId, name: row.name, baseStatus: row.baseStatus, progressWeight: row.progressWeight ?? null, position: row.position }
+  return { id: row.id, tenantId: row.tenantId, projectId: row.projectId, name: row.name, baseStatus: row.baseStatus, progressWeight: row.progressWeight ?? null, statuses: parseColumnStatuses(row.statuses), position: row.position }
 }
 
 function mapModule(row: typeof modules.$inferSelect): ModuleRecord {
@@ -835,12 +837,12 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
     batch: {
       async loadItemUpdateSnapshot(context, projectId) {
         const [project, projectItems, projectModules, projectSprints, versions, projectColumns, costCenters, projectTags, projectMemberships, tenantUsers, sprintLinks, tagLinks] = await Promise.all([
-          database.query.projects.findFirst({ where: and(eq(projects.id, projectId), eq(projects.tenantId, context.tenantId)), columns: { id: true, boardMode: true, simpleStoryId: true } }),
+          database.query.projects.findFirst({ where: and(eq(projects.id, projectId), eq(projects.tenantId, context.tenantId)), columns: { id: true, boardMode: true, simpleStoryId: true, statusMappingMode: true } }),
           database.select().from(items).where(and(eq(items.projectId, projectId), eq(items.tenantId, context.tenantId))),
           database.select({ id: modules.id, name: modules.name }).from(modules).where(and(eq(modules.projectId, projectId), eq(modules.tenantId, context.tenantId))),
           database.select({ id: sprints.id, name: sprints.name, status: sprints.status }).from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.tenantId, context.tenantId))),
           database.select({ id: projectVersions.id, name: projectVersions.name, status: projectVersions.status }).from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.tenantId, context.tenantId))),
-          database.select({ id: columns.id, name: columns.name, baseStatus: columns.baseStatus }).from(columns).where(and(eq(columns.projectId, projectId), eq(columns.tenantId, context.tenantId))),
+          database.select({ id: columns.id, name: columns.name, baseStatus: columns.baseStatus, statuses: columns.statuses, position: columns.position }).from(columns).where(and(eq(columns.projectId, projectId), eq(columns.tenantId, context.tenantId))),
           database.select({ id: projectCostCenters.id, code: projectCostCenters.code, sortOrder: projectCostCenters.sortOrder }).from(projectCostCenters).where(and(eq(projectCostCenters.projectId, projectId), eq(projectCostCenters.tenantId, context.tenantId))),
           database.select({ id: tags.id, name: tags.name }).from(tags).where(and(eq(tags.projectId, projectId), eq(tags.tenantId, context.tenantId))),
           database.select({ userId: memberships.userId }).from(memberships).where(and(eq(memberships.projectId, projectId), eq(memberships.tenantId, context.tenantId))),
@@ -854,12 +856,12 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
         ])
         if (!project) return null
         return {
-          project,
+          project: { ...project, statusMappingMode: project.statusMappingMode ?? 'LEGACY' },
           items: projectItems.map(mapItem),
           modules: projectModules,
           sprints: projectSprints,
           versions,
-          columns: projectColumns,
+          columns: projectColumns.map(column => ({ ...column, statuses: parseColumnStatuses(column.statuses) })),
           costCenters,
           tags: projectTags,
           memberships: projectMemberships,
@@ -1142,7 +1144,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           }
           if (!sets.length) return null
           const row = sqlite.query<never, Array<string | number | boolean | null>>(
-            `UPDATE projects SET ${sets.join(', ')} WHERE tenant_id = ? AND id = ? RETURNING id, tenant_id AS tenantId, name, description, board_mode AS boardMode, simple_story_id AS simpleStoryId, hide_modules AS hideModules, hide_epics AS hideEpics, manager_user_id AS managerUserId, is_restricted AS isRestricted, is_hidden AS isHidden, is_archived AS isArchived, advanced_checklists AS advancedChecklists, start_date AS startDate, planned_end_date AS plannedEndDate, planned_points AS plannedPoints, planned_hours AS plannedHours, scope, icon, color, created_at AS createdAt`,
+            `UPDATE projects SET ${sets.join(', ')} WHERE tenant_id = ? AND id = ? RETURNING id, tenant_id AS tenantId, name, description, board_mode AS boardMode, simple_story_id AS simpleStoryId, hide_modules AS hideModules, hide_epics AS hideEpics, manager_user_id AS managerUserId, is_restricted AS isRestricted, is_hidden AS isHidden, is_archived AS isArchived, advanced_checklists AS advancedChecklists, status_mapping_mode AS statusMappingMode, start_date AS startDate, planned_end_date AS plannedEndDate, planned_points AS plannedPoints, planned_hours AS plannedHours, scope, icon, color, created_at AS createdAt`,
           ).get(...params, context.tenantId, projectId)
           if (!row) return null
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'project')
@@ -1180,8 +1182,8 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             'SELECT count(*) AS count FROM columns WHERE tenant_id = ? AND project_id = ?',
           ).get(context.tenantId, projectId)?.count ?? 0
           const id = generateId()
-          sqlite.query('INSERT INTO columns (id, tenant_id, project_id, name, base_status, progress_weight, position) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .run(id, context.tenantId, projectId, input.name, input.baseStatus, input.progressWeight ?? null, position)
+          sqlite.query('INSERT INTO columns (id, tenant_id, project_id, name, base_status, progress_weight, statuses, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(id, context.tenantId, projectId, input.name, input.baseStatus, input.progressWeight ?? null, serializeColumnStatuses(input.statuses), position)
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'columns')
           return id
         })
@@ -1191,8 +1193,8 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
       },
       async updateColumn(context, projectId, columnId, patch: ColumnPatch) {
         const found = runSqliteAtomic(sqlite, () => {
-          const row = sqlite.query<{ id: string; base_status: string }, [string, string, string]>(
-            'SELECT id, base_status FROM columns WHERE tenant_id = ? AND project_id = ? AND id = ?',
+          const row = sqlite.query<{ id: string; base_status: string; statuses: string | null }, [string, string, string]>(
+            'SELECT id, base_status, statuses FROM columns WHERE tenant_id = ? AND project_id = ? AND id = ?',
           ).get(context.tenantId, projectId, columnId)
           if (!row) return false
           if (patch.name !== undefined) {
@@ -1203,8 +1205,9 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             sqlite.query('UPDATE columns SET base_status = ? WHERE tenant_id = ? AND project_id = ? AND id = ?')
               .run(patch.baseStatus, context.tenantId, projectId, columnId)
             // Cards que estavam sincronizados com o status anterior acompanham a coluna;
-            // status divergente (ex.: bloqueio explícito) é preservado.
-            if (patch.baseStatus !== row.base_status) {
+            // status divergente (ex.: bloqueio explícito) é preservado. Na coluna mapeada
+            // (statuses não nulo) o baseStatus é só o status padrão: os cards não mudam.
+            if (patch.baseStatus !== row.base_status && row.statuses === null) {
               sqlite.query(`UPDATE items SET status = ?, updated_at = ?
                 WHERE tenant_id = ? AND project_id = ? AND column_id = ? AND status = ?`)
                 .run(patch.baseStatus, new Date().toISOString(), context.tenantId, projectId, columnId, row.base_status)
@@ -1255,6 +1258,27 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             .run(context.tenantId, projectId, columnId)
           if (result.changes === 1) emitMetadataEvent(sqlite, context.tenantId, projectId, 'columns')
           return result.changes === 1
+        })
+      },
+      // [TENANT] Mapeamento inteiro do projeto e realocação dos cards na mesma transação.
+      async replaceStatusMapping(context, projectId, input) {
+        return runSqliteAtomic(sqlite, () => {
+          for (const column of input.columns) {
+            const result = sqlite.query('UPDATE columns SET statuses = ?, base_status = ? WHERE tenant_id = ? AND project_id = ? AND id = ?')
+              .run(serializeColumnStatuses(column.statuses), column.baseStatus, context.tenantId, projectId, column.columnId)
+            if (result.changes !== 1) throw new Error('COLUMN_NOT_IN_PROJECT')
+          }
+          const now = new Date().toISOString()
+          let relocated = 0
+          for (const relocation of input.relocations) {
+            // Pré-condição: o status não mudou desde o cálculo da realocação.
+            const result = sqlite.query(`UPDATE items SET column_id = ?, updated_at = ?
+              WHERE tenant_id = ? AND project_id = ? AND id = ? AND status = ?`)
+              .run(relocation.toColumnId, now, context.tenantId, projectId, relocation.itemId, relocation.status)
+            relocated += result.changes
+          }
+          emitMetadataEvent(sqlite, context.tenantId, projectId, 'columns')
+          return { relocated }
         })
       },
       async listProjectIds(context, projectIds) {

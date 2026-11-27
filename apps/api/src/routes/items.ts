@@ -4,7 +4,7 @@ import { authMiddleware, requireRole, requestOrigin, isAgentRequest } from '../m
 import { addTreeProgress, type TreeProgressContext, type TreeProgressNode } from '../services/treeProgress'
 import type { RequestContext } from '@azy-board/api-contracts'
 import type { ActivityActorType, ActivitySource, ItemType } from '@azy-board/domain'
-import { UPDATED_WITHIN_VALUES, isUpdatedWithin, updatedWithinStart, type UpdatedWithin } from '@azy-board/domain'
+import { UPDATED_WITHIN_VALUES, columnForStatus, isUpdatedWithin, updatedWithinStart, type UpdatedWithin } from '@azy-board/domain'
 import {
   parseWorkDuration,
   populationFilterReasons,
@@ -757,7 +757,7 @@ itemsRouter.patch('/:itemId/move', requireRole('MEMBER'), async (c) => {
 
   // [T38] Chave idempotente opcional (agente envia Idempotency-Key estável).
   const idempotencyKey = c.req.header('Idempotency-Key')
-  const commandHash = idempotencyKey ? await payloadHash({ projectId, itemId, columnId: body.columnId }) : null
+  const commandHash = idempotencyKey ? await payloadHash({ projectId, itemId, columnId: body.columnId, ...(body.status ? { status: body.status } : {}) }) : null
   const audit = auditContext(c)
   let moveStatus: string | null = null
   try {
@@ -782,9 +782,10 @@ itemsRouter.patch('/:itemId/move', requireRole('MEMBER'), async (c) => {
       mutationContext,
       itemId,
       columnId: body.columnId,
+      ...(body.status ? { status: body.status } : {}),
     })
     if (!moveResult.ok) return c.json(moveResult.body, moveResult.status)
-    moveStatus = moveResult.column.baseStatus
+    moveStatus = moveResult.status
   } catch (error) {
     if (isIdempotencyConflict(error)) return c.json({ code: 'IDEMPOTENCY_CONFLICT', error: 'A chave já foi usada com outro payload' }, 409)
     if (isIdempotentReplay(error)) {
@@ -824,8 +825,18 @@ itemsRouter.patch('/:itemId/claim', requireRole('MEMBER'), async (c) => {
   const oauthGrantId = c.get('oauthGrantId') as string | undefined
 
   const audit = auditContext(c)
-  const progressColumn = (await persistence.projects.listColumns(projectContext, projectId)).find(column => column.baseStatus === 'IN_PROGRESS')
-  const claimed = await claimItem({ tenantId: ctx.tenantId, projectId, itemId, userId: ctx.userId, apiKeyId, oauthGrantId, actor: audit, columnId: progressColumn?.id ?? item.columnId })
+  const project = await persistence.projects.getProject(projectContext, projectId)
+  const projectColumns = await persistence.projects.listColumns(projectContext, projectId)
+  // Modo mapeado: coluna única do IN_PROGRESS e status gravado nos dois adapters.
+  const mapped = project?.statusMappingMode === 'MAPPED'
+  const progressColumn = mapped
+    ? columnForStatus(projectColumns, 'IN_PROGRESS')
+    : projectColumns.find(column => column.baseStatus === 'IN_PROGRESS')
+  const claimed = await claimItem({
+    tenantId: ctx.tenantId, projectId, itemId, userId: ctx.userId, apiKeyId, oauthGrantId, actor: audit,
+    columnId: progressColumn?.id ?? item.columnId,
+    ...(mapped && progressColumn ? { status: 'IN_PROGRESS' as const } : {}),
+  })
   if (!claimed) return c.json({ error: 'Item já está sendo trabalhado por outro usuário' }, 409)
 
   void emitDomainEvent({ tenantId: ctx.tenantId, projectId: projectId, type: 'TASK_CLAIMED', payload: { itemId, assigneeId: ctx.userId, apiKeyId } })

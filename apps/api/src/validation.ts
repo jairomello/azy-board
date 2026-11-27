@@ -52,7 +52,9 @@ const projectFields = {
   color: optionalIconColor,
 }
 
-export const createProjectSchema = z.object(projectFields).strict()
+// `statusMappingMode`: projetos novos nascem em MAPPED; LEGACY explícito mantém as colunas
+// clássicas (compatibilidade). A conversão de um projeto existente não é feita por PATCH.
+export const createProjectSchema = z.object({ ...projectFields, statusMappingMode: z.enum(['LEGACY', 'MAPPED']).optional() }).strict()
 export const updateProjectSchema = z.object({
   ...projectFields,
   name: projectFields.name.optional(),
@@ -134,7 +136,8 @@ export const reorderItemsSchema = z.object({
   order: z.array(z.string().min(1)).max(500),
 }).strict()
 
-export const moveItemSchema = z.object({ columnId: z.string().min(1) }).strict()
+// `status`: zona de status escolhida no arrasto (modo mapeado); precisa pertencer à coluna.
+export const moveItemSchema = z.object({ columnId: z.string().min(1), status: z.enum(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED']).optional() }).strict()
 
 // T77 — registro massivo de tokens por card. Cada entrada é validada e aplicada
 // de forma independente; o total é derivado e nunca informado.
@@ -208,6 +211,15 @@ const progressWeightSchema = z.number().int().min(0).max(100).nullable().optiona
 export const columnSchema = z.object({ name: z.string().trim().min(1).max(200), baseStatus: z.enum(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED']), progressWeight: progressWeightSchema }).strict()
 export const updateColumnSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), baseStatus: z.enum(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED']).optional(), progressWeight: progressWeightSchema }).strict()
 export const reorderSchema = z.object({ order: z.array(z.string().min(1)).max(500) }).strict()
+// Mapeamento status → coluna (modo MAPPED): todas as colunas do projeto, cada uma com a
+// lista de status (o primeiro é o padrão). Erros de catálogo e unicidade são validados
+// no domínio (`validateMapping`) para devolver o diagnóstico completo.
+export const statusMappingSchema = z.object({
+  mapping: z.array(z.object({
+    columnId: z.string().min(1),
+    statuses: z.array(z.string().min(1)).max(20),
+  }).strict()).max(500),
+}).strict()
 export const deleteColumnSchema = z.object({ moveToColumnId: z.string().min(1).nullable() }).strict()
 export const sprintSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), startDate: z.string().min(1).optional(), endDate: z.string().min(1).optional() }).strict()
 export const tagSchema = z.object({ name: z.string().trim().min(1).max(100), color: z.string().trim().max(30).optional() }).strict()

@@ -165,6 +165,8 @@ export const projects = pgTable('projects', {
   // [TENANT] Estado compartilhado de arquivamento, sempre consultado no tenant do projeto.
   isArchived: boolean('is_archived').notNull().default(false),
   advancedChecklists: boolean('advanced_checklists').notNull().default(false),
+  // [TENANT] Modo do mapeamento status → coluna (migração 0033). LEGACY nos projetos existentes.
+  statusMappingMode: text('status_mapping_mode').notNull().default('LEGACY'),
   startDate: text('start_date'),
   plannedEndDate: text('planned_end_date'),
   plannedPoints: integer('planned_points'),
@@ -178,6 +180,7 @@ export const projects = pgTable('projects', {
 }, (table) => ({
   tenantIdUnique: uniqueIndex('projects_tenant_id_id_unique').on(table.tenantId, table.id),
   boardModeCheck: check('projects_board_mode_check', sql`${table.boardMode} IN ('HIERARCHICAL','SIMPLE')`),
+  statusMappingModeCheck: check('projects_status_mapping_mode_check', sql`${table.statusMappingMode} IN ('LEGACY','MAPPED')`),
   plannedPointsCheck: check('projects_planned_points_check', sql`${table.plannedPoints} IS NULL OR ${table.plannedPoints} >= 0`),
   plannedHoursCheck: check('projects_planned_hours_check', sql`${table.plannedHours} IS NULL OR ${table.plannedHours} >= 0`),
   plannedDatesCheck: check('projects_planned_dates_check', sql`${table.startDate} IS NULL OR ${table.plannedEndDate} IS NULL OR ${table.plannedEndDate} >= ${table.startDate}`),
@@ -252,6 +255,8 @@ export const columns = pgTable('columns', {
   projectId: text('project_id').notNull(),
   name: text('name').notNull(),
   baseStatus: text('base_status').notNull().default('NOT_STARTED'),
+  // Status aceitos no modo MAPPED, em JSON (migração 0033); nulo = coluna clássica.
+  statuses: text('statuses'),
   position: integer('position').notNull().default(0),
 }, (table) => ({
   tenantIdUnique: uniqueIndex('columns_tenant_id_id_unique').on(table.tenantId, table.id),

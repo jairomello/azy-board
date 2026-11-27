@@ -54,7 +54,7 @@ export const toolFields: Record<string, ToolFields> = {
   delete_item_dependency: { fields: ['projectId', 'itemId', 'dependencyId'], required: ['projectId', 'itemId', 'dependencyId'] },
   list_checklists: { fields: ['projectId', 'itemId'], required: ['projectId', 'itemId'] },
   claim_task: { fields: ['projectId', 'taskId'], required: ['projectId', 'taskId'] },
-  move_task: { fields: ['projectId', 'taskId', 'columnName'], required: ['projectId', 'taskId', 'columnName'] },
+  move_task: { fields: ['projectId', 'taskId', 'columnName', 'status'], required: ['projectId', 'taskId', 'columnName'] },
   batch_move: { fields: ['projectId', 'itemIds', 'columnName'], required: ['projectId', 'itemIds', 'columnName'] },
   complete_task: { fields: ['projectId', 'taskId'], required: ['projectId', 'taskId'] },
   release_task: { fields: ['projectId', 'taskId'], required: ['projectId', 'taskId'] },

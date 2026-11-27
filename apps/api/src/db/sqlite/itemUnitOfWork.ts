@@ -806,13 +806,13 @@ export function createSqliteItemUnitOfWork(database: Database) {
       })
     },
 
-    claimItem(context: MutationContext, projectId: string, itemId: string, assigneeId: string, apiKeyId?: string, columnId?: string | null, oauthGrantId?: string): boolean {
+    claimItem(context: MutationContext, projectId: string, itemId: string, assigneeId: string, apiKeyId?: string, columnId?: string | null, oauthGrantId?: string, status?: string): boolean {
       return runSqliteAtomic(database, () => {
         const before = readItemSnapshot(database, context.tenantId, projectId, itemId)
         if (!before) return false
-        const result = database.query(`UPDATE items SET assignee_id = ?, assignee_api_key_id = ?, assignee_oauth_grant_id = ?, column_id = ?, status = 'IN_PROGRESS', updated_at = ?
+        const result = database.query(`UPDATE items SET assignee_id = ?, assignee_api_key_id = ?, assignee_oauth_grant_id = ?, column_id = ?, status = ?, updated_at = ?
           WHERE tenant_id = ? AND project_id = ? AND id = ? AND assignee_id IS NULL`)
-          .run(assigneeId, apiKeyId ?? null, oauthGrantId ?? null, columnId ?? null, new Date().toISOString(), context.tenantId, projectId, itemId)
+          .run(assigneeId, apiKeyId ?? null, oauthGrantId ?? null, columnId ?? null, status ?? 'IN_PROGRESS', new Date().toISOString(), context.tenantId, projectId, itemId)
         if (!result.changes) return false
         insertActivity(database, context, itemId, context.mutation.activity ?? 'Card assumido para trabalho')
         recordItemEvent(database, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after: readItemSnapshot(database, context.tenantId, projectId, itemId) })
@@ -837,20 +837,22 @@ export function createSqliteItemUnitOfWork(database: Database) {
       })
     },
 
-    moveItem(context: MutationContext, projectId: string, itemId: string, column: { id: string; name: string; baseStatus: string }, fromColumnName: string): void {
+    moveItem(context: MutationContext, projectId: string, itemId: string, column: { id: string; name: string; baseStatus: string }, fromColumnName: string, status?: string): void {
+      // Modo MAPPED: o status resolvido (zona de status, status mantido) prevalece sobre o padrão.
+      const finalStatus = status ?? column.baseStatus
       runSqliteAtomic(database, () => {
         // [T38] Reserva/replay idempotente na MESMA transação do movimento.
         assertJournalAvailable(database, context)
         const before = readItemSnapshot(database, context.tenantId, projectId, itemId)
         database.query('UPDATE items SET column_id = ?, status = ?, updated_at = ? WHERE tenant_id = ? AND project_id = ? AND id = ?')
-          .run(column.id, column.baseStatus, new Date().toISOString(), context.tenantId, projectId, itemId)
+          .run(column.id, finalStatus, new Date().toISOString(), context.tenantId, projectId, itemId)
         // [T57] Mover o card marca seus ancestrais como alterados.
         touchItemMarkerSqlite(database, context.tenantId, projectId, itemId)
         if (before) {
           insertActivity(database, context, itemId, context.mutation.activity ?? `Movido de '${fromColumnName}' para '${column.name}'`)
           recordItemEvent(database, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after: readItemSnapshot(database, context.tenantId, projectId, itemId) })
         }
-        reserveJournal(database, context, JSON.stringify({ status: 200, body: { itemId, columnId: column.id, status: column.baseStatus } }))
+        reserveJournal(database, context, JSON.stringify({ status: 200, body: { itemId, columnId: column.id, status: finalStatus } }))
       })
     },
 

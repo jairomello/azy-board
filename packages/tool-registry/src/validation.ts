@@ -396,6 +396,10 @@ export function validateToolArguments(name: string, args: Record<string, unknown
     if (input.status != null) assertEnum(input.status, 'status', VERSION_STATUSES)
     if (input.releaseDate != null) assertIsoDay(input.releaseDate, 'releaseDate')
   }
+  // Coluna com vários status (modo mapeado): o status escolhido precisa pertencer à coluna.
+  if (name === 'move_task' && input.status != null) {
+    assertEnum(input.status, 'status', ['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED'])
+  }
   if (name === 'create_task' && input.status != null) {
     assertEnum(input.status, 'status', ['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED'])
   }

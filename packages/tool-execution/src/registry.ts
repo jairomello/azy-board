@@ -190,7 +190,7 @@ export async function executeSharedTool(name: string, args: Record<string, unkno
     case 'list_item_links': return toolListItemLinks(api, args.projectId as string, args.itemId as string)
     case 'list_checklists': return toolListChecklists(api, args.projectId as string, args.itemId as string)
     case 'claim_task': return toolClaimTask(api, args.projectId as string, args.taskId as string)
-    case 'move_task': return toolMoveTask(api, args.projectId as string, args.taskId as string, args.columnName as string)
+    case 'move_task': return toolMoveTask(api, args.projectId as string, args.taskId as string, args.columnName as string, args.status as string | undefined)
     case 'batch_move': return toolBatchMove(api, args as Parameters<typeof toolBatchMove>[1], (execution.operationId ?? execution.context.runId))
     case 'complete_task': return toolCompleteTask(api, args.projectId as string, args.taskId as string)
     case 'create_task': return toolCreateTask(api, args as Parameters<typeof toolCreateTask>[1])
