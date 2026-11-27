@@ -755,7 +755,8 @@ export interface UnitOfWork {
   reparentSubtree(context: MutationContext, projectId: string, itemId: string, newParentId: string | null): Promise<void>
   /** `status` informado (modo MAPPED) é gravado; ausente mantém a regra de cada adapter. */
   claimItem(context: MutationContext, projectId: string, itemId: string, assigneeId: string, apiKeyId?: string, columnId?: string | null, oauthGrantId?: string, status?: ColumnBaseStatus): Promise<boolean>
-  releaseItem(context: MutationContext, projectId: string, itemId: string, activity?: string): Promise<void>
+  /** `status` informado (modo MAPPED) é gravado; ausente volta ao baseStatus da coluna. */
+  releaseItem(context: MutationContext, projectId: string, itemId: string, activity?: string, status?: ColumnBaseStatus): Promise<void>
   /** `status` informado (modo MAPPED, zona de status) prevalece sobre o `baseStatus` da coluna. */
   moveItem(context: MutationContext, projectId: string, itemId: string, column: { id: string; name: string; baseStatus: ColumnBaseStatus }, fromColumnName: string, status?: ColumnBaseStatus): Promise<void>
   deleteItemSubtree(context: MutationContext, projectId: string, itemId: string, options?: DeleteMutationOptions): Promise<string[]>

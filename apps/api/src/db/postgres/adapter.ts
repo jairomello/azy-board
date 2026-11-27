@@ -4958,16 +4958,16 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         if (rows.length > 0) await touchItemMarkerPgPool(context.tenantId, projectId, itemId)
         return rows.length > 0
       },
-      async releaseItem(context, projectId, itemId, activity) {
+      async releaseItem(context, projectId, itemId, activity, status) {
         await tx(async (client) => {
           // O status acompanha o baseStatus da coluna atual (paridade com o SQLite);
-          // sem coluna conhecida, mantém o status gravado.
+          // sem coluna conhecida, mantém o status gravado. Modo MAPPED: status informado.
           await client.query(`UPDATE items SET assignee_id = NULL, assignee_api_key_id = NULL, assignee_oauth_grant_id = NULL,
-            status = COALESCE((SELECT c.base_status FROM columns c
+            status = COALESCE($4, (SELECT c.base_status FROM columns c
               WHERE c.tenant_id = items.tenant_id AND c.project_id = items.project_id AND c.id = items.column_id), status),
             updated_at = now()
             WHERE tenant_id = $1 AND project_id = $2 AND id = $3`,
-            [context.tenantId, projectId, itemId])
+            [context.tenantId, projectId, itemId, status ?? null])
           if (activity) {
             const now = new Date().toISOString()
             await client.query(

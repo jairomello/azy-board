@@ -105,7 +105,7 @@ async function preview(projectId: string, mapping: Array<{ columnId: string; sta
     method: 'POST', body: JSON.stringify({ mapping }),
   })
   expect(response.status).toBe(200)
-  return await response.json() as { errors: Issue[]; warnings: Issue[]; relocations: Array<{ status: string; toColumnId: string; count: number }>; relocatedCount: number }
+  return await response.json() as { errors: Issue[]; warnings: Issue[]; relocations: Array<{ status: string; fromColumnId: string | null; toColumnId: string; count: number }>; relocatedCount: number }
 }
 
 async function saveMapping(projectId: string, mapping: Array<{ columnId: string; statuses: string[] }>) {
@@ -224,6 +224,15 @@ describe('projeto novo (MAPPED)', () => {
     const current = await getItem(projectId, task.id)
     expect(current.status).toBe('IN_PROGRESS')
     expect(current.columnId).toBe(byName(columns, 'Fazendo').id)
+  })
+
+  test('liberar a atribuição mantém o status aceito pela coluna', async () => {
+    const task = await createTask(projectId, 'Bloqueado e liberado', byName(columns, 'Fazendo').id)
+    await request(`/projects/${projectId}/items/${task.id}/claim`, adminSession, { method: 'PATCH' })
+    await patchItem(projectId, task.id, { status: 'BLOCKED' })
+    const response = await request(`/projects/${projectId}/items/${task.id}/release`, adminSession, { method: 'PATCH' })
+    expect(response.status).toBe(200)
+    expect((await getItem(projectId, task.id)).status).toBe('BLOCKED')
   })
 
   test('edição em lote reconcilia status e coluna pelo mapeamento', async () => {

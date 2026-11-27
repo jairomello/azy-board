@@ -3,8 +3,8 @@ import type { HonoEnv } from '../types/hono'
 import { authMiddleware, requireRole, requestOrigin, isAgentRequest } from '../middleware/auth'
 import { addTreeProgress, type TreeProgressContext, type TreeProgressNode } from '../services/treeProgress'
 import type { RequestContext } from '@azy-board/api-contracts'
-import type { ActivityActorType, ActivitySource, ItemType } from '@azy-board/domain'
-import { UPDATED_WITHIN_VALUES, columnForStatus, isUpdatedWithin, updatedWithinStart, type UpdatedWithin } from '@azy-board/domain'
+import type { ActivityActorType, ActivitySource, ColumnBaseStatus, ItemType } from '@azy-board/domain'
+import { UPDATED_WITHIN_VALUES, columnForStatus, isUpdatedWithin, resolveDropStatus, updatedWithinStart, type UpdatedWithin } from '@azy-board/domain'
 import {
   parseWorkDuration,
   populationFilterReasons,
@@ -854,7 +854,16 @@ itemsRouter.patch('/:itemId/release', requireRole('MEMBER'), async (c) => {
   if (!item) return c.json({ error: 'Item não encontrado' }, 404)
 
   const audit = auditContext(c)
-  await releaseItem({ tenantId: ctx.tenantId, projectId, itemId, userId: ctx.userId, apiKeyId: c.get('apiKeyId') as string | undefined, oauthGrantId: c.get('oauthGrantId') as string | undefined, actor: audit })
+  // Modo mapeado: mantém o status quando a coluna atual o aceita (ex.: Bloqueado em
+  // Fazendo), senão aplica o status padrão da coluna.
+  const releaseProject = await persistence.projects.getProject(projectContext, projectId)
+  let releaseStatus: ColumnBaseStatus | undefined
+  if (releaseProject?.statusMappingMode === 'MAPPED' && item.columnId) {
+    const column = await persistence.projects.getColumn(projectContext, projectId, item.columnId)
+    const drop = column ? resolveDropStatus(column, item.status) : null
+    if (drop?.ok) releaseStatus = drop.status
+  }
+  await releaseItem({ tenantId: ctx.tenantId, projectId, itemId, userId: ctx.userId, apiKeyId: c.get('apiKeyId') as string | undefined, oauthGrantId: c.get('oauthGrantId') as string | undefined, actor: audit, ...(releaseStatus ? { status: releaseStatus } : {}) })
 
   void emitDomainEvent({ tenantId: ctx.tenantId, projectId: projectId, type: 'CARD_UPDATED', payload: { itemId, assigneeId: null } })
   const updated = await persistence.items.getItem(projectContext, projectId, itemId)

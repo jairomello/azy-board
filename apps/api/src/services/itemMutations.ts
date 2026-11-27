@@ -40,8 +40,8 @@ export async function claimItem(input: ItemMutationInput & { status?: ColumnBase
   )
 }
 
-export async function releaseItem(input: ItemMutationInput): Promise<void> {
-  await persistence.unitOfWork.releaseItem(persistenceMutationContext(input), input.projectId, input.itemId)
+export async function releaseItem(input: ItemMutationInput & { status?: ColumnBaseStatus }): Promise<void> {
+  await persistence.unitOfWork.releaseItem(persistenceMutationContext(input), input.projectId, input.itemId, undefined, input.status)
 }
 
 export async function moveItem(input: ItemMutationInput & { columnId: string; columnName: string; baseStatus: string; fromColumnName: string; idempotency?: { key: string; payloadHash: string; expiresAt: string } }): Promise<void> {

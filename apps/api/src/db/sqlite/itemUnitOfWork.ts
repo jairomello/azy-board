@@ -820,16 +820,17 @@ export function createSqliteItemUnitOfWork(database: Database) {
       })
     },
 
-    releaseItem(context: MutationContext, projectId: string, itemId: string, activity = 'Trabalho liberado'): void {
+    releaseItem(context: MutationContext, projectId: string, itemId: string, activity = 'Trabalho liberado', status?: string): void {
       runSqliteAtomic(database, () => {
         const before = readItemSnapshot(database, context.tenantId, projectId, itemId)
         // O status acompanha o baseStatus da coluna atual; sem coluna, volta a NOT_STARTED.
+        // Modo MAPPED: o status resolvido pela coluna (o atual, se aceito) vem informado.
         database.query(`UPDATE items SET assignee_id = NULL, assignee_api_key_id = NULL, assignee_oauth_grant_id = NULL,
-          status = COALESCE((SELECT c.base_status FROM columns c
+          status = COALESCE(?, (SELECT c.base_status FROM columns c
             WHERE c.tenant_id = items.tenant_id AND c.project_id = items.project_id AND c.id = items.column_id), 'NOT_STARTED'),
           updated_at = ?
           WHERE tenant_id = ? AND project_id = ? AND id = ?`)
-          .run(new Date().toISOString(), context.tenantId, projectId, itemId)
+          .run(status ?? null, new Date().toISOString(), context.tenantId, projectId, itemId)
         if (before) {
           insertActivity(database, context, itemId, context.mutation.activity ?? activity)
           recordItemEvent(database, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after: readItemSnapshot(database, context.tenantId, projectId, itemId) })
