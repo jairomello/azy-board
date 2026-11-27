@@ -89,7 +89,7 @@ Catálogo com 84 ferramentas, derivado de `packages/tool-registry/src/registry.t
 | `check_items` | Marca ou desmarca até 100 passos de checklist; resolve por IDs ou checklistName + text/position e é atômico por card. |
 | `claim_task` | Atribui o item ao usuário atual (claim). Use apenas quando o item estiver disponível. |
 | `close_sprint` | Encerra a sprint informada. |
-| `complete_task` | Conclui um item. Para card folha, move-o para a coluna com baseStatus DONE. Quando o card foi trabalhado por IA e não tem tokens registrados, a resposta inclui um aviso não bloqueante sugerindo registrar tokens (set_item_tokens). |
+| `complete_task` | Conclui um item. Para card folha, move-o para a coluna que aceita o status DONE. Quando o card foi trabalhado por IA e não tem tokens registrados, a resposta inclui um aviso não bloqueante sugerindo registrar tokens (set_item_tokens). |
 | `create_checklist` | Create a named checklist on a board card. itemId is the parent card ID, not a checklist or checklist item ID. |
 | `create_column` | Cria uma coluna no board com name e baseStatus (NOT_STARTED, PLANNED, IN_PROGRESS, IN_HOMOLOGATION, BLOCKED, DONE ou CANCELLED). A coluna nasce no fim do fluxo; use reorder_columns para posicioná-la. |
 | `create_cost_center` | Cria um centro de custo no projeto com code e description opcional. |
@@ -120,7 +120,7 @@ Catálogo com 84 ferramentas, derivado de `packages/tool-registry/src/registry.t
 | `get_tree` | Retorna a hierarquia de itens (EPIC > STORY > TASK/BUG), filtrável por moduleId, assigneeId e sprintId. Descrições resumidas por padrão; includeDetails=true devolve os campos pesados e includeDescriptions=true o texto completo. |
 | `list_attachments` | Lista os anexos de um item, incluindo metadados opcionais (label, referenceDate, description). Requer projectId e itemId. |
 | `list_checklists` | List checklists and their steps for a board card. itemId is the parent card ID. Returns dueDate, assigneeId and description on steps when the project enables advancedChecklists. |
-| `list_columns` | Lista as colunas do board com seus status base. |
+| `list_columns` | Lista as colunas do board com o status base (padrão) e, no modo mapeado, a lista statuses de status aceitos (cada status fica em uma única coluna; categorias A fazer, Em andamento e Concluído). |
 | `list_cost_centers` | Lista os centros de custo do projeto. |
 | `list_item_dependencies` | Lista as dependências de um item (itemId de origem). Cada dependência referencia o item do qual ele depende (dependsOnItemId), o tipo (FS/SS/SF/FF) e o retardo em dias. Use para descobrir o dependencyId antes de editar ou remover. |
 | `list_item_links` | Lista os links externos associados a um item do board. Requer projectId e itemId; use para descobrir o linkId antes de editar ou remover. |
@@ -133,7 +133,7 @@ Catálogo com 84 ferramentas, derivado de `packages/tool-registry/src/registry.t
 | `list_tags` | Lista as tags do projeto. |
 | `list_tasks` | Lista itens do projeto; onlyLeaves é true, includeDescriptions é false e limit é 50 por padrão. Filtros opcionais: type, status, assigneeId, sprintId, tagIds, parentId, columnId, moduleId, com projeção fields e paginação por limit/cursor. Omitir um filtro equivale a não filtrar. |
 | `list_versions` | Lista as versões do projeto. |
-| `move_task` | Move um item para a coluna informada pelo nome exato (ou ID). |
+| `move_task` | Move um item para a coluna informada pelo nome exato (ou ID). Em coluna com vários status (modo mapeado), status opcional escolhe qual; sem ele, o status atual é mantido se a coluna o aceitar, senão vale o status padrão da coluna. Coluna sem status não recebe cards. |
 | `prepare_sprint_transition` | Prepara um plano somente-leitura (ADMIN) para transição de sprint: acrescenta a sprint de destino aos pendentes elegíveis (TASK/BUG folhas NOT_STARTED/PLANNED/IN_PROGRESS/IN_HOMOLOGATION/BLOCKED) preservando vínculos anteriores e fecha a origem sem ativar o destino. Não escreve nada; aplique com apply_sprint_transition. |
 | `prepare_structure_duplication` | Prepara um plano somente-leitura para duplicar uma STORY ou subárvore TASK/BUG do mesmo projeto como trabalho novo, listando contagens, campos copiados e exclusões (anexos, horas e histórico nunca são copiados). Não escreve nada; aplique com duplicate_structure usando o plano retornado. |
 | `query_planning_gaps` | Consulta itens por lacunas de planejamento com condições tipadas ALL/ANY. Retorna total distinto, grupos sobrepostos identificados e resultado paginado fixado ao ator/projeto. |

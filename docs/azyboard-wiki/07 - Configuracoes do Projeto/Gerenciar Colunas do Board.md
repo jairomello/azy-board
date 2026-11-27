@@ -8,6 +8,9 @@ order: 1
 
 As colunas representam as etapas pelas quais o trabalho passa no Board. Cada coluna possui um nome visível e um **status base**, usado pela aplicação para interpretar o estado dos cards posicionados nela.
 
+> [!info] Projetos novos usam o mapeamento de status
+> Em projetos criados a partir do mapeamento de status, cada coluna agrupa um ou mais status e o status base é o **status padrão** da coluna, escolhido entre os status dela. Os status de cada coluna são definidos na seção **Status e colunas**. Veja [[07 - Configuracoes do Projeto/Mapear Status nas Colunas|Mapear status nas colunas]]. As regras abaixo descrevem o modo clássico, usado pelos projetos existentes.
+
 ## Onde encontrar
 
 1. Abra o projeto.

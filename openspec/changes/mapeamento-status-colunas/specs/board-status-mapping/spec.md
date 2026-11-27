@@ -1,0 +1,82 @@
+## ADDED Requirements
+
+### Requirement: Categorias fixas dos status
+Cada um dos 7 status do produto SHALL pertencer a uma categoria fixa, como as categorias To Do / In Progress / Done do Jira: `TODO` (A fazer: `NOT_STARTED`, `PLANNED`), `IN_PROGRESS` (Em andamento: `IN_PROGRESS`, `IN_HOMOLOGATION`, `BLOCKED`) e `DONE` (Concluído: `DONE`, `CANCELLED`). A regra SHALL ficar em um único módulo de domínio (`packages/domain/src/statusMapping.ts`) usado por API, web e MCP. A interface SHALL usar cinza, azul e verde para as três categorias.
+
+#### Scenario: Homologação é Em andamento
+- **WHEN** o sistema consulta a categoria de `IN_HOMOLOGATION`
+- **THEN** a categoria é `IN_PROGRESS`, e não `TODO` nem `DONE`
+
+#### Scenario: Cancelado é Concluído
+- **WHEN** o sistema consulta a categoria de `CANCELLED`
+- **THEN** a categoria é `DONE`
+
+### Requirement: Modo de mapeamento por projeto sem afetar projetos existentes
+Cada projeto SHALL ter `statusMappingMode` `LEGACY` ou `MAPPED`. A migração SHALL ser aditiva: projetos existentes SHALL ficar em `LEGACY`, com colunas sem lista de status, e nada SHALL mudar na apresentação, na posição ou no status dos cards deles. Projetos criados sem indicação SHALL nascer em `MAPPED`. A conversão de um projeto existente para `MAPPED` NÃO faz parte desta capacidade.
+
+#### Scenario: Projeto existente após a migração
+- **WHEN** a migração é aplicada numa base com projetos
+- **THEN** todos ficam em `LEGACY`, as colunas mantêm só o status base e o board de cada um aparece igual a antes
+
+#### Scenario: Gravar mapeamento em projeto clássico
+- **WHEN** admin tenta gravar um mapeamento em projeto `LEGACY`
+- **THEN** o sistema recusa com `STATUS_MAPPING_LEGACY` e não altera colunas nem cards
+
+### Requirement: Mapeamento de status para colunas
+No modo `MAPPED`, cada coluna SHALL agrupar uma lista de status (`statuses`), cujo primeiro elemento é o status padrão e espelha `baseStatus`. Cada status SHALL ficar em no máximo uma coluna. Uma coluna PODE ficar sem status; nesse caso ela NÃO SHALL receber cards. O admin SHALL gravar o mapeamento inteiro de uma vez por `PUT /projects/:id/columns/status-mapping`, e a gravação SHALL, na mesma transação, atualizar as colunas e realocar para a coluna mapeada os cards cujo status passou a ter outra coluna. Cards cujo status ficou sem coluna SHALL permanecer onde estão. `GET /projects/:id/columns` SHALL devolver `statuses` (nulo nas colunas clássicas).
+
+#### Scenario: Status em duas colunas
+- **WHEN** o mapeamento enviado coloca o mesmo status em duas colunas
+- **THEN** o sistema recusa com `INVALID_STATUS_MAPPING` e o erro `DUPLICATED_STATUS`, sem gravar nada
+
+#### Scenario: Realocação ao gravar
+- **WHEN** admin move `IN_HOMOLOGATION` de "Em homologação" para "Fazendo" e grava
+- **THEN** os cards em homologação passam para "Fazendo" na mesma transação e a resposta informa quantos foram realocados
+
+#### Scenario: Coluna sem status recusa cards
+- **WHEN** um card é movido ou criado numa coluna sem status
+- **THEN** o sistema recusa com `COLUMN_WITHOUT_STATUS`
+
+### Requirement: Diagnóstico com alertas que não bloqueiam
+O sistema SHALL diagnosticar o mapeamento com alertas que não bloqueiam a gravação: `MIXED_CATEGORY` (coluna com status de categorias diferentes), `CATEGORY_ORDER` (coluna cuja categoria, a do status padrão, está à direita de uma coluna de categoria mais avançada; a ordem esperada é A fazer, Em andamento e Concluído, da esquerda para a direita, como o Jira presume), `UNMAPPED_STATUS` (status sem coluna, com a contagem de cards) e `EMPTY_COLUMN` (coluna sem status). `POST /projects/:id/columns/status-mapping/preview` SHALL devolver erros, alertas e cards a realocar sem gravar. Status fora do catálogo e status em duas colunas SHALL ser erros que bloqueiam.
+
+#### Scenario: Em homologação no Backlog
+- **WHEN** admin coloca `IN_HOMOLOGATION` na coluna Backlog junto de `NOT_STARTED`
+- **THEN** a prévia e a tela mostram o alerta `MIXED_CATEGORY` para o Backlog, e o admin pode salvar assim mesmo depois de confirmar
+
+#### Scenario: Mapeamento padrão coerente
+- **WHEN** o diagnóstico roda nas 5 colunas padrão de um projeto novo
+- **THEN** não há alertas e os 7 status estão mapeados
+
+### Requirement: Seção "Status e colunas" nas configurações do projeto
+As configurações do projeto SHALL ter a seção "Status e colunas", logo após "Colunas". No modo `MAPPED`, o admin SHALL ver cada coluna com os status em chips coloridos pela categoria, tirar um status da coluna, tornar um status o padrão e adicionar status (um status vindo de outra coluna sai dela), além do painel "Status não mapeados". Os alertas SHALL ser calculados ao vivo com a mesma função do servidor. Salvar SHALL pedir a prévia e, se houver alertas ou cards a realocar, pedir confirmação ("Salvar mesmo assim"). No modo `LEGACY`, a seção SHALL apenas informar que o projeto usa o modo clássico, sem editor.
+
+#### Scenario: Salvar com alerta pede confirmação
+- **WHEN** admin salva um mapeamento com alerta
+- **THEN** a tela mostra os alertas e os cards a realocar e só grava se o admin confirmar
+
+#### Scenario: Projeto clássico nas configurações
+- **WHEN** admin abre a seção num projeto `LEGACY`
+- **THEN** a seção informa que nada foi alterado e não oferece edição
+
+### Requirement: Board respeita o mapeamento nas lanes e no unificado
+No modo `MAPPED`, o board SHALL aplicar o mapeamento tanto nas lanes quanto no kanban unificado. Durante o arrasto de card, cada coluna com mais de um status SHALL se dividir em uma zona por status e soltar numa zona SHALL definir o status; sem zona, o card SHALL manter o status aceito pela coluna ou receber o padrão. O card cujo status não pertence à coluna SHALL exibir alerta: "status diferente da coluna" quando o status tem outra coluna e "status sem coluna" quando não tem.
+
+#### Scenario: Card fora da coluna mapeada
+- **WHEN** um card com status `DONE` está no Backlog de um projeto `MAPPED`
+- **THEN** o chip de status do card fica em destaque com o alerta de status diferente da coluna
+
+#### Scenario: Card com status sem coluna
+- **WHEN** o status de um card não está mapeado em nenhuma coluna
+- **THEN** o card continua visível na coluna atual com o alerta de status sem coluna
+
+### Requirement: Claim, release, conclusão e MCP no modo mapeado
+No modo `MAPPED`: o claim SHALL levar o card à coluna mapeada para `IN_PROGRESS` e gravar `IN_PROGRESS` nos dois bancos; o release SHALL manter o status quando a coluna atual o aceita (senão aplica o padrão); `complete_task` SHALL usar a coluna que aceita `DONE`. A ferramenta MCP `move_task` SHALL aceitar `status` opcional para escolher o status em coluna com vários status, e `list_columns` SHALL devolver `statuses`.
+
+#### Scenario: Liberar card bloqueado
+- **WHEN** o responsável libera um card `BLOCKED` em "Fazendo" (`IN_PROGRESS` e `BLOCKED`)
+- **THEN** o card continua `BLOCKED`
+
+#### Scenario: Agente move com status
+- **WHEN** um agente chama `move_task` com `columnName = Fazendo` e `status = BLOCKED`
+- **THEN** o card vai para "Fazendo" com status `BLOCKED`

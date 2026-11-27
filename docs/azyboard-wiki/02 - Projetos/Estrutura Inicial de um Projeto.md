@@ -31,14 +31,17 @@ Em projetos do modo **Simples**, não existe módulo. A aplicação cria a hist�
 
 ### Colunas do Board
 
-| Ordem | Coluna | Status base |
-|---:|---|---|
-| 1 | Backlog | Não iniciada |
-| 2 | A Fazer | Não iniciada |
-| 3 | Fazendo | Em andamento |
-| 4 | A Testar | Em andamento |
-| 5 | Testando | Em andamento |
-| 6 | Concluídas | Concluída |
+Projetos novos nascem com o **mapeamento de status**, como no Jira: cada coluna agrupa um ou mais status e cada status fica em uma única coluna.
+
+| Ordem | Coluna | Status (o primeiro é o padrão) | Categoria |
+|---:|---|---|---|
+| 1 | Backlog | Não iniciada | A fazer |
+| 2 | A Fazer | Planejada | A fazer |
+| 3 | Fazendo | Em andamento, Bloqueada | Em andamento |
+| 4 | Em homologação | Em homologação | Em andamento |
+| 5 | Concluídas | Concluída, Cancelada | Concluído |
+
+Projetos criados antes do mapeamento continuam no **modo clássico**, sem nenhuma mudança: 6 colunas (Backlog, A Fazer, Fazendo, A Testar, Testando e Concluídas), cada uma com um único status base. Veja [[07 - Configuracoes do Projeto/Mapear Status nas Colunas|Mapear status nas colunas]].
 
 As colunas representam etapas iniciais sugeridas. Elas podem ser reordenadas, renomeadas, criadas ou removidas de acordo com o fluxo da equipe.
 
