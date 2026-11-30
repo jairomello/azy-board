@@ -30,6 +30,13 @@ export interface ProgressColumn {
   baseStatus: ColumnBaseStatus
   position: number
   progressWeight?: number | null
+  /** Status aceitos pela coluna no modo mapeado; nulo/ausente = só o `baseStatus`. */
+  statuses?: readonly ColumnBaseStatus[] | null
+}
+
+/** A coluna aceita o status? (modo mapeado: lista da coluna; clássico: só o `baseStatus`) */
+function acceptsStatus(column: ProgressColumn, status: string): boolean {
+  return Array.isArray(column.statuses) ? (column.statuses as readonly string[]).includes(status) : column.baseStatus === status
 }
 
 function isFlowStatus(status: ColumnBaseStatus): boolean {
@@ -177,8 +184,8 @@ export function createAdvanceResolver(columns: readonly ProgressColumn[]): (item
       return column && index !== undefined && isFlowStatus(column.baseStatus) ? band(index) : 0
     }
     if (status === 'IN_PROGRESS' || status === 'IN_HOMOLOGATION') {
-      if (column && index !== undefined && column.baseStatus === status) return band(index)
-      const fallback = ordered.findIndex(candidate => candidate.baseStatus === status)
+      if (column && index !== undefined && acceptsStatus(column, status)) return band(index)
+      const fallback = ordered.findIndex(candidate => acceptsStatus(candidate, status))
       if (fallback >= 0) return band(fallback)
       return STATUS_FALLBACK_WEIGHT[status] ?? 0
     }

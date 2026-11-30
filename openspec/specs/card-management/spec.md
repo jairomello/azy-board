@@ -8,7 +8,7 @@ Definir os requisitos da capacidade card management.
 
 O sistema SHALL permitir criar, visualizar, editar e excluir cards. Apenas tasks folha (sem filhos) são exibidas como cards móveis no Kanban. Campos: título, descrição (markdown), labels, prioridade (LOW | MEDIUM | HIGH | CRITICAL), responsável, **responsável externo (`assigneeLabel`)**, story pai, tags, pontos (inteiro, opcional), status, sprint, versão, centro de custo, datas de início/fim, **datas realizadas (`actualStartDate`/`actualDueDate`)**, **referência externa informativa (`externalSource`/`externalRef`)** e os campos opcionais de aparência `icon` (nome no catálogo de ícones) e `color` (hex da paleta). A visualização e edição de TASK/BUG SHALL usar um modal amplo e responsivo com cabeçalho contextual, navegação entre Detalhes, Subtasks, Checklists e Histórico, conteúdo principal e painel de propriedades.
 
-A criação SHALL continuar gravando `NOT_STARTED` e NÃO SHALL aceitar `blockedReason`; status e bloqueio são aplicados por atualização posterior.
+A criação SHALL ignorar o status enviado e NÃO SHALL aceitar `blockedReason`; status e bloqueio são aplicados por atualização posterior. Em projeto `LEGACY` a criação SHALL continuar gravando `NOT_STARTED`; em projeto `MAPPED` a criação SHALL gravar o status padrão da coluna de destino (sem coluna informada, a coluna mapeada para `NOT_STARTED`), e coluna sem status SHALL recusar a criação com `COLUMN_WITHOUT_STATUS`.
 
 #### Scenario: Abrir edição de card
 - **WHEN** membro clica em um card de TASK ou BUG
@@ -46,6 +46,10 @@ A criação SHALL continuar gravando `NOT_STARTED` e NÃO SHALL aceitar `blocked
 - **WHEN** membro altera ícone ou cor do card
 - **THEN** a alteração é persistida e refletida no board, na árvore e nas listagens
 
+#### Scenario: Criação em coluna de projeto mapeado
+- **WHEN** membro cria um card na coluna "Fazendo" de um projeto `MAPPED`
+- **THEN** o card nasce com o status padrão da coluna (`IN_PROGRESS`), coerente com a coluna
+
 ### Requirement: Breadcrumb dinâmico exibido no card
 O sistema SHALL exibir em cada card o caminho hierárquico completo acima do título, entre a linha de topo e o título: `Projeto > Módulo > Épico > Story > Task Pai > ... > Task Atual`.
 
@@ -73,7 +77,7 @@ O sistema SHALL exibir as tags associadas ao card como chips coloridos e permiti
 ---
 
 ### Requirement: Movimentação de cards por drag-and-drop (apenas tasks folha)
-O sistema SHALL permitir arrastar apenas cards de tasks folha entre colunas. O status base SHALL ser atualizado automaticamente conforme o mapeamento da coluna destino.
+O sistema SHALL permitir arrastar apenas cards de tasks folha entre colunas. O status SHALL ser atualizado automaticamente conforme o mapeamento da coluna destino: em projeto `LEGACY`, o status base da coluna; em projeto `MAPPED`, o status da zona escolhida, o status atual quando a coluna o aceita ou o status padrão da coluna.
 
 #### Scenario: Mover card folha para outra coluna
 - **WHEN** usuário arrasta card de task folha para nova coluna
@@ -83,7 +87,9 @@ O sistema SHALL permitir arrastar apenas cards de tasks folha entre colunas. O s
 - **WHEN** usuário tenta arrastar card de task pai (com filhos)
 - **THEN** sistema bloqueia o drag e exibe tooltip "Esta task possui subtasks — mova as subtasks individualmente"
 
----
+#### Scenario: Mover para coluna com vários status
+- **WHEN** num projeto `MAPPED` usuário arrasta um card para a zona "Bloqueada" da coluna "Fazendo"
+- **THEN** o card muda de coluna com status `BLOCKED`, e todos os participantes veem a mudança em tempo real
 
 ### Requirement: Sistema de claim de tasks
 O sistema SHALL permitir que um usuário (humano ou agente de IA) reivindique uma task folha para si.
@@ -237,7 +243,7 @@ O sistema SHALL permitir registrar um responsável externo em texto livre (`assi
 - **THEN** o sistema recusa com erro de validação e não persiste o par incoerente
 
 ### Requirement: Status e coluna coerentes na edição do card
-Ao atualizar o `status` de um item móvel (`TASK`, `BUG`, `STORY` ou `EXTERNAL`) sem
+Em projeto `LEGACY`, ao atualizar o `status` de um item móvel (`TASK`, `BUG`, `STORY` ou `EXTERNAL`) sem
 informar `columnId`, o sistema SHALL posicionar o card na primeira coluna, na ordem do
 fluxo, cujo `baseStatus` corresponde ao novo status. Ao atualizar `columnId`, o `status`
 SHALL assumir o `baseStatus` da coluna. Quando os dois campos vierem juntos, a coluna SHALL
@@ -245,6 +251,13 @@ prevalecer sobre o status. Status sem coluna correspondente (`PLANNED`, `BLOCKED
 `CANCELLED`) SHALL NOT reposicionar o card. Itens não móveis (`EPIC`) SHALL NOT ter a coluna
 alterada por edição de status. A edição pela modal do card, pela grade da árvore, por REST
 e por MCP SHALL produzir o mesmo resultado.
+
+Em projeto `MAPPED`, o status SHALL levar o card à coluna única mapeada para ele; se a coluna
+atual já aceita o status, o card SHALL ficar onde está; status sem coluna SHALL manter o card
+na coluna atual, com alerta no card. Coluna informada SHALL aplicar o status pedido quando a
+coluna o aceita (senão recusar com `STATUS_NOT_IN_COLUMN`), o status atual quando aceito ou o
+status padrão da coluna; coluna sem status SHALL recusar com `COLUMN_WITHOUT_STATUS`. A
+edição em lote (`update_items`/`batch_move`) SHALL seguir a mesma regra.
 
 #### Scenario: Status em andamento pela grade
 - **WHEN** um card no Backlog tem o status alterado para `IN_PROGRESS`
@@ -277,6 +290,18 @@ e por MCP SHALL produzir o mesmo resultado.
 #### Scenario: Mesmo resultado em qualquer caminho
 - **WHEN** a edição parte da modal, da grade, do REST ou do MCP
 - **THEN** status e coluna permanecem coerentes da mesma forma
+
+#### Scenario: Homologação leva à coluna mapeada
+- **WHEN** num projeto `MAPPED` um card no Backlog tem o status alterado para `IN_HOMOLOGATION`
+- **THEN** o card passa para a coluna que tem `IN_HOMOLOGATION` no mapeamento, e não fica no Backlog
+
+#### Scenario: Status aceito pela coluna atual
+- **WHEN** num projeto `MAPPED` um card em "Fazendo" (`IN_PROGRESS` e `BLOCKED`) passa a `BLOCKED`
+- **THEN** o card permanece em "Fazendo" com status `BLOCKED`
+
+#### Scenario: Status sem coluna no modo mapeado
+- **WHEN** num projeto `MAPPED` o status do card não está mapeado em nenhuma coluna
+- **THEN** o card permanece na coluna atual, continua visível e exibe o alerta de status sem coluna
 
 ### Requirement: Catálogo completo de status na edição do card
 

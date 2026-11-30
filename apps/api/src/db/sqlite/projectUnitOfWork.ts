@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
-import type { BoardMode } from '@azy-board/domain'
+import type { BoardMode, StatusMappingMode } from '@azy-board/domain'
+import { serializeColumnStatuses } from '../columnStatuses'
 import type { MutationContext, ProjectRecord } from '../../persistence/models'
 import type { CreateProjectAggregateInput, ProjectPatch } from '../../persistence/ports'
 import { generateId } from '../../utils/id'
@@ -24,6 +25,7 @@ interface ProjectRow {
   is_hidden: boolean
   is_archived: boolean
   advanced_checklists: boolean
+  status_mapping_mode: StatusMappingMode | null
   start_date: string | null
   planned_end_date: string | null
   planned_points: number | null
@@ -40,6 +42,7 @@ function mapProject(row: ProjectRow): ProjectRecord {
     boardMode: row.board_mode, simpleStoryId: row.simple_story_id, managerUserId: row.manager_user_id,
     hideModules: Boolean(row.hide_modules), hideEpics: Boolean(row.hide_epics),
     isRestricted: row.is_restricted, isHidden: row.is_hidden, isArchived: row.is_archived, advancedChecklists: row.advanced_checklists,
+    statusMappingMode: row.status_mapping_mode ?? 'LEGACY',
     startDate: row.start_date, plannedEndDate: row.planned_end_date, plannedPoints: row.planned_points,
     plannedHours: row.planned_hours, scope: row.scope, icon: row.icon, color: row.color, createdAt: row.created_at,
   }
@@ -102,6 +105,7 @@ export function createSqliteProjectUnitOfWork(database: Database) {
         isHidden: projectInput.isHidden ?? false,
         isArchived: false,
         advancedChecklists: projectInput.advancedChecklists ?? false,
+        statusMappingMode: projectInput.statusMappingMode ?? 'LEGACY',
         startDate: projectInput.startDate ?? null,
         plannedEndDate: projectInput.plannedEndDate ?? null,
         plannedPoints: projectInput.plannedPoints ?? null,
@@ -115,12 +119,12 @@ export function createSqliteProjectUnitOfWork(database: Database) {
       return runSqliteAtomic(database, () => {
         database.query(`INSERT INTO projects
           (id, tenant_id, name, description, board_mode, simple_story_id, hide_modules, hide_epics, manager_user_id, is_restricted, is_hidden,
-           advanced_checklists, start_date, planned_end_date, planned_points, planned_hours, scope, icon, color, created_at)
-          VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+           advanced_checklists, status_mapping_mode, start_date, planned_end_date, planned_points, planned_hours, scope, icon, color, created_at)
+          VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(
             project.id, project.tenantId, project.name, project.description, project.boardMode,
             project.hideModules, project.hideEpics, project.managerUserId,
-            project.isRestricted, project.isHidden, project.advancedChecklists, project.startDate, project.plannedEndDate,
+            project.isRestricted, project.isHidden, project.advancedChecklists, project.statusMappingMode, project.startDate, project.plannedEndDate,
             project.plannedPoints, project.plannedHours, project.scope, project.icon, project.color, project.createdAt,
           )
 
@@ -141,8 +145,8 @@ export function createSqliteProjectUnitOfWork(database: Database) {
         }
 
         for (const [position, column] of input.defaultColumns.entries()) {
-          database.query('INSERT INTO columns (id, tenant_id, project_id, name, base_status, position) VALUES (?, ?, ?, ?, ?, ?)')
-            .run(generateId(), context.tenantId, projectId, column.name, column.baseStatus, position)
+          database.query('INSERT INTO columns (id, tenant_id, project_id, name, base_status, statuses, position) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(generateId(), context.tenantId, projectId, column.name, column.baseStatus, serializeColumnStatuses(column.statuses), position)
         }
 
         database.query(`INSERT INTO project_analytics_coverage

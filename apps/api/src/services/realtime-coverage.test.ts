@@ -29,6 +29,9 @@ const EXEMPT = [
   "columnsRouter.patch('/reorder',",
   "columnsRouter.patch('/:colId',",
   "columnsRouter.delete('/:colId',",
+  // Mapeamento status → coluna: a prévia só lê; a gravação emite no adapter
+  // (project.metadata.changed) e na rota (ITEM_UPDATED dos cards realocados).
+  "columnsRouter.post('/status-mapping/preview',",
   "tagsRouter.post('/',",
   "tagsRouter.patch('/:tagId',",
   "tagsRouter.delete('/:tagId',",

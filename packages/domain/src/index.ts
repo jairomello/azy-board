@@ -36,6 +36,11 @@ export interface Column {
   progressWeight?: number
   /** Valor explícito do peso; nulo quando o peso é derivado. */
   progressWeightOverride?: number | null
+  /**
+   * Status aceitos pela coluna (modo `MAPPED`); o primeiro é o padrão e espelha
+   * `baseStatus`. Nulo/ausente = coluna clássica, que aceita só o `baseStatus`.
+   */
+  statuses?: ColumnBaseStatus[] | null
 }
 export type NodeType = 'module' | 'EPIC' | 'STORY' | 'TASK' | 'BUG'
 // Visibilidade do projeto na listagem
@@ -101,6 +106,7 @@ export function updatedWithinStart(window: Exclude<UpdatedWithin, 'current-sprin
 // Progresso por coluna (change progresso-por-coluna-e-ajustes-dashboard): peso de avanço
 // por coluna e cálculo do avanço de um card. Reexportado para API, web e MCP.
 export * from './progress'
+export * from './statusMapping'
 
 // Catálogo e contratos da exportação (bruta e com mapeamento dinâmico).
 export * from './export'

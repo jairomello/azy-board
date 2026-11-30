@@ -5,6 +5,7 @@ import type { RequestContext } from '@azy-board/api-contracts'
 import { persistence } from '../persistence/runtime'
 import { userMutationContext, userPersistenceContext } from '../persistence/context'
 import { emitDomainEvent } from '../services/domainEventOutbox'
+import { resolveDropStatus } from '@azy-board/domain'
 
 export const shadowMarkdownRouter = new Hono<HonoEnv>()
 shadowMarkdownRouter.use('*', authMiddleware)
@@ -64,13 +65,15 @@ shadowMarkdownRouter.patch('/', requireRole('MEMBER'), async (c) => {
   const body = await c.req.text()
 
   const projectContext = userPersistenceContext(ctx)
-  const [allColumns, allItems] = await Promise.all([
+  const [allColumns, allItems, project] = await Promise.all([
     persistence.projects.listColumns(projectContext, projectId),
     persistence.items.listItems(projectContext, projectId),
+    persistence.projects.getProject(projectContext, projectId),
   ])
+  const mapped = project?.statusMappingMode === 'MAPPED'
 
   const errors: string[] = []
-  const moves: Array<{ itemId: string; columnId: string }> = []
+  const moves: Array<{ itemId: string; columnId: string; status: string }> = []
 
   const lines = body.split('\n')
   let currentColName: string | null = null
@@ -97,7 +100,13 @@ shadowMarkdownRouter.patch('/', requireRole('MEMBER'), async (c) => {
       }
 
       if (item.columnId !== targetCol.id) {
-        moves.push({ itemId: item.id, columnId: targetCol.id })
+        // Modo mapeado: mantém o status aceito pela coluna, senão aplica o padrão.
+        const drop = mapped ? resolveDropStatus(targetCol, item.status) : { ok: true as const, status: targetCol.baseStatus }
+        if (!drop.ok) {
+          errors.push(`Coluna "${currentColName}" não tem status mapeado e não recebe cards`)
+          continue
+        }
+        moves.push({ itemId: item.id, columnId: targetCol.id, status: drop.status })
       }
     }
   }
@@ -112,9 +121,9 @@ shadowMarkdownRouter.patch('/', requireRole('MEMBER'), async (c) => {
     const fromColumnName = allColumns.find(candidate => candidate.id === allItems.find(item => item.id === move.itemId)?.columnId)?.name ?? ''
     await persistence.unitOfWork.moveItem(mutationContext, projectId, move.itemId, {
       id: col.id, name: col.name, baseStatus: col.baseStatus,
-    }, fromColumnName)
+    }, fromColumnName, move.status as typeof col.baseStatus)
 
-    void emitDomainEvent({ tenantId: ctx.tenantId, projectId, type: 'CARD_MOVED', payload: { itemId: move.itemId, columnId: move.columnId, status: col.baseStatus } })
+    void emitDomainEvent({ tenantId: ctx.tenantId, projectId, type: 'CARD_MOVED', payload: { itemId: move.itemId, columnId: move.columnId, status: move.status } })
   }
 
   return c.json({ moved: moves.length })

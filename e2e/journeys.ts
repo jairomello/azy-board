@@ -21,11 +21,13 @@ interface ApiItem {
   columnId: string
   position: number
   type: string
+  status: string
 }
 
 interface ApiColumn {
   id: string
   name: string
+  statuses?: string[] | null
 }
 
 function projectIdFromUrl(page: Page): string {
@@ -94,6 +96,34 @@ async function dragCard(page: Page, cardTitle: string, target: { x: number; y: n
   await page.waitForTimeout(200)
 }
 
+/**
+ * Arrasta o card até a zona de um status (coluna com vários status, modo mapeado):
+ * as zonas só aparecem durante o arrasto, então o alvo é medido depois de começar.
+ */
+async function dragCardToStatusZone(page: Page, cardTitle: string, columnId: string, status: string) {
+  const dragHandle = cardDragHandle(page, cardTitle)
+  await dragHandle.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'nearest' }))
+  const source = await dragHandle.boundingBox()
+  assert(source, `não localizou a alça visível do card ${cardTitle}`)
+  const start = { x: source!.x + source!.width / 2, y: source!.y + source!.height / 2 }
+  await page.mouse.move(start.x, start.y)
+  await page.waitForTimeout(120)
+  await page.mouse.down()
+  await page.waitForTimeout(120)
+  await page.mouse.move(start.x + 14, start.y + 14, { steps: 6 })
+  const zone = page.locator(`[data-status-zone-column="${columnId}"][data-status-zone-status="${status}"]`).first()
+  await zone.waitFor({ timeout: 10_000 })
+  const box = await zone.boundingBox()
+  assert(box, `zona ${status} não apareceu durante o arrasto`)
+  const target = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
+  await page.mouse.move(target.x, target.y, { steps: 30 })
+  await page.waitForTimeout(120)
+  await page.mouse.move(target.x, target.y + 2, { steps: 4 })
+  await page.waitForTimeout(80)
+  await page.mouse.up()
+  await page.waitForTimeout(200)
+}
+
 function columnContainer(page: Page, columnName: string) {
   return page.getByText(columnName, { exact: true }).first()
     .locator('xpath=ancestor::div[.//button[normalize-space()="Adicionar card"]][1]')
@@ -113,6 +143,29 @@ async function dragCardAboveCard(page: Page, cardTitle: string, targetTitle: str
   assert(box, `não localizou o card ${targetTitle}`)
   // Mira o centro para manter o alvo dentro da área de colisão durante o drag.
   await dragCard(page, cardTitle, { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 })
+}
+
+/**
+ * Arrasta um status no editor "Colunas e status" (modo mapeado) até o contêiner de
+ * destino: uma coluna (pelo id) ou o painel de não mapeados.
+ */
+async function dragStatusTo(page: Page, status: string, containerId: string) {
+  const source = page.locator(`[data-status-card="${status}"]`)
+  await source.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'center' }))
+  const from = await source.boundingBox()
+  assert(from, `não localizou o status ${status} no editor`)
+  const start = { x: from!.x + from!.width / 2, y: from!.y + from!.height / 2 }
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 10, start.y + 10, { steps: 5 })
+  const target = page.locator(`[data-status-container="${containerId}"]`)
+  const to = await target.boundingBox()
+  assert(to, `não localizou o contêiner ${containerId}`)
+  // Solta no fim do contêiner: o status entra depois dos que já estão lá (sem virar o padrão).
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height - 10, { steps: 25 })
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+  await page.waitForTimeout(150)
 }
 
 async function openSettings(page: Page) {
@@ -209,9 +262,94 @@ export const journeys: Journey[] = [
     },
   },
   {
+    // Change mapeamento-status-colunas — projeto novo nasce no modo mapeado; a coluna
+    // Fazendo (Em andamento e Bloqueada) vira uma zona por status durante o arrasto.
+    name: 'arrasta para a zona de status de coluna com vários status',
+    run: async page => {
+      const projectId = projectIdFromUrl(page)
+      const doing = (await fetchColumns(page, projectId)).find(column => column.name === 'Fazendo')
+      assert(doing, 'coluna Fazendo não encontrada')
+
+      await dragCardToStatusZone(page, 'Card A', doing!.id, 'IN_PROGRESS')
+      await waitFor(async () => {
+        const card = (await fetchItems(page, projectId)).find(item => item.title === 'Card A')
+        return card?.columnId === doing!.id && card.status === 'IN_PROGRESS'
+      }, 'Card A em Fazendo com status Em andamento')
+
+      // Mesma coluna, outra zona: troca o status sem trocar a coluna.
+      await dragCardToStatusZone(page, 'Card A', doing!.id, 'BLOCKED')
+      await waitFor(async () => {
+        const card = (await fetchItems(page, projectId)).find(item => item.title === 'Card A')
+        return card?.columnId === doing!.id && card.status === 'BLOCKED'
+      }, 'Card A em Fazendo com status Bloqueada')
+    },
+  },
+  {
     name: 'exclui coluna em Configurações sem erro',
     run: async page => {
       await deleteColumn(page, 'A Fazer')
+    },
+  },
+  {
+    name: 'mapeia status arrastando no editor Colunas e status',
+    run: async page => {
+      await page.goto(`${webUrl}/projects`)
+      await createProject(page, 'Projeto Mapeamento E2E', 'SIMPLE')
+      await openBoardOf(page, 'Projeto Mapeamento E2E')
+      const projectId = projectIdFromUrl(page)
+      await addCardToFirstColumn(page, 'Card Mapeamento E2E')
+      const backlog = (await fetchColumns(page, projectId)).find(column => column.name === 'Backlog')
+      assert(backlog, 'coluna Backlog não encontrada')
+      await openSettings(page)
+      await page.getByRole('button', { name: 'Colunas e status', exact: true }).click()
+      await page.locator('[data-column-status-board]').waitFor({ timeout: 15_000 })
+      const statusesOf = async (columnId: string) => (await fetchColumns(page, projectId)).find(column => column.id === columnId)?.statuses?.join(',')
+
+      // Coluna nova pelo editor: nasce sem status.
+      let review = (await fetchColumns(page, projectId)).find(column => column.name === 'Revisão E2E')
+      if (!review) {
+        await page.getByRole('textbox', { name: 'Nome da coluna' }).fill('Revisão E2E')
+        await page.getByRole('button', { name: 'Nova coluna' }).click()
+        await waitFor(async () => Boolean(review = (await fetchColumns(page, projectId)).find(column => column.name === 'Revisão E2E')), 'coluna Revisão E2E criada')
+      }
+      await page.locator(`[data-status-container="${review!.id}"]`).waitFor({ timeout: 10_000 })
+
+      // Como no Jira, soltar grava na hora: Em homologação no Backlog alerta (categorias
+      // misturadas), mas não bloqueia.
+      await dragStatusTo(page, 'IN_HOMOLOGATION', backlog!.id)
+      await page.locator('[data-mapping-warning="MIXED_CATEGORY"]').first().waitFor({ timeout: 10_000 })
+      await waitFor(async () => await statusesOf(backlog!.id) === 'NOT_STARTED,IN_HOMOLOGATION', 'Backlog gravado com Não iniciada e Em homologação')
+
+      // Levar ao painel de não mapeados também grava; "Desfazer" devolve o status à coluna.
+      await dragStatusTo(page, 'CANCELLED', '__unmapped__')
+      await page.locator('[data-mapping-warning="UNMAPPED_STATUS"]').first().waitFor({ timeout: 10_000 })
+      await waitFor(async () => !(await fetchColumns(page, projectId)).some(column => column.statuses?.includes('CANCELLED')), 'Cancelada sem coluna')
+      await page.getByRole('button', { name: 'Desfazer' }).click()
+      await waitFor(async () => (await fetchColumns(page, projectId)).some(column => column.statuses?.includes('CANCELLED')), 'Cancelada de volta à coluna')
+
+      // Status levado à coluna nova: o board (aberto logo em seguida, sem recarregar a
+      // página) já aceita o card nela, com o status mapeado.
+      await dragStatusTo(page, 'PLANNED', review!.id)
+      await waitFor(async () => await statusesOf(review!.id) === 'PLANNED', 'Revisão E2E gravada com Planejada')
+      // Navegação dentro do app (sem recarregar), para usar o cache do board.
+      await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')) }, `/projects/${projectId}/board`)
+      await page.waitForURL('**/board', { timeout: 15_000 })
+      await page.getByText('Revisão E2E', { exact: true }).first().waitFor({ timeout: 15_000 })
+      // Com a 6ª coluna, o board passa da largura padrão (1280 px): a janela fica larga o
+      // bastante para origem e destino caberem juntos, sem depender da rolagem no arrasto.
+      const viewport = page.viewportSize()
+      await page.setViewportSize({ width: 2400, height: viewport?.height ?? 720 })
+      try {
+        const card = (await fetchItems(page, projectId)).find(item => item.title === 'Card Mapeamento E2E')
+        assert(card, 'card Card Mapeamento E2E não encontrado')
+        if (card!.columnId !== review!.id) await dragCardToColumn(page, 'Card Mapeamento E2E', 'Revisão E2E')
+        await waitFor(async () => {
+          const saved = (await fetchItems(page, projectId)).find(item => item.id === card!.id)
+          return saved?.columnId === review!.id && saved?.status === 'PLANNED'
+        }, 'card na coluna Revisão E2E com status Planejada')
+      } finally {
+        if (viewport) await page.setViewportSize(viewport)
+      }
     },
   },
   {

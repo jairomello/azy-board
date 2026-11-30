@@ -46,6 +46,7 @@ Essas abas apenas consultam e abrem/baixam o conteúdo; criar, editar ou remover
 ## Fluxo do Board
 
 - [[07 - Configuracoes do Projeto/Gerenciar Colunas do Board|Gerenciar colunas do Board]]
+- [[07 - Configuracoes do Projeto/Mapear Status nas Colunas|Mapear status nas colunas]]
   
   Crie etapas, defina status base, renomeie, reordene e exclua colunas transferindo seus cards.
 

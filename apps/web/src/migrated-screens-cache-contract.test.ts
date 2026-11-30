@@ -34,6 +34,12 @@ describe('contrato de cache das telas migradas', () => {
     notContains(hook, 'Promise.all([')
   })
 
+  test('mudar colunas nas configurações invalida o board do projeto (zonas novas sem esperar o staleTime)', async () => {
+    const hook = await source('./features/project-settings/hooks/useProjectSettingsData.ts')
+    contains(hook, "sections.includes('columns')")
+    contains(hook, 'queryKeys.board(user?.id, projectId)')
+  })
+
   test('mútações de Organization e Delivery invalidam as chaves correspondentes', async () => {
     const screen = await source('./features/project-settings/ProjectSettingsScreen.tsx')
     contains(screen, "data.invalidate('columns')")

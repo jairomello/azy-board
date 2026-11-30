@@ -61,7 +61,7 @@ describe('metadados do tracker no item', () => {
     const viewer = await createUser(tenantId, 'tracker-viewer@test.local', 'TEAM_MEMBER')
     viewerSession = viewer.session
 
-    const project = await call(session, 'POST', '/projects', { name: 'Projeto Tracker', boardMode: 'HIERARCHICAL' })
+    const project = await call(session, 'POST', '/projects', { name: 'Projeto Tracker', boardMode: 'HIERARCHICAL', statusMappingMode: 'LEGACY' })
     expect(project.status).toBe(201)
     projectId = project.data.id
     // O viewer precisa ser membro para receber 403 (sem vínculo, o anti-IDOR devolve 404).

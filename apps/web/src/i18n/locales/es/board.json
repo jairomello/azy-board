@@ -389,5 +389,8 @@
   "dragMoveRefused": "Movimiento rechazado: se mantuvieron el orden y la columna anteriores.",
   "exportData": "Exportar datos",
   "dataGroup": "Datos",
-  "statusOutOfColumn": "Estado distinto de la columna \"{{column}}\""
+  "statusOutOfColumn": "Estado distinto de la columna \"{{column}}\"",
+  "statusWithoutColumn": "Estado sin columna en el tablero",
+  "columnWithoutStatus": "Columna sin estado: no recibe tarjetas",
+  "columnWithoutStatusRefused": "Esta columna no tiene estado mapeado y no recibe tarjetas."
 }

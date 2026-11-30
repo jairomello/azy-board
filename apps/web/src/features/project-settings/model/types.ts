@@ -1,4 +1,4 @@
-import type { BoardMode, Column, Sprint } from '@azy-board/domain'
+import type { BoardMode, Column, Sprint, StatusMappingMode } from '@azy-board/domain'
 
 export type { Column, Sprint }
 export interface Member { userId: string; name: string; email: string; role: string; squadId?: string | null; squadName?: string | null; avatarUrl?: string | null }
@@ -68,6 +68,8 @@ export interface SettingsProject {
   isRestricted?: boolean
   isHidden?: boolean
   advancedChecklists?: boolean
+  /** Mapeamento status → coluna: LEGACY (projetos existentes) ou MAPPED (novos). */
+  statusMappingMode?: StatusMappingMode
   hideModules?: boolean
   hideEpics?: boolean
   startDate?: string | null

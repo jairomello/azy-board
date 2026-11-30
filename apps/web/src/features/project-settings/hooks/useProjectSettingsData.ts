@@ -100,8 +100,12 @@ export function useProjectSettingsData(projectId: string | undefined) {
   const invalidate = useCallback((...sections: SettingsSectionName[]) => {
     const targets = new Set<SettingsQuerySection>(sections.flatMap(section => section === 'members' ? [section, 'memberCandidates'] : [section]))
     const list = Array.from(targets)
-    return Promise.all(list.map(section => queryClient.invalidateQueries({ queryKey: key(section) })))
-  }, [queryClient, key])
+    // Colunas (inclusive o mapeamento de status) também desenham o board: sem isso, voltar
+    // ao board em até 30 s (staleTime) mostrava as colunas antigas, sem as zonas novas.
+    const invalidations = list.map(section => queryClient.invalidateQueries({ queryKey: key(section) }))
+    if (sections.includes('columns')) invalidations.push(queryClient.invalidateQueries({ queryKey: queryKeys.board(user?.id, projectId) }))
+    return Promise.all(invalidations)
+  }, [queryClient, key, user?.id, projectId])
 
   // Invalida todas as seções de Settings (ex.: reconexão do WebSocket).
   const invalidateAll = useCallback(() => {
@@ -133,6 +137,8 @@ export function useProjectSettingsData(projectId: string | undefined) {
      setIcon: (value: string | null) => setData(previous => updateSettingsField(previous, 'icon', value)),
      setColor: (value: string | null) => setData(previous => updateSettingsField(previous, 'color', value)),
     columns, members, squads, modules, versions, costCenters, sprints,
+    // Lido direto da consulta: o modo não é editável nas Settings.
+    statusMappingMode: projectQuery.data?.statusMappingMode ?? 'LEGACY',
     invalidate, invalidateAll, applyProject,
     currentMember, isAdmin,
   }

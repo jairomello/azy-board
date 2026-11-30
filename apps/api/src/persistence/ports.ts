@@ -94,7 +94,13 @@ export type { ItemLinkPatch, NewItemLinkRecord } from './models'
 
 export type NewUserRecord = Pick<UserCredentialRecord, 'email' | 'passwordHash' | 'name' | 'globalGroup'>
 export type NewTenantRecord = Pick<TenantRecord, 'name' | 'slug'>
-export type NewColumnRecord = Pick<ColumnRecord, 'name' | 'baseStatus'> & { progressWeight?: number | null }
+export type NewColumnRecord = Pick<ColumnRecord, 'name' | 'baseStatus'> & { progressWeight?: number | null; statuses?: ColumnBaseStatus[] | null }
+/** Mapeamento status → coluna gravado de uma vez (modo MAPPED), com a realocação dos cards. */
+export interface StatusMappingWrite {
+  columns: Array<{ columnId: string; statuses: ColumnBaseStatus[]; baseStatus: ColumnBaseStatus }>
+  /** Cards cujo status passou a estar mapeado em outra coluna; `status` é a pré-condição. */
+  relocations: Array<{ itemId: string; status: string; toColumnId: string }>
+}
 // `progressWeight: null` limpa o valor explícito e volta ao derivado; ausente não altera.
 export type ColumnPatch = Partial<Pick<ColumnRecord, 'name' | 'baseStatus'>> & { progressWeight?: number | null }
 export type NewModuleRecord = Pick<ModuleRecord, 'name'> & Partial<Pick<ModuleRecord, 'description' | 'position'>>
@@ -245,6 +251,8 @@ export interface ProjectTeamPort {
   updateColumn(context: PersistenceContext, projectId: string, columnId: string, patch: ColumnPatch): Promise<ColumnRecord | null>
   reorderColumns(context: PersistenceContext, projectId: string, columnIds: string[]): Promise<void>
   deleteColumn(context: PersistenceContext, projectId: string, columnId: string, moveItemsToColumnId?: string): Promise<boolean>
+  /** Grava o mapeamento status → coluna inteiro e realoca os cards, na mesma transação. */
+  replaceStatusMapping(context: PersistenceContext, projectId: string, input: StatusMappingWrite): Promise<{ relocated: number }>
   listProjectIds(context: PersistenceContext, projectIds: string[]): Promise<string[]>
   listModules(context: PersistenceContext, projectId: string): Promise<ModuleRecord[]>
   getModule(context: PersistenceContext, projectId: string, moduleId: string): Promise<ModuleRecord | null>
@@ -745,9 +753,12 @@ export interface UnitOfWork {
   createItemWithRelations(context: MutationContext, input: NewItemRecord, relations?: ItemRelationsMutation): Promise<ItemRecord>
   updateItemWithRelations(context: MutationContext, projectId: string, itemId: string, patch: ItemPatch, relations?: ItemRelationsMutation): Promise<ItemRecord | null>
   reparentSubtree(context: MutationContext, projectId: string, itemId: string, newParentId: string | null): Promise<void>
-  claimItem(context: MutationContext, projectId: string, itemId: string, assigneeId: string, apiKeyId?: string, columnId?: string | null, oauthGrantId?: string): Promise<boolean>
-  releaseItem(context: MutationContext, projectId: string, itemId: string, activity?: string): Promise<void>
-  moveItem(context: MutationContext, projectId: string, itemId: string, column: { id: string; name: string; baseStatus: ColumnBaseStatus }, fromColumnName: string): Promise<void>
+  /** `status` informado (modo MAPPED) é gravado; ausente mantém a regra de cada adapter. */
+  claimItem(context: MutationContext, projectId: string, itemId: string, assigneeId: string, apiKeyId?: string, columnId?: string | null, oauthGrantId?: string, status?: ColumnBaseStatus): Promise<boolean>
+  /** `status` informado (modo MAPPED) é gravado; ausente volta ao baseStatus da coluna. */
+  releaseItem(context: MutationContext, projectId: string, itemId: string, activity?: string, status?: ColumnBaseStatus): Promise<void>
+  /** `status` informado (modo MAPPED, zona de status) prevalece sobre o `baseStatus` da coluna. */
+  moveItem(context: MutationContext, projectId: string, itemId: string, column: { id: string; name: string; baseStatus: ColumnBaseStatus }, fromColumnName: string, status?: ColumnBaseStatus): Promise<void>
   deleteItemSubtree(context: MutationContext, projectId: string, itemId: string, options?: DeleteMutationOptions): Promise<string[]>
   deleteProjectAggregate(context: MutationContext, projectId: string, options?: DeleteMutationOptions): Promise<void>
   deleteModuleAggregate(context: MutationContext, projectId: string, moduleId: string, options?: DeleteModuleMutationOptions): Promise<{ deleted: boolean; epicCount: number; deletedItemCount: number }>

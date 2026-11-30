@@ -134,6 +134,13 @@
               "string",
               "null"
             ]
+          },
+          "statusMappingMode": {
+            "type": "string",
+            "enum": [
+              "LEGACY",
+              "MAPPED"
+            ]
           }
         },
         "required": [
@@ -1311,8 +1318,7 @@
           }
         },
         "required": [
-          "name",
-          "baseStatus"
+          "name"
         ],
         "additionalProperties": false
       },

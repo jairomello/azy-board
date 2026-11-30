@@ -1,5 +1,6 @@
 import type { RequestContext } from '@azy-board/api-contracts'
-import type { ActivityActorType, ActivitySource, ColumnBaseStatus, ItemType, MemberRole } from '@azy-board/domain'
+import type { ActivityActorType, ActivitySource, ColumnBaseStatus, ItemType, MemberRole, TaskStatus } from '@azy-board/domain'
+import { columnForStatus, columnStatuses, reconcileMappedStatusAndColumn, resolveDropStatus } from '@azy-board/domain'
 import { DEFAULT_ITEM_ICON } from '@azy-board/ui-contracts'
 import type { ItemPatch } from '../persistence/ports'
 import type { ItemRecord, MutationContext } from '../persistence/models'
@@ -106,7 +107,22 @@ export async function createItemApplication(input: ApplicationAuthorization & {
   const effectiveIcon = body.icon === undefined ? (workCard ? DEFAULT_ITEM_ICON : null) : body.icon
 
   let columnId = body.columnId ?? null
-  if (!columnId && isWorkCard(type)) {
+  let initialStatus: TaskStatus = 'NOT_STARTED'
+  if (project.statusMappingMode === 'MAPPED' && isWorkCard(type)) {
+    // Modo mapeado: o card nasce com o status padrão da coluna de destino (o status do
+    // corpo continua ignorado na criação). Sem coluna informada, vai para a coluna de
+    // NOT_STARTED, senão a primeira coluna com status.
+    const columns = await persistence.projects.listColumns(projectContext, projectId)
+    const target = column
+      ?? columnForStatus(columns, 'NOT_STARTED')
+      ?? columns.find(candidate => columnStatuses(candidate).length > 0)
+    if (target) {
+      const drop = resolveDropStatus(target, null)
+      if (!drop.ok) return { ok: false, status: 422, body: { error: 'A coluna não tem status mapeado e não recebe cards', code: 'COLUMN_WITHOUT_STATUS', retryable: false } }
+      columnId = target.id
+      initialStatus = drop.status
+    }
+  } else if (!columnId && isWorkCard(type)) {
     columnId = (await persistence.projects.listColumns(projectContext, projectId))[0]?.id ?? null
   }
   const ancestryPath = effectiveParentId ? await buildAncestryPath(context.tenantId, projectId, effectiveParentId) : []
@@ -139,7 +155,7 @@ export async function createItemApplication(input: ApplicationAuthorization & {
     acceptanceCriteria: body.acceptanceCriteria ?? null,
     notes: body.notes ?? null,
     ancestryPath: JSON.stringify(ancestryPath),
-    status: 'NOT_STARTED',
+    status: initialStatus,
     priority: body.priority ?? 'MEDIUM',
     points: body.points ?? null,
     tokensInput: body.tokensInput ?? null,
@@ -164,6 +180,16 @@ export async function createItemApplication(input: ApplicationAuthorization & {
     activity: `Card criado: ${normalizeAuditText(body.title)}`,
   })
   return { ok: true, record }
+}
+
+/** Tipos que viram card no Kanban e têm coluna. */
+const MOVABLE_TYPES: readonly ItemType[] = ['TASK', 'BUG', 'STORY', 'EXTERNAL']
+
+/** Recusa do modo mapeado: coluna sem status ou status que a coluna não aceita. */
+function mappingDenial(reason: 'EMPTY_COLUMN' | 'STATUS_NOT_IN_COLUMN'): ApplicationDenial {
+  return reason === 'EMPTY_COLUMN'
+    ? { ok: false, status: 422, body: { error: 'A coluna não tem status mapeado e não recebe cards', code: 'COLUMN_WITHOUT_STATUS', retryable: false } }
+    : { ok: false, status: 422, body: { error: 'O status informado não pertence à coluna de destino', code: 'STATUS_NOT_IN_COLUMN', retryable: false } }
 }
 
 /** Caso de uso de edição com revisão otimista e relações na mesma unidade. */
@@ -234,7 +260,28 @@ export async function updateItemApplication(input: ApplicationAuthorization & {
   if (!prevItem) return { ok: false, status: 404, body: { error: 'Item não encontrado' } }
 
   // Card B22 — mantém status e coluna coerentes em qualquer caminho de edição.
-  if (safeBody.status !== undefined || safeBody.columnId !== undefined) {
+  if ((safeBody.status !== undefined || safeBody.columnId !== undefined) && project.statusMappingMode === 'MAPPED') {
+    // Modo mapeado: status → coluna única do status; coluna → status aceito por ela.
+    if (MOVABLE_TYPES.includes(prevItem.type)) {
+      const columns = await persistence.projects.listColumns(projectContext, projectId)
+      const reconciliation = reconcileMappedStatusAndColumn({
+        currentColumnId: prevItem.columnId,
+        currentStatus: prevItem.status,
+        requestedStatus: safeBody.status as string | undefined,
+        requestedColumnId: safeBody.columnId as string | null | undefined,
+        columns,
+      })
+      if (!reconciliation.ok) return mappingDenial(reconciliation.reason)
+      if (reconciliation.status !== undefined) {
+        updates.status = reconciliation.status
+        safeBody.status = reconciliation.status
+      }
+      if (reconciliation.columnId !== undefined) {
+        updates.columnId = reconciliation.columnId
+        safeBody.columnId = reconciliation.columnId
+      }
+    }
+  } else if (safeBody.status !== undefined || safeBody.columnId !== undefined) {
     const columns = await persistence.projects.listColumns(projectContext, projectId)
     const reconciliation = reconcileStatusAndColumn({
       itemType: prevItem.type,
@@ -351,7 +398,9 @@ export async function moveItemApplication(input: ApplicationAuthorization & {
   mutationContext: MutationContext
   itemId: string
   columnId: string
-}): Promise<{ ok: true; column: { id: string; name: string; baseStatus: ColumnBaseStatus } } | ApplicationDenial> {
+  /** Zona de status escolhida no arrasto (modo mapeado). */
+  status?: ColumnBaseStatus
+}): Promise<{ ok: true; column: { id: string; name: string; baseStatus: ColumnBaseStatus }; status: ColumnBaseStatus } | ApplicationDenial> {
   const denial = await authorize(input)
   if (denial) return denial
   const projectContext = userPersistenceContext(input.context)
@@ -366,6 +415,16 @@ export async function moveItemApplication(input: ApplicationAuthorization & {
   }
   const column = await persistence.projects.getColumn(projectContext, input.projectId, input.columnId)
   if (!column) return { ok: false, status: 404, body: { error: 'Coluna não encontrada' } }
+  const project = await persistence.projects.getProject(projectContext, input.projectId)
+  let finalStatus: ColumnBaseStatus = column.baseStatus
+  if (project?.statusMappingMode === 'MAPPED') {
+    // Mantém o status aceito pela coluna; zona de status escolhe; senão, o padrão.
+    const drop = resolveDropStatus(column, item.status, input.status)
+    if (!drop.ok) return mappingDenial(drop.reason)
+    finalStatus = drop.status
+  } else if (input.status !== undefined && input.status !== column.baseStatus) {
+    return mappingDenial('STATUS_NOT_IN_COLUMN')
+  }
   let fromColumnName = 'desconhecida'
   if (item.columnId) {
     const fromColumn = await persistence.projects.getColumn(projectContext, input.projectId, item.columnId)
@@ -374,7 +433,7 @@ export async function moveItemApplication(input: ApplicationAuthorization & {
   // [DB-SWAP] A unidade ativa efetiva movimento, atividade e journal idempotente.
   await persistence.unitOfWork.moveItem(
     input.mutationContext, input.projectId, input.itemId,
-    { id: column.id, name: column.name, baseStatus: column.baseStatus }, fromColumnName,
+    { id: column.id, name: column.name, baseStatus: column.baseStatus }, fromColumnName, finalStatus,
   )
-  return { ok: true, column: { id: column.id, name: column.name, baseStatus: column.baseStatus } }
+  return { ok: true, column: { id: column.id, name: column.name, baseStatus: column.baseStatus }, status: finalStatus }
 }

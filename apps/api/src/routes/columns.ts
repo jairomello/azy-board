@@ -2,11 +2,15 @@ import { Hono } from 'hono'
 import type { HonoEnv } from '../types/hono'
 import { authMiddleware, requireRole } from '../middleware/auth'
 import type { RequestContext } from '@azy-board/api-contracts'
-import { resolveColumnProgressWeights, type ProgressColumn } from '@azy-board/domain'
-import { columnSchema, deleteColumnSchema, parseJson, reorderSchema, updateColumnSchema } from '../validation'
+import {
+  applyMapping, columnStatuses, diagnoseMapping, isColumnStatus, planRelocations, resolveColumnProgressWeights, validateMapping,
+  type ColumnBaseStatus, type MappingIssue, type ProgressColumn, type StatusMappingEntry,
+} from '@azy-board/domain'
+import { columnSchema, deleteColumnSchema, parseJson, reorderSchema, statusMappingSchema, updateColumnSchema } from '../validation'
 import { persistence } from '../persistence/runtime'
 import { userPersistenceContext } from '../persistence/context'
-import type { ColumnRecord } from '../persistence/models'
+import type { ColumnRecord, PersistenceContext } from '../persistence/models'
+import { emitDomainEvent } from '../services/domainEventOutbox'
 
 
 export const columnsRouter = new Hono<HonoEnv>()
@@ -24,7 +28,37 @@ function columnWithEffectiveWeight(column: ColumnRecord, columns: readonly Colum
 }
 
 function toProgressColumn(column: ColumnRecord): ProgressColumn {
-  return { id: column.id, baseStatus: column.baseStatus, position: column.position, progressWeight: column.progressWeight }
+  return { id: column.id, baseStatus: column.baseStatus, position: column.position, progressWeight: column.progressWeight, statuses: column.statuses }
+}
+
+const BOARD_CARD_TYPES = ['TASK', 'BUG', 'STORY', 'EXTERNAL'] as const
+
+/**
+ * Plano do mapeamento status → coluna: erros que bloqueiam, alertas que não bloqueiam
+ * (com a contagem de cards de cada status sem coluna) e cards a realocar.
+ */
+async function buildMappingPlan(context: PersistenceContext, projectId: string, mapping: StatusMappingEntry[]) {
+  const [columns, items] = await Promise.all([
+    persistence.projects.listColumns(context, projectId),
+    persistence.items.listItems(context, projectId, { types: [...BOARD_CARD_TYPES] }),
+  ])
+  const errors = validateMapping(columns, mapping)
+  const nextColumns = applyMapping(columns, mapping)
+  // Só cards posicionados no board entram na realocação; arquivados ficam de fora.
+  const boardItems = items.filter(item => item.status !== 'ARCHIVED' && item.columnId !== null)
+  const statusCount = new Map<string, number>()
+  for (const item of boardItems) statusCount.set(item.status, (statusCount.get(item.status) ?? 0) + 1)
+  const warnings: Array<MappingIssue & { count?: number }> = diagnoseMapping(nextColumns)
+    .map(issue => issue.code === 'UNMAPPED_STATUS' ? { ...issue, count: statusCount.get(issue.status!) ?? 0 } : issue)
+  const relocations = errors.length ? [] : planRelocations(nextColumns, boardItems)
+  const grouped = new Map<string, { status: string; fromColumnId: string | null; toColumnId: string; count: number }>()
+  for (const relocation of relocations) {
+    const key = [relocation.status, relocation.fromColumnId ?? '', relocation.toColumnId].join('|')
+    const entry = grouped.get(key) ?? { status: relocation.status, fromColumnId: relocation.fromColumnId, toColumnId: relocation.toColumnId, count: 0 }
+    entry.count += 1
+    grouped.set(key, entry)
+  }
+  return { columns, nextColumns, errors, warnings, relocations, relocationSummary: [...grouped.values()] }
 }
 
 // GET /projects/:projectId/columns
@@ -50,12 +84,25 @@ columnsRouter.post('/', requireRole('ADMIN'), async (c) => {
   if (!parsed.ok) return parsed.response
   const body = parsed.data
 
-  const created = await persistence.projects.createColumn(userPersistenceContext(ctx), projectId, {
-    name: body.name, baseStatus: body.baseStatus,
+  const projectContext = userPersistenceContext(ctx)
+  const project = await persistence.projects.getProject(projectContext, projectId)
+  let statuses: ColumnBaseStatus[] | null = null
+  if (project?.statusMappingMode === 'MAPPED') {
+    // Modo mapeado: sem status pedido, a coluna nasce vazia (o admin arrasta os status no
+    // editor "Colunas e status"). Com status pedido, ela o recebe só se ele ainda não
+    // tiver coluna; senão também nasce vazia.
+    const existing = await persistence.projects.listColumns(projectContext, projectId)
+    const mapped = new Set(existing.flatMap(column => columnStatuses(column)))
+    statuses = body.baseStatus && !mapped.has(body.baseStatus) ? [body.baseStatus] : []
+  }
+
+  const created = await persistence.projects.createColumn(projectContext, projectId, {
+    name: body.name, baseStatus: body.baseStatus ?? 'NOT_STARTED',
     ...(body.progressWeight !== undefined ? { progressWeight: body.progressWeight } : {}),
+    ...(statuses ? { statuses } : {}),
   })
 
-  const columns = await persistence.projects.listColumns(userPersistenceContext(ctx), projectId)
+  const columns = await persistence.projects.listColumns(projectContext, projectId)
   return c.json(columnWithEffectiveWeight(created, columns), 201)
 })
 
@@ -84,6 +131,24 @@ columnsRouter.patch('/:colId', requireRole('ADMIN'), async (c) => {
   const existing = await persistence.projects.getColumn(userPersistenceContext(ctx), projectId, colId)
   if (!existing) return c.json({ error: 'Coluna não encontrada' }, 404)
 
+  // Coluna mapeada: o baseStatus é o status padrão e precisa ser um dos status dela;
+  // a troca só reordena a lista (o padrão vem primeiro) e não altera os cards.
+  if (body.baseStatus !== undefined && existing.statuses !== null) {
+    if (!existing.statuses.includes(body.baseStatus)) {
+      return c.json({ error: 'O status padrão precisa ser um dos status da coluna', code: 'STATUS_NOT_IN_COLUMN' }, 422)
+    }
+    const columns = await persistence.projects.listColumns(userPersistenceContext(ctx), projectId)
+    await persistence.projects.replaceStatusMapping(userPersistenceContext(ctx), projectId, {
+      columns: columns.map(column => {
+        const statuses = column.id === colId
+          ? [body.baseStatus!, ...existing.statuses!.filter(status => status !== body.baseStatus)]
+          : columnStatuses(column)
+        return { columnId: column.id, statuses, baseStatus: statuses[0] ?? column.baseStatus }
+      }),
+      relocations: [],
+    })
+  }
+
   const updated = await persistence.projects.updateColumn(userPersistenceContext(ctx), projectId, colId, {
     ...(body.name !== undefined ? { name: body.name } : {}),
     ...(body.baseStatus !== undefined ? { baseStatus: body.baseStatus } : {}),
@@ -92,6 +157,61 @@ columnsRouter.patch('/:colId', requireRole('ADMIN'), async (c) => {
   if (!updated) return c.json({ error: 'Coluna não encontrada' }, 404)
   const columns = await persistence.projects.listColumns(userPersistenceContext(ctx), projectId)
   return c.json({ column: columnWithEffectiveWeight(updated, columns) })
+})
+
+// POST /projects/:projectId/columns/status-mapping/preview — diagnóstico sem gravar
+columnsRouter.post('/status-mapping/preview', requireRole('ADMIN'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const parsed = await parseJson(c, statusMappingSchema)
+  if (!parsed.ok) return parsed.response
+  const projectContext = userPersistenceContext(ctx)
+  const project = await persistence.projects.getProject(projectContext, projectId)
+  if (!project) return c.json({ error: 'Projeto não encontrado' }, 404)
+  const plan = await buildMappingPlan(projectContext, projectId, parsed.data.mapping)
+  return c.json({
+    statusMappingMode: project.statusMappingMode,
+    errors: plan.errors,
+    warnings: plan.warnings,
+    relocations: plan.relocationSummary,
+    relocatedCount: plan.relocations.length,
+  })
+})
+
+// PUT /projects/:projectId/columns/status-mapping — grava o mapeamento inteiro (modo MAPPED)
+columnsRouter.put('/status-mapping', requireRole('ADMIN'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const parsed = await parseJson(c, statusMappingSchema)
+  if (!parsed.ok) return parsed.response
+  const projectContext = userPersistenceContext(ctx)
+  const project = await persistence.projects.getProject(projectContext, projectId)
+  if (!project) return c.json({ error: 'Projeto não encontrado' }, 404)
+  // Projetos existentes (LEGACY) não mudam: a conversão é uma change futura.
+  if (project.statusMappingMode !== 'MAPPED') {
+    return c.json({ error: 'Este projeto usa o modo clássico de colunas (1 status por coluna)', code: 'STATUS_MAPPING_LEGACY' }, 422)
+  }
+  const plan = await buildMappingPlan(projectContext, projectId, parsed.data.mapping)
+  if (plan.errors.length) return c.json({ error: 'Mapeamento inválido', code: 'INVALID_STATUS_MAPPING', errors: plan.errors }, 400)
+
+  const { relocated } = await persistence.projects.replaceStatusMapping(projectContext, projectId, {
+    columns: plan.nextColumns.map(column => {
+      const statuses = columnStatuses(column).filter(isColumnStatus)
+      return { columnId: column.id, statuses, baseStatus: statuses[0] ?? column.baseStatus }
+    }),
+    relocations: plan.relocations.map(relocation => ({ itemId: relocation.itemId, status: relocation.status, toColumnId: relocation.toColumnId })),
+  })
+  if (plan.relocations.length) {
+    void emitDomainEvent({ tenantId: ctx.tenantId, projectId, type: 'ITEM_UPDATED', payload: { itemIds: plan.relocations.map(relocation => relocation.itemId) } })
+  }
+
+  const columns = await persistence.projects.listColumns(projectContext, projectId)
+  const weights = resolveColumnProgressWeights(columns.map(toProgressColumn))
+  return c.json({
+    columns: columns.map(column => ({ ...column, progressWeightOverride: column.progressWeight, progressWeight: weights.get(column.id) ?? 0 })),
+    warnings: plan.warnings,
+    relocatedCount: relocated,
+  })
 })
 
 // DELETE /projects/:projectId/columns/:colId

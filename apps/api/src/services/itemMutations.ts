@@ -34,14 +34,14 @@ type ItemMutationInput = {
   actor: MutationActor
 }
 
-export async function claimItem(input: ItemMutationInput): Promise<boolean> {
+export async function claimItem(input: ItemMutationInput & { status?: ColumnBaseStatus }): Promise<boolean> {
   return persistence.unitOfWork.claimItem(
-    persistenceMutationContext(input), input.projectId, input.itemId, input.userId, input.apiKeyId, input.columnId, input.oauthGrantId,
+    persistenceMutationContext(input), input.projectId, input.itemId, input.userId, input.apiKeyId, input.columnId, input.oauthGrantId, input.status,
   )
 }
 
-export async function releaseItem(input: ItemMutationInput): Promise<void> {
-  await persistence.unitOfWork.releaseItem(persistenceMutationContext(input), input.projectId, input.itemId)
+export async function releaseItem(input: ItemMutationInput & { status?: ColumnBaseStatus }): Promise<void> {
+  await persistence.unitOfWork.releaseItem(persistenceMutationContext(input), input.projectId, input.itemId, undefined, input.status)
 }
 
 export async function moveItem(input: ItemMutationInput & { columnId: string; columnName: string; baseStatus: string; fromColumnName: string; idempotency?: { key: string; payloadHash: string; expiresAt: string } }): Promise<void> {
