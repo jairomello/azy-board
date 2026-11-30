@@ -335,11 +335,21 @@ export const journeys: Journey[] = [
       await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')) }, `/projects/${projectId}/board`)
       await page.waitForURL('**/board', { timeout: 15_000 })
       await page.getByText('Revisão E2E', { exact: true }).first().waitFor({ timeout: 15_000 })
-      await dragCardToColumn(page, 'Card Mapeamento E2E', 'Revisão E2E')
-      await waitFor(async () => {
+      // Com a 6ª coluna, o board passa da largura padrão (1280 px): a janela fica larga o
+      // bastante para origem e destino caberem juntos, sem depender da rolagem no arrasto.
+      const viewport = page.viewportSize()
+      await page.setViewportSize({ width: 2400, height: viewport?.height ?? 720 })
+      try {
         const card = (await fetchItems(page, projectId)).find(item => item.title === 'Card Mapeamento E2E')
-        return card?.columnId === review!.id && card?.status === 'PLANNED'
-      }, 'card na coluna Revisão E2E com status Planejada')
+        assert(card, 'card Card Mapeamento E2E não encontrado')
+        if (card!.columnId !== review!.id) await dragCardToColumn(page, 'Card Mapeamento E2E', 'Revisão E2E')
+        await waitFor(async () => {
+          const saved = (await fetchItems(page, projectId)).find(item => item.id === card!.id)
+          return saved?.columnId === review!.id && saved?.status === 'PLANNED'
+        }, 'card na coluna Revisão E2E com status Planejada')
+      } finally {
+        if (viewport) await page.setViewportSize(viewport)
+      }
     },
   },
   {
