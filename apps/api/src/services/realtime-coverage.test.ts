@@ -32,6 +32,10 @@ const EXEMPT = [
   // Mapeamento status → coluna: a prévia só lê; a gravação emite no adapter
   // (project.metadata.changed) e na rota (ITEM_UPDATED dos cards realocados).
   "columnsRouter.post('/status-mapping/preview',",
+  // Conversão para o modo mapeado e volta ao clássico: modo e colunas mudam na mesma
+  // transação do adapter, que emite project.metadata.changed ('project' e 'columns').
+  "columnsRouter.post('/status-mapping/convert',",
+  "columnsRouter.post('/status-mapping/revert',",
   "tagsRouter.post('/',",
   "tagsRouter.patch('/:tagId',",
   "tagsRouter.delete('/:tagId',",

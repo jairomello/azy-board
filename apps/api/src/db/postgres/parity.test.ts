@@ -1307,6 +1307,69 @@ describe.skipIf(!runPostgres)('Paridade do progresso agregado por projeto', () =
     }
   })
 
+  // Conversão LEGACY → MAPPED e volta ao clássico: modo e colunas na mesma transação, com
+  // as mesmas pré-condições (modo esperado e conjunto de colunas) nos dois adapters.
+  async function runModeConversion(ports: PersistencePorts) {
+    const tenant = await ports.tenants.createTenant({ name: `Conv ${crypto.randomUUID()}`, slug: `conv-${crypto.randomUUID()}` })
+    const ctx = makeContext(tenant.id)
+    const user = await ports.identity.createUser(ctx, {
+      email: `conv-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Conv', globalGroup: 'ADMIN',
+    })
+    const scope: PersistenceContext = { ...ctx, actorUserId: user.id, globalGroup: 'ADMIN' }
+    const mut: MutationContext = { ...makeMutationContext(tenant.id), actorUserId: user.id }
+    const project = await ports.unitOfWork.createProjectAggregate(mut, {
+      project: { name: 'Projeto Conversão', boardMode: 'SIMPLE' },
+      defaultColumns: [
+        { name: 'Backlog', baseStatus: 'NOT_STARTED' },
+        { name: 'A Testar', baseStatus: 'IN_HOMOLOGATION' },
+        { name: 'Testando', baseStatus: 'IN_HOMOLOGATION' },
+      ],
+      defaultModuleName: 'Geral',
+      simpleStoryTitle: 'Fluxo',
+    })
+    const snapshot = async () => ({
+      mode: (await ports.projects.getProject(scope, project.id))?.statusMappingMode,
+      columns: (await ports.projects.listColumns(scope, project.id)).map(column => ({ name: column.name, baseStatus: column.baseStatus, statuses: column.statuses })),
+    })
+    const columns = await ports.projects.listColumns(scope, project.id)
+    const before = await snapshot()
+    const failure = async (run: () => Promise<unknown>) => { try { await run(); return null } catch (error) { return (error as Error).message } }
+    const write = (from: 'LEGACY' | 'MAPPED', to: 'LEGACY' | 'MAPPED', list = columns, mapped = to === 'MAPPED') =>
+      ports.projects.replaceStatusMapping(scope, project.id, {
+        columns: list.map(column => ({
+          columnId: column.id, baseStatus: column.baseStatus,
+          statuses: mapped ? (column.name === 'Testando' ? [] : [column.baseStatus]) : null,
+        })),
+        relocations: [],
+        modeChange: { from, to },
+      })
+    const missingColumn = await failure(() => write('LEGACY', 'MAPPED', columns.slice(0, 2)))
+    await write('LEGACY', 'MAPPED')
+    const converted = await snapshot()
+    const twice = await failure(() => write('LEGACY', 'MAPPED'))
+    await write('MAPPED', 'LEGACY')
+    return { before, missingColumn, converted, twice, reverted: await snapshot() }
+  }
+
+  test('conversão de modo do mapeamento de status é equivalente entre adapters', async () => {
+    const sqlite = await setupSqlite()
+    const pg = await setupPostgres()
+    try {
+      const s = await runModeConversion(sqlite.ports)
+      const p = await runModeConversion(pg.ports)
+      expect(s).toEqual(p)
+      expect(s.before.mode).toBe('LEGACY')
+      expect(s.missingColumn).toBe('STATUS_MAPPING_COLUMNS_CHANGED')
+      expect(s.converted.mode).toBe('MAPPED')
+      expect(s.converted.columns.map(column => column.statuses)).toEqual([['NOT_STARTED'], ['IN_HOMOLOGATION'], []])
+      expect(s.twice).toBe('STATUS_MAPPING_MODE_CHANGED')
+      expect(s.reverted).toEqual(s.before)
+    } finally {
+      sqlite.cleanup()
+      await pg.cleanup()
+    }
+  })
+
   // [B20] O histórico só consegue exibir o autor se a leitura resolver o usuário.
   // O adapter ADVANCED devolvia `author: null` e o painel caía no rótulo "Humano".
   test('logs de item hidratam o autor igual nos dois adapters', async () => {

@@ -1949,6 +1949,16 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
       // [TENANT] Mapeamento inteiro do projeto e realocação dos cards na mesma transação.
       async replaceStatusMapping(context: PersistenceContext, projectId: string, input): Promise<{ relocated: number }> {
         return tx(async (client) => {
+          if (input.modeChange) {
+            // FOR UPDATE: duas conversões simultâneas do mesmo projeto não passam ambas pela pré-condição.
+            const project = await client.query('SELECT status_mapping_mode FROM projects WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [context.tenantId, projectId])
+            if (((project.rows[0]?.status_mapping_mode as string | null | undefined) ?? 'LEGACY') !== input.modeChange.from) throw new Error('STATUS_MAPPING_MODE_CHANGED')
+            const current = (await client.query('SELECT id FROM columns WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId])).rows.map(row => row.id as string)
+            const written = new Set(input.columns.map(column => column.columnId))
+            if (current.length !== written.size || current.some(id => !written.has(id))) throw new Error('STATUS_MAPPING_COLUMNS_CHANGED')
+            await client.query('UPDATE projects SET status_mapping_mode = $1 WHERE tenant_id = $2 AND id = $3', [input.modeChange.to, context.tenantId, projectId])
+            await emitMetadataEventPg(client, context.tenantId, projectId, 'project')
+          }
           for (const column of input.columns) {
             const result = await client.query(
               'UPDATE columns SET statuses = $1, base_status = $2 WHERE tenant_id = $3 AND project_id = $4 AND id = $5',

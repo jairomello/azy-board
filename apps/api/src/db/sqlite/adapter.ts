@@ -1263,6 +1263,19 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
       // [TENANT] Mapeamento inteiro do projeto e realocação dos cards na mesma transação.
       async replaceStatusMapping(context, projectId, input) {
         return runSqliteAtomic(sqlite, () => {
+          if (input.modeChange) {
+            const project = sqlite.query<{ mode: string | null }, [string, string]>(
+              'SELECT status_mapping_mode AS mode FROM projects WHERE tenant_id = ? AND id = ?',
+            ).get(context.tenantId, projectId)
+            if ((project?.mode ?? 'LEGACY') !== input.modeChange.from) throw new Error('STATUS_MAPPING_MODE_CHANGED')
+            const current = sqlite.query<{ id: string }, [string, string]>('SELECT id FROM columns WHERE tenant_id = ? AND project_id = ?')
+              .all(context.tenantId, projectId).map(row => row.id)
+            const written = new Set(input.columns.map(column => column.columnId))
+            if (current.length !== written.size || current.some(id => !written.has(id))) throw new Error('STATUS_MAPPING_COLUMNS_CHANGED')
+            sqlite.query('UPDATE projects SET status_mapping_mode = ? WHERE tenant_id = ? AND id = ?')
+              .run(input.modeChange.to, context.tenantId, projectId)
+            emitMetadataEvent(sqlite, context.tenantId, projectId, 'project')
+          }
           for (const column of input.columns) {
             const result = sqlite.query('UPDATE columns SET statuses = ?, base_status = ? WHERE tenant_id = ? AND project_id = ? AND id = ?')
               .run(serializeColumnStatuses(column.statuses), column.baseStatus, context.tenantId, projectId, column.columnId)
