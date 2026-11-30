@@ -14,6 +14,8 @@ const SOB_DEMANDA = [
   { modulo: 'features/project-settings/components/MemberDialog', quemCarrega: 'features/project-settings/components/OrganizationSettingsSections.tsx', importDinamico: "await import('./MemberDialog')" },
   // Detalhe da versão: fora do SettingsPage, baixado ao abrir uma versão.
   { modulo: 'components/VersionDetailModal', quemCarrega: 'features/project-settings/components/DeliverySettingsSections.tsx', importDinamico: "await import('../../../components/VersionDetailModal')" },
+  // Conversão do modo clássico: fora do SettingsPage, baixada quando o admin abre a prévia.
+  { modulo: 'features/project-settings/components/LegacyConversionDialog', quemCarrega: 'features/project-settings/components/OrganizationSettingsSections.tsx', importDinamico: "await import('./LegacyConversionDialog')" },
 ]
 
 const escapar = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
