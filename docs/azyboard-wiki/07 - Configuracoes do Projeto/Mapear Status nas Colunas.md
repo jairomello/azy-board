@@ -8,7 +8,7 @@ order: 2
 
 O mapeamento de status define quais status ficam em cada coluna do Board, da mesma forma que no Jira. Ele evita situações sem sentido, como um card na coluna **Backlog** com status **Em homologação**.
 
-Vale para projetos novos. Projetos criados antes do mapeamento continuam no **modo clássico** (um status base por coluna), sem nenhuma alteração: a seção **Colunas** fica como antes, só com um aviso.
+Projetos novos já nascem mapeados. Projetos criados antes do mapeamento continuam no **modo clássico** (um status base por coluna), sem nenhuma alteração, até um admin convertê-los (veja [Converter um projeto clássico](#converter-um-projeto-clássico)).
 
 ## Categorias de status
 
@@ -54,6 +54,23 @@ O editor mostra os **alertas** enquanto você edita. Eles não impedem a gravaç
 
 A cada mudança, a aplicação informa quantos cards mudaram de coluna: os cards cujo status passou para outra coluna são movidos na mesma operação. **Desfazer** devolve esses cards à coluna anterior.
 
+## Converter um projeto clássico
+
+Num projeto clássico, a seção **Colunas** mostra o aviso de modo clássico. Para o admin, o aviso traz o botão **Converter para colunas e status**:
+
+1. Selecione **Converter para colunas e status**. A aplicação mostra uma prévia, sem gravar nada:
+   - o status que cada coluna vai receber: o status base que ela já tem hoje;
+   - as colunas que ficam **sem status**: quando duas colunas têm o mesmo status (ex.: **A Testar** e **Testando**), ele fica na primeira, e as seguintes ficam sem status até você arrastar um para elas;
+   - quantos cards vão ficar com o alerta de status fora da coluna.
+2. Selecione **Converter**. A seção vira o editor **Colunas e status**, e o Board passa a seguir as regras do mapeamento.
+3. Ajuste o mapeamento no editor: arraste status para as colunas que ficaram sem status, ou exclua as que não fazem mais sentido.
+
+A conversão **não move nenhum card e não muda o status de nenhum card**. Os cards que ficarem fora da coluna do seu status (por exemplo, um card **Em homologação** no **Backlog**, ou os cards de uma coluna que ficou sem status) continuam onde estão, com o alerta no card.
+
+Se alguém mudar as colunas entre a prévia e a confirmação, a conversão é recusada e a prévia é recalculada.
+
+Para desfazer, use **Voltar ao modo clássico**, abaixo do editor, e confirme. Cada coluna volta a aceitar só o seu status padrão, e nenhum card muda de lugar.
+
 ## Efeitos no Board
 
 - **Mudar o status de um card** (modal, árvore, edição em lote ou agentes) leva o card para a coluna do status. Se a coluna atual já aceita o status, o card fica onde está.
@@ -68,6 +85,7 @@ A cada mudança, a aplicação informa quantos cards mudaram de coluna: os cards
 |---|---:|---:|---:|
 | Consultar o mapeamento | Sim | Sim | Sim |
 | Alterar o mapeamento | Sim | Não | Não |
+| Converter o projeto clássico e voltar ao clássico | Sim | Não | Não |
 
 ## Funcionalidades relacionadas
 
@@ -79,5 +97,7 @@ A cada mudança, a aplicação informa quantos cards mudaram de coluna: os cards
 <summary><strong>Como funciona tecnicamente</strong></summary>
 
 O projeto guarda o modo (`statusMappingMode`: `LEGACY` ou `MAPPED`) e cada coluna guarda a lista `statuses`. A prévia (`POST /projects/:id/columns/status-mapping/preview`) devolve erros, alertas e cards a realocar sem gravar; a gravação (`PUT /projects/:id/columns/status-mapping`) troca o mapeamento inteiro e realoca os cards na mesma transação. O move aceita `status` opcional, também disponível na ferramenta MCP `move_task`.
+
+A conversão tem prévia (`GET /projects/:id/columns/status-mapping/conversion`), gravação (`POST /projects/:id/columns/status-mapping/convert`, com o mapeamento da prévia) e volta (`POST /projects/:id/columns/status-mapping/revert`). A gravação troca o modo e as listas de status na mesma transação, sem realocar cards, e recusa com 409 uma prévia desatualizada ou um projeto já convertido.
 
 </details>
