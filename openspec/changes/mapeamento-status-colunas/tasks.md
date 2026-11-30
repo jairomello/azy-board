@@ -27,8 +27,8 @@ Board ref: a definir (card do Azy Board da feature de mapeamento de status).
 
 ## 5. Web
 
-- [x] 5.1 Editor "Colunas e status" (modo mapeado) com arrasto de status no estilo do Jira, não mapeados à esquerda, alertas ao vivo, prévia e confirmação.
-- [x] 5.2 Colunas (criar só com nome, renomear, excluir, peso) no mesmo editor; o rascunho do mapeamento é conciliado quando as colunas mudam. Modo clássico mantém a seção "Colunas" com aviso.
+- [x] 5.1 Editor "Colunas e status" (modo mapeado) com arrasto de status no estilo do Jira, não mapeados à esquerda, alertas ao vivo; cada soltura grava na hora, com "Desfazer".
+- [x] 5.2 Colunas (criar só com nome, renomear, excluir, peso) no mesmo editor; uma mudança de colunas durante a gravação é conciliada. Mudar colunas invalida o cache do board. Modo clássico mantém a seção "Colunas" com aviso.
 - [x] 5.3 Zonas por status no arrasto (lanes e unificado) e alerta de status sem coluna no card.
 - [x] 5.4 i18n pt-BR, en e es; testes de componente e de interação; jornada E2E do arrasto no editor.
 

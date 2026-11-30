@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { AlertTriangle, Check, GripVertical, Pencil, Plus, Star, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Check, GripVertical, Loader2, Pencil, Plus, Star, Trash2, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
@@ -15,14 +15,13 @@ import {
   UNMAPPED_CONTAINER, containerOf, draftFrom, draftSignature, makeDefault, moveStatus, reconcileDraft, sameDraft, unmappedStatuses,
   type MappingDraft,
 } from '../model/statusMappingDraft'
-import { mappingIssueText, type StatusMappingEntry, type StatusMappingPreview } from './statusMappingText'
+import { mappingIssueText, type StatusMappingEntry } from './statusMappingText'
 import { ColumnWeightControl } from './ColumnWeightControl'
 
 interface Props {
   columns: Column[]
   isAdmin: boolean
   derivedWeights: Map<string, number>
-  onPreview: (mapping: StatusMappingEntry[]) => Promise<StatusMappingPreview>
   onSave: (mapping: StatusMappingEntry[]) => Promise<{ relocatedCount: number }>
   onCreateColumn: (name: string) => Promise<void>
   onRenameColumn: (id: string, name: string) => Promise<void>
@@ -109,12 +108,12 @@ function StatusContainer({ id, statuses, editable, highlighted, t, onMakeDefault
 /**
  * Editor "Colunas e status" do modo mapeado, no estilo do Jira: o painel "Status não
  * mapeados" fica à esquerda, as colunas do board na ordem do board e os status são
- * arrastados entre elas (o primeiro status de cada coluna é o padrão). As operações de
- * coluna (criar, renomear, excluir, peso) gravam na hora; o mapeamento é um rascunho
- * com prévia e confirmação, conciliado quando as colunas mudam, para não perder o que
- * ainda não foi salvo.
+ * arrastados entre elas (o primeiro status de cada coluna é o padrão). Como no Jira, cada
+ * soltura (e cada "tornar padrão") grava na hora, com "Desfazer"; os alertas aparecem ao
+ * vivo e não bloqueiam. As operações de coluna (criar, renomear, excluir, peso) também
+ * gravam na hora, então não há rascunho que se perca ao sair da tela.
  */
-export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onPreview, onSave, onCreateColumn, onRenameColumn, onRequestDeleteColumn, onUpdateColumnWeight }: Props) {
+export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, onCreateColumn, onRenameColumn, onRequestDeleteColumn, onUpdateColumnWeight }: Props) {
   const { t } = useTranslation(['settings', 'common'])
   const ordered = useMemo(() => orderMappableColumns(columns), [columns])
   const server = useMemo(() => draftFrom(ordered.map(column => ({ id: column.id, statuses: columnStatuses(column) }))), [ordered])
@@ -126,15 +125,17 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onPreview,
   const snapshotRef = useRef<MappingDraft | null>(null)
   const [active, setActive] = useState<ColumnBaseStatus | null>(null)
   const [overContainer, setOverContainer] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<StatusMappingPreview | null>(null)
   const [saving, setSaving] = useState(false)
+  const [undo, setUndo] = useState<MappingDraft | null>(null)
+  const queueRef = useRef<Promise<void>>(Promise.resolve())
+  const pendingRef = useRef(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
   const [newName, setNewName] = useState('')
 
-  // Colunas mudaram no servidor: sem alterações pendentes, o rascunho acompanha; com
-  // alterações pendentes, concilia (coluna excluída libera os status, coluna nova entra).
+  // Colunas mudaram no servidor: sem gravação pendente, a tela acompanha; com gravação
+  // pendente, concilia (coluna excluída libera os status, coluna nova entra).
   useEffect(() => {
     setDraft(current => sameDraft(current, baseRef.current) ? server : reconcileDraft(current, server))
     baseRef.current = server
@@ -142,16 +143,39 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onPreview,
   }, [serverKey])
 
   const editable = isAdmin
-  const dirty = !sameDraft(draft, server)
   const draftColumns = ordered.map(column => ({ ...column, statuses: draft[column.id] ?? [], baseStatus: draft[column.id]?.[0] ?? column.baseStatus }))
   const warnings = diagnoseMapping(draftColumns)
   const unmapped = unmappedStatuses(draft)
-  const mapping = (): StatusMappingEntry[] => ordered.map(column => ({ columnId: column.id, statuses: draft[column.id] ?? [] }))
+  const mapping = (source: MappingDraft): StatusMappingEntry[] => ordered.map(column => ({ columnId: column.id, statuses: source[column.id] ?? [] }))
   const columnName = (id: string | null) => ordered.find(column => column.id === id)?.name ?? t('settings:statusMappingNoColumn')
   const containerName = (id: string) => id === UNMAPPED_CONTAINER ? t('settings:statusMappingUnmapped') : columnName(id)
   const statusLabel = (status: ColumnBaseStatus) => t(`common:status.${status}`, { defaultValue: status })
 
-  const change = (next: MappingDraft) => { setNotice(''); setError(''); setDraft(next) }
+  const change = (next: MappingDraft) => { draftRef.current = next; setDraft(next) }
+
+  // Grava o mapeamento na hora (como no Jira). As gravações vão em fila, na ordem das
+  // solturas; se uma falhar, a tela volta ao que está no servidor.
+  function commit(next: MappingDraft, previous: MappingDraft, isUndo = false) {
+    if (sameDraft(next, previous)) { change(next); return }
+    change(next)
+    setError(''); setNotice(''); setUndo(null)
+    const entries = mapping(next)
+    pendingRef.current += 1
+    setSaving(true)
+    queueRef.current = queueRef.current.then(async () => {
+      try {
+        const result = await onSave(entries)
+        setNotice(isUndo ? t('settings:statusMappingUndone') : t('settings:statusMappingSaved', { count: result.relocatedCount }))
+        setUndo(isUndo ? null : previous)
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : t('settings:statusMappingSaveError'))
+        change(baseRef.current)
+      } finally {
+        pendingRef.current -= 1
+        if (pendingRef.current === 0) setSaving(false)
+      }
+    })
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -180,26 +204,29 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onPreview,
     if (!status || !target) return
     setOverContainer(target.container)
     if (containerOf(draftRef.current, status) === target.container) return
-    const next = moveStatus(draftRef.current, status, target.container, target.index)
-    draftRef.current = next
-    change(next)
+    change(moveStatus(draftRef.current, status, target.container, target.index))
   }
 
   function onDragEnd(event: DragEndEvent) {
     const status = (event.active.data.current as DragData | undefined)?.status
     const target = targetOf(event.over)
+    const before = snapshotRef.current ?? draftRef.current
     setActive(null); setOverContainer(null); snapshotRef.current = null
-    if (!status || !target) return
-    const from = containerOf(draftRef.current, status)
-    if (from !== target.container) { change(moveStatus(draftRef.current, status, target.container, target.index)); return }
-    if (from === UNMAPPED_CONTAINER || target.index === undefined || target.index < 0) return
-    const list = draftRef.current[from] ?? []
-    const oldIndex = list.indexOf(status)
-    if (oldIndex !== target.index) change({ ...draftRef.current, [from]: arrayMove(list, oldIndex, target.index) })
+    // Soltou fora de qualquer contêiner: nada muda.
+    if (!status || !target) { change(before); return }
+    let next = draftRef.current
+    const from = containerOf(next, status)
+    if (from !== target.container) next = moveStatus(next, status, target.container, target.index)
+    else if (from !== UNMAPPED_CONTAINER && target.index !== undefined && target.index >= 0) {
+      const list = next[from] ?? []
+      const oldIndex = list.indexOf(status)
+      if (oldIndex !== target.index) next = { ...next, [from]: arrayMove(list, oldIndex, target.index) }
+    }
+    commit(next, before)
   }
 
   function onDragCancel() {
-    if (snapshotRef.current) setDraft(snapshotRef.current)
+    if (snapshotRef.current) change(snapshotRef.current)
     snapshotRef.current = null
     setActive(null); setOverContainer(null)
   }
@@ -211,31 +238,6 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onPreview,
     onDragOver: ({ active: item, over }) => over ? t('settings:statusMappingDragOver', { status: statusLabel(statusOf(item.id)), target: targetName(over) }) : undefined,
     onDragEnd: ({ active: item, over }) => over ? t('settings:statusMappingDragEnd', { status: statusLabel(statusOf(item.id)), target: targetName(over) }) : undefined,
     onDragCancel: ({ active: item }) => t('settings:statusMappingDragCancel', { status: statusLabel(statusOf(item.id)) }),
-  }
-
-  async function save() {
-    setSaving(true); setError('')
-    try {
-      const result = await onSave(mapping())
-      setConfirm(null)
-      setNotice(t('settings:statusMappingSaved', { count: result.relocatedCount }))
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('settings:statusMappingSaveError'))
-    } finally { setSaving(false) }
-  }
-
-  async function requestSave() {
-    setSaving(true); setError(''); setNotice('')
-    try {
-      const preview = await onPreview(mapping())
-      if (preview.errors.length) {
-        setError(t('settings:statusMappingInvalid', { details: preview.errors.map(issue => mappingIssueText(issue, ordered, t)).join('; ') }))
-        return
-      }
-      setConfirm(preview)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('settings:statusMappingSaveError'))
-    } finally { setSaving(false) }
   }
 
   async function createColumn(event: FormEvent) {
@@ -309,7 +311,7 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onPreview,
                   editable={editable}
                   highlighted={active !== null && overContainer === column.id}
                   t={t}
-                  onMakeDefault={status => change(makeDefault(draftRef.current, column.id, status))}
+                  onMakeDefault={status => commit(makeDefault(draftRef.current, column.id, status), draftRef.current)}
                   emptyText={t('settings:statusMappingDropHere')}
                 />
               </section>
@@ -340,33 +342,16 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onPreview,
             </ul>
           )}
       </div>
-      {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
-      {notice && <p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>}
       {editable && (
-        <div className="mt-4 flex items-center justify-end gap-2">
-          {dirty && <span className="mr-auto text-xs text-amber-700 dark:text-amber-300">{t('settings:statusMappingPending')}</span>}
-          {dirty && <button type="button" onClick={() => { setDraft(server); setError('') }} className="rounded-lg bg-muted px-3 py-1.5 text-sm">{t('settings:statusMappingDiscard')}</button>}
-          <button type="button" disabled={!dirty || saving} onClick={() => void requestSave()} className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{t('settings:statusMappingSave')}</button>
-        </div>
-      )}
-      {confirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setConfirm(null)} />
-          <div role="dialog" aria-modal="true" aria-label={t('settings:statusMappingConfirmTitle')} className="relative w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl">
-            <h3 className="mb-2 font-semibold text-foreground">{t('settings:statusMappingConfirmTitle')}</h3>
-            {confirm.warnings.length > 0 && <>
-              <p className="mb-2 text-sm text-muted-foreground">{t('settings:statusMappingConfirmWarnings')}</p>
-              <ul className="mb-3 space-y-1">{confirm.warnings.map((issue, index) => <li key={index} className="flex gap-1.5 text-xs text-amber-800 dark:text-amber-200"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />{mappingIssueText(issue, ordered, t)}</li>)}</ul>
-            </>}
-            {confirm.relocatedCount > 0 && <>
-              <p className="mb-1 text-sm text-foreground">{t('settings:statusMappingRelocations', { count: confirm.relocatedCount })}</p>
-              <ul className="mb-3 space-y-0.5">{confirm.relocations.map((relocation, index) => <li key={index} className="text-xs text-muted-foreground">{t('settings:statusMappingRelocationLine', { status: t(`common:status.${relocation.status}`, { defaultValue: relocation.status }), from: columnName(relocation.fromColumnId), to: columnName(relocation.toColumnId), count: relocation.count })}</li>)}</ul>
-            </>}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setConfirm(null)} className="rounded-lg bg-muted px-3 py-1.5 text-sm">{t('common:cancel')}</button>
-              <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{confirm.warnings.length > 0 ? t('settings:statusMappingConfirmSave') : t('settings:statusMappingConfirmPlain')}</button>
-            </div>
-          </div>
+        <div className="mt-3 flex min-h-6 flex-wrap items-center gap-2 text-xs" aria-live="polite">
+          {saving && <span data-mapping-saving className="inline-flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{t('settings:statusMappingSaving')}</span>}
+          {!saving && notice && <span role="status" className="text-emerald-700 dark:text-emerald-300">{notice}</span>}
+          {!saving && undo && (
+            <button type="button" onClick={() => commit(undo, draftRef.current, true)} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-primary hover:bg-primary/10">
+              <Undo2 className="h-3.5 w-3.5" aria-hidden />{t('settings:statusMappingUndo')}
+            </button>
+          )}
+          {error && <span role="alert" className="text-destructive">{error}</span>}
         </div>
       )}
     </div>

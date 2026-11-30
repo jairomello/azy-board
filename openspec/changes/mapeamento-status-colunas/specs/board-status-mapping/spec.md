@@ -42,30 +42,34 @@ O sistema SHALL diagnosticar o mapeamento com alertas que não bloqueiam a grava
 
 #### Scenario: Em homologação no Backlog
 - **WHEN** admin coloca `IN_HOMOLOGATION` na coluna Backlog junto de `NOT_STARTED`
-- **THEN** a prévia e a tela mostram o alerta `MIXED_CATEGORY` para o Backlog, e o admin pode salvar assim mesmo depois de confirmar
+- **THEN** a prévia e a tela mostram o alerta `MIXED_CATEGORY` para o Backlog, e o mapeamento é gravado mesmo assim
 
 #### Scenario: Mapeamento padrão coerente
 - **WHEN** o diagnóstico roda nas 5 colunas padrão de um projeto novo
 - **THEN** não há alertas e os 7 status estão mapeados
 
 ### Requirement: Editor "Colunas e status" nas configurações do projeto
-No modo `MAPPED`, as configurações do projeto SHALL ter um único editor "Colunas e status", no lugar da lista de colunas, para que colunas e status não sejam editados em duas telas. O editor SHALL mostrar, como no Jira, o painel "Status não mapeados" à esquerda e as colunas na ordem do board, com os status em cartões coloridos pela categoria. O admin SHALL arrastar um status (ponteiro ou teclado) entre colunas e o painel de não mapeados; um status levado a uma coluna sai de onde estava, e o primeiro status de cada coluna é o padrão (pode ser reordenado pelo arrasto ou pela ação "tornar padrão"). No mesmo editor, o admin SHALL criar coluna (só com o nome; ela nasce sem status), renomear, excluir e ajustar o peso; essas ações gravam na hora, e o mapeamento em edição SHALL ser preservado e conciliado quando as colunas mudam. Os alertas SHALL ser calculados ao vivo com a mesma função do servidor. Salvar SHALL pedir a prévia e, se houver alertas ou cards a realocar, pedir confirmação ("Salvar mesmo assim"). No modo `LEGACY`, a seção "Colunas" SHALL continuar como antes e apenas informar que o projeto usa o modo clássico, sem editor de mapeamento.
+No modo `MAPPED`, as configurações do projeto SHALL ter um único editor "Colunas e status", no lugar da lista de colunas, para que colunas e status não sejam editados em duas telas. O editor SHALL mostrar, como no Jira, o painel "Status não mapeados" à esquerda e as colunas na ordem do board, com os status em cartões coloridos pela categoria. O admin SHALL arrastar um status (ponteiro ou teclado) entre colunas e o painel de não mapeados; um status levado a uma coluna sai de onde estava, e o primeiro status de cada coluna é o padrão (pode ser reordenado pelo arrasto ou pela ação "tornar padrão"). No mesmo editor, o admin SHALL criar coluna (só com o nome; ela nasce sem status), renomear, excluir e ajustar o peso; essas ações gravam na hora. Como no Jira, cada soltura de status (e cada "tornar padrão") SHALL gravar o mapeamento na hora, sem botão de salvar, e o editor SHALL oferecer "Desfazer", que grava o mapeamento anterior; se a gravação falhar, o editor SHALL voltar ao mapeamento do servidor e mostrar o erro. Uma mudança de colunas que chega enquanto a gravação está em andamento SHALL ser conciliada sem desfazer o que foi movido. Os alertas SHALL ser calculados ao vivo com a mesma função do servidor e não bloqueiam a gravação. Depois de mudar colunas ou o mapeamento nas configurações, o board SHALL mostrar as colunas e zonas novas ao ser aberto, sem esperar a validade do cache. No modo `LEGACY`, a seção "Colunas" SHALL continuar como antes e apenas informar que o projeto usa o modo clássico, sem editor de mapeamento.
 
 #### Scenario: Arrastar status para outra coluna
 - **WHEN** admin arrasta "Em homologação" para a coluna Backlog
-- **THEN** o status sai da coluna anterior, entra no Backlog e o editor mostra o alerta de categorias misturadas
+- **THEN** o status sai da coluna anterior, entra no Backlog, o mapeamento é gravado e o editor mostra o alerta de categorias misturadas
 
 #### Scenario: Status levado ao painel de não mapeados
 - **WHEN** admin arrasta um status para "Status não mapeados"
 - **THEN** o status sai de todas as colunas e o editor mostra o alerta de status sem coluna
 
-#### Scenario: Salvar com alerta pede confirmação
-- **WHEN** admin salva um mapeamento com alerta
-- **THEN** a tela mostra os alertas e os cards a realocar e só grava se o admin confirmar
+#### Scenario: Desfazer a última mudança
+- **WHEN** admin solta um status e seleciona "Desfazer"
+- **THEN** o mapeamento anterior é gravado de novo e os cards realocados voltam à coluna do status
 
-#### Scenario: Mudança de coluna não descarta o mapeamento em edição
-- **WHEN** com o mapeamento ainda não salvo, a lista de colunas muda (peso, nome, coluna criada ou excluída)
-- **THEN** o rascunho é mantido; os status da coluna excluída vão para "Status não mapeados"
+#### Scenario: Coluna nova recebe status e o board a usa
+- **WHEN** admin cria uma coluna, arrasta um status para ela e abre o board
+- **THEN** o board mostra a coluna, e o card arrastado para ela recebe o status mapeado
+
+#### Scenario: Mudança de coluna durante a gravação
+- **WHEN** a lista de colunas muda (peso, nome, coluna criada ou excluída) enquanto o mapeamento é gravado
+- **THEN** o editor mantém o que foi movido; os status da coluna excluída vão para "Status não mapeados"
 
 #### Scenario: Projeto clássico nas configurações
 - **WHEN** admin abre a seção "Colunas" num projeto `LEGACY`

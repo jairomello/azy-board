@@ -25,8 +25,8 @@ Concluído à direita.
   Jira: status não mapeados à esquerda, colunas na ordem do board e status arrastados entre
   elas, com criação, renomeação, exclusão e peso de coluna no mesmo lugar (sem duas telas
   editando o mesmo dado). Alertas ao vivo que não bloqueiam (categoria misturada, ordem das
-  categorias, status sem coluna, coluna sem status) e confirmação para salvar com alertas.
-  Gravar realoca os cards na mesma transação.
+  categorias, status sem coluna, coluna sem status). Como no Jira, cada soltura grava na
+  hora, com "Desfazer"; gravar realoca os cards na mesma transação.
 - No modo mapeado, status e coluna se reconciliam pelo mapeamento em todos os caminhos:
   modal, árvore, REST, lote, MCP, claim, release, `complete_task` e board.md.
 - Arrasto com zonas por status (como no Jira), nas lanes e no unificado; alerta no card

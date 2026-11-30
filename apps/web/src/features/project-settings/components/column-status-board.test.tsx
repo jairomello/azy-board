@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import i18n from '../../../i18n'
 import { ColumnStatusBoard } from './ColumnStatusBoard'
 import { OrganizationSettingsSections } from './OrganizationSettingsSections'
-import type { StatusMappingEntry, StatusMappingPreview } from './statusMappingText'
+import type { StatusMappingEntry } from './statusMappingText'
 import type { Column } from '../model/types'
 import { UNMAPPED_CONTAINER, moveStatus, reconcileDraft, unmappedStatuses, type MappingDraft } from '../model/statusMappingDraft'
 
@@ -17,12 +17,11 @@ const mappedColumns = (): Column[] => [
   { id: 'c-homolog', name: 'Em homologação', baseStatus: 'IN_HOMOLOGATION', position: 3, statuses: ['IN_HOMOLOGATION'] },
   { id: 'c-done', name: 'Concluídas', baseStatus: 'DONE', position: 4, statuses: ['DONE', 'CANCELLED'] },
 ]
-const noPreview: StatusMappingPreview = { errors: [], warnings: [], relocations: [], relocatedCount: 0 }
 
 function boardProps(overrides: Partial<React.ComponentProps<typeof ColumnStatusBoard>> = {}): React.ComponentProps<typeof ColumnStatusBoard> {
   return {
     columns: mappedColumns(), isAdmin: true, derivedWeights: new Map(),
-    onPreview: async () => noPreview, onSave: async () => ({ relocatedCount: 0 }),
+    onSave: async () => ({ relocatedCount: 0 }),
     onCreateColumn: async () => {}, onRenameColumn: async () => {}, onRequestDeleteColumn: () => {}, onUpdateColumnWeight: async () => {},
     ...overrides,
   }
@@ -62,58 +61,53 @@ describe('editor Colunas e status', () => {
     expect(screen.getByText('Todos os status estão mapeados.')).toBeTruthy()
     expect(cardsIn('c-fazendo')).toEqual(['IN_PROGRESS', 'BLOCKED'])
     expect(screen.getByText('Mapeamento coerente, sem alertas.')).toBeTruthy()
-    // Sem alterações, não há o que salvar.
-    expect((screen.getByRole('button', { name: 'Salvar mapeamento' }) as HTMLButtonElement).disabled).toBe(true)
+    // Como no Jira, não há botão de salvar: cada soltura grava na hora.
+    expect(screen.queryByRole('button', { name: /Salvar/ })).toBeNull()
   })
 
-  test('tornar padrão reordena a coluna e salvar envia o mapeamento depois da prévia', async () => {
-    const user = userEvent.setup()
-    const previews: StatusMappingEntry[][] = []
-    const saves: StatusMappingEntry[][] = []
-    render(<ColumnStatusBoard {...boardProps({
-      onPreview: async mapping => { previews.push(mapping); return noPreview },
-      onSave: async mapping => { saves.push(mapping); return { relocatedCount: 0 } },
-    })} />)
-    await user.click(screen.getByRole('button', { name: 'Tornar Bloqueada o status padrão' }))
-    expect(cardsIn('c-fazendo')).toEqual(['BLOCKED', 'IN_PROGRESS'])
-    expect(screen.getByText('Há alterações de mapeamento não salvas.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Salvar mapeamento' }))
-    expect(previews[0]!.find(entry => entry.columnId === 'c-fazendo')?.statuses).toEqual(['BLOCKED', 'IN_PROGRESS'])
-    await user.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect(saves).toHaveLength(1)
-  })
-
-  test('prévia com alertas pede confirmação e informa os cards realocados', async () => {
+  test('tornar padrão grava na hora e "Desfazer" grava o mapeamento anterior', async () => {
     const user = userEvent.setup()
     const saves: StatusMappingEntry[][] = []
-    const preview: StatusMappingPreview = {
-      errors: [],
-      warnings: [{ code: 'MIXED_CATEGORY', columnId: 'c-fazendo', categories: ['IN_PROGRESS', 'DONE'] }],
-      relocations: [{ status: 'BLOCKED', fromColumnId: 'c-fazendo', toColumnId: 'c-fazendo', count: 2 }],
-      relocatedCount: 2,
-    }
-    render(<ColumnStatusBoard {...boardProps({ onPreview: async () => preview, onSave: async mapping => { saves.push(mapping); return { relocatedCount: 2 } } })} />)
+    render(<ColumnStatusBoard {...boardProps({ onSave: async mapping => { saves.push(mapping); return { relocatedCount: 2 } } })} />)
     await user.click(screen.getByRole('button', { name: 'Tornar Bloqueada o status padrão' }))
-    await user.click(screen.getByRole('button', { name: 'Salvar mapeamento' }))
-    expect(saves).toHaveLength(0)
-    expect(screen.getByText('Cards que mudarão de coluna: 2')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Salvar mesmo assim' }))
+    expect(cardsIn('c-fazendo')).toEqual(['BLOCKED', 'IN_PROGRESS'])
     expect(saves).toHaveLength(1)
-    expect(screen.getByText('Mapeamento salvo. Cards realocados: 2.')).toBeTruthy()
+    expect(saves[0]!.find(entry => entry.columnId === 'c-fazendo')?.statuses).toEqual(['BLOCKED', 'IN_PROGRESS'])
+    expect(await screen.findByText('Mapeamento salvo. Cards realocados: 2.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Desfazer' }))
+    expect(saves).toHaveLength(2)
+    expect(saves[1]!.find(entry => entry.columnId === 'c-fazendo')?.statuses).toEqual(['IN_PROGRESS', 'BLOCKED'])
+    expect(cardsIn('c-fazendo')).toEqual(['IN_PROGRESS', 'BLOCKED'])
+    expect(await screen.findByText('Alteração desfeita.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
   })
 
-  test('mudança nas colunas (ex.: peso) não descarta o rascunho não salvo', async () => {
+  test('falha ao gravar volta ao mapeamento do servidor e mostra o erro', async () => {
     const user = userEvent.setup()
-    const view = render(<ColumnStatusBoard {...boardProps()} />)
+    render(<ColumnStatusBoard {...boardProps({ onSave: async () => { throw new Error('Sem conexão') } })} />)
     await user.click(screen.getByRole('button', { name: 'Tornar Bloqueada o status padrão' }))
-    // Refetch das colunas com o mesmo mapeamento e outro peso: o rascunho fica.
-    view.rerender(<ColumnStatusBoard {...boardProps({ columns: mappedColumns().map(column => ({ ...column, progressWeight: 10 })) })} />)
+    expect((await screen.findByRole('alert')).textContent).toBe('Sem conexão')
+    expect(cardsIn('c-fazendo')).toEqual(['IN_PROGRESS', 'BLOCKED'])
+  })
+
+  test('mudança nas colunas durante a gravação não desfaz o que foi movido', async () => {
+    const user = userEvent.setup()
+    let finish: () => void = () => {}
+    const pending = new Promise<{ relocatedCount: number }>(resolve => { finish = () => resolve({ relocatedCount: 0 }) })
+    const props = boardProps({ onSave: () => pending })
+    const view = render(<ColumnStatusBoard {...props} />)
+    await user.click(screen.getByRole('button', { name: 'Tornar Bloqueada o status padrão' }))
+    expect(document.querySelector('[data-mapping-saving]')).toBeTruthy()
+    // Refetch das colunas (ex.: peso) antes de a gravação terminar: a tela mantém a mudança.
+    view.rerender(<ColumnStatusBoard {...props} columns={mappedColumns().map(column => ({ ...column, progressWeight: 10 }))} />)
     expect(cardsIn('c-fazendo')).toEqual(['BLOCKED', 'IN_PROGRESS'])
-    // Coluna excluída no servidor: os status dela vão para "não mapeados", e o rascunho continua.
-    view.rerender(<ColumnStatusBoard {...boardProps({ columns: mappedColumns().filter(column => column.id !== 'c-done') })} />)
+    // Coluna excluída no servidor: os status dela vão para "não mapeados".
+    view.rerender(<ColumnStatusBoard {...props} columns={mappedColumns().filter(column => column.id !== 'c-done')} />)
     expect(cardsIn('c-fazendo')).toEqual(['BLOCKED', 'IN_PROGRESS'])
     expect(cardsIn(UNMAPPED_CONTAINER)).toEqual(['DONE', 'CANCELLED'])
     expect(document.querySelector('[data-mapping-warning="UNMAPPED_STATUS"]')).toBeTruthy()
+    finish()
+    expect(await screen.findByText('Mapeamento salvo. Cards realocados: 0.')).toBeTruthy()
   })
 
   test('coluna nova é criada só com o nome', async () => {
@@ -140,7 +134,7 @@ describe('seção Colunas nas configurações', () => {
     openSections: new Set(['columns']), onToggleSection: () => {},
     onCreateColumn: async () => {}, onRenameColumn: async () => {}, onDeleteColumn: async () => {},
     onUpdateColumnWeight: async () => {}, onUpdateColumnStatus: async () => {},
-    onPreviewStatusMapping: async () => noPreview, onSaveStatusMapping: async () => ({ relocatedCount: 0 }),
+    onSaveStatusMapping: async () => ({ relocatedCount: 0 }),
     onCreateSquad: async () => {}, onRenameSquad: async () => {}, onDeleteSquad: async () => {},
     onAddMembers: async () => ({ ok: true, created: [], skipped: [], invalid: [] }), onEditMember: async () => {}, onRemoveMember: async () => {},
     onCreateCostCenter: async () => {}, onEditCostCenter: async () => {}, onDeleteCostCenter: async () => {},

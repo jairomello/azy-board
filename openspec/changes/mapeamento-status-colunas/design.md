@@ -24,8 +24,11 @@ status, a coluna se divide em uma seção por status.
 4. **Status sem coluna continua visível.** Diferente do Jira, o card não some: fica na
    coluna atual com alerta, e as configurações mostram quantos cards há em cada status
    sem coluna.
-5. **Alertas não bloqueiam.** O admin pode deixar um mapeamento "errado" de propósito;
-   salvar com alertas pede confirmação.
+5. **Alertas não bloqueiam.** O admin pode deixar um mapeamento "errado" de propósito.
+   Como no Jira, cada soltura no editor grava na hora, com "Desfazer" no lugar de uma
+   confirmação: um botão "Salvar" separado deixava o mapeamento só no rascunho (o board
+   não recebia a coluna nova) e era inconsistente com as ações de coluna, que já gravam
+   na hora. A prévia (`/status-mapping/preview`) continua na API para integrações.
 6. **Armazenamento.** Em vez de uma tabela nova, `columns.statuses` guarda um array JSON
    (nulo = coluna clássica). Excluir uma coluna deixa os status dela sem coluna, como no
    Jira, sem precisar de cascata. `baseStatus` continua existindo como status padrão,

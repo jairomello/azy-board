@@ -7,7 +7,7 @@ import { columnStatuses, resolveColumnProgressWeights, type ColumnBaseStatus, ty
 import { ColumnWeightControl } from './ColumnWeightControl'
 import { ColumnStatusBoard } from './ColumnStatusBoard'
 import { LegacyMappingNotice } from './LegacyMappingNotice'
-import type { StatusMappingEntry, StatusMappingPreview } from './statusMappingText'
+import type { StatusMappingEntry } from './statusMappingText'
 
 // Diálogo de membro só abre por clique (Adicionar/Editar): fica fora do chunk
 // SettingsPage e é baixado quando aberto.
@@ -24,7 +24,6 @@ interface Props {
   onUpdateColumnStatus: (id: string, status: ColumnBaseStatus) => Promise<void>
   /** Mapeamento status → coluna: LEGACY (clássico) ou MAPPED (projetos novos). */
   statusMappingMode?: StatusMappingMode
-  onPreviewStatusMapping?: (mapping: StatusMappingEntry[]) => Promise<StatusMappingPreview>
   onSaveStatusMapping?: (mapping: StatusMappingEntry[]) => Promise<{ relocatedCount: number }>
   onCreateSquad: (name: string) => Promise<void>; onRenameSquad: (id: string, name: string) => Promise<void>; onDeleteSquad: (squad: Squad) => Promise<void>
   onAddMembers: (members: MemberBatchEntry[]) => Promise<MemberBatchResult>; onEditMember: (member: Member, role: string, squadId: string) => Promise<void>; onRemoveMember: (member: Member) => Promise<void>
@@ -48,7 +47,7 @@ export function OrganizationSettingsSections(props: Props) {
   }))), [props.columns])
   // Modo mapeado: colunas e status ficam num único editor (estilo Jira), sem o select de
   // status base da lista clássica, para que as duas telas não disputem o mesmo dado.
-  const mapped = props.statusMappingMode === 'MAPPED' && !!props.onPreviewStatusMapping && !!props.onSaveStatusMapping
+  const mapped = props.statusMappingMode === 'MAPPED' && !!props.onSaveStatusMapping
 
   return <>
     <AccordionSection id="columns" title={mapped ? t('settings:columnsAndStatuses') : t('settings:columns')} {...section('columns')}>
@@ -57,7 +56,6 @@ export function OrganizationSettingsSections(props: Props) {
           columns={props.columns}
           isAdmin={props.isAdmin}
           derivedWeights={derivedWeights}
-          onPreview={props.onPreviewStatusMapping!}
           onSave={props.onSaveStatusMapping!}
           onCreateColumn={name => props.onCreateColumn(name)}
           onRenameColumn={props.onRenameColumn}

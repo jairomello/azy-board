@@ -297,33 +297,49 @@ export const journeys: Journey[] = [
       await createProject(page, 'Projeto Mapeamento E2E', 'SIMPLE')
       await openBoardOf(page, 'Projeto Mapeamento E2E')
       const projectId = projectIdFromUrl(page)
+      await addCardToFirstColumn(page, 'Card Mapeamento E2E')
       const backlog = (await fetchColumns(page, projectId)).find(column => column.name === 'Backlog')
       assert(backlog, 'coluna Backlog não encontrada')
       await openSettings(page)
       await page.getByRole('button', { name: 'Colunas e status', exact: true }).click()
       await page.locator('[data-column-status-board]').waitFor({ timeout: 15_000 })
+      const statusesOf = async (columnId: string) => (await fetchColumns(page, projectId)).find(column => column.id === columnId)?.statuses?.join(',')
 
-      // Retry da jornada: o mapeamento pode já ter sido salvo na tentativa anterior.
-      if (!(await fetchColumns(page, projectId)).find(column => column.id === backlog!.id)?.statuses?.includes('IN_HOMOLOGATION')) {
-        // Em homologação no Backlog: o editor alerta (categorias misturadas, coluna vazia)
-        // e salvar pede confirmação, mas não bloqueia.
-        await dragStatusTo(page, 'IN_HOMOLOGATION', backlog!.id)
-        await page.locator(`[data-status-container="${backlog!.id}"] [data-status-card="IN_HOMOLOGATION"]`).waitFor({ timeout: 10_000 })
-        await page.locator('[data-mapping-warning="MIXED_CATEGORY"]').first().waitFor({ timeout: 10_000 })
-        await page.getByRole('button', { name: 'Salvar mapeamento' }).click()
-        await page.getByRole('button', { name: 'Salvar mesmo assim' }).click()
+      // Coluna nova pelo editor: nasce sem status.
+      let review = (await fetchColumns(page, projectId)).find(column => column.name === 'Revisão E2E')
+      if (!review) {
+        await page.getByRole('textbox', { name: 'Nome da coluna' }).fill('Revisão E2E')
+        await page.getByRole('button', { name: 'Nova coluna' }).click()
+        await waitFor(async () => Boolean(review = (await fetchColumns(page, projectId)).find(column => column.name === 'Revisão E2E')), 'coluna Revisão E2E criada')
       }
-      await waitFor(async () => {
-        const saved = (await fetchColumns(page, projectId)).find(column => column.id === backlog!.id)
-        return saved?.statuses?.join(',') === 'NOT_STARTED,IN_HOMOLOGATION'
-      }, 'Backlog com Não iniciada e Em homologação')
+      await page.locator(`[data-status-container="${review!.id}"]`).waitFor({ timeout: 10_000 })
 
-      // Levar ao painel de não mapeados tira o status de todas as colunas.
+      // Como no Jira, soltar grava na hora: Em homologação no Backlog alerta (categorias
+      // misturadas), mas não bloqueia.
+      await dragStatusTo(page, 'IN_HOMOLOGATION', backlog!.id)
+      await page.locator('[data-mapping-warning="MIXED_CATEGORY"]').first().waitFor({ timeout: 10_000 })
+      await waitFor(async () => await statusesOf(backlog!.id) === 'NOT_STARTED,IN_HOMOLOGATION', 'Backlog gravado com Não iniciada e Em homologação')
+
+      // Levar ao painel de não mapeados também grava; "Desfazer" devolve o status à coluna.
       await dragStatusTo(page, 'CANCELLED', '__unmapped__')
-      await page.locator('[data-status-container="__unmapped__"] [data-status-card="CANCELLED"]').waitFor({ timeout: 10_000 })
       await page.locator('[data-mapping-warning="UNMAPPED_STATUS"]').first().waitFor({ timeout: 10_000 })
-      await page.getByRole('button', { name: 'Descartar alterações' }).click()
-      await page.locator('[data-status-container="__unmapped__"] [data-status-card="CANCELLED"]').waitFor({ state: 'detached', timeout: 10_000 })
+      await waitFor(async () => !(await fetchColumns(page, projectId)).some(column => column.statuses?.includes('CANCELLED')), 'Cancelada sem coluna')
+      await page.getByRole('button', { name: 'Desfazer' }).click()
+      await waitFor(async () => (await fetchColumns(page, projectId)).some(column => column.statuses?.includes('CANCELLED')), 'Cancelada de volta à coluna')
+
+      // Status levado à coluna nova: o board (aberto logo em seguida, sem recarregar a
+      // página) já aceita o card nela, com o status mapeado.
+      await dragStatusTo(page, 'PLANNED', review!.id)
+      await waitFor(async () => await statusesOf(review!.id) === 'PLANNED', 'Revisão E2E gravada com Planejada')
+      // Navegação dentro do app (sem recarregar), para usar o cache do board.
+      await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')) }, `/projects/${projectId}/board`)
+      await page.waitForURL('**/board', { timeout: 15_000 })
+      await page.getByText('Revisão E2E', { exact: true }).first().waitFor({ timeout: 15_000 })
+      await dragCardToColumn(page, 'Card Mapeamento E2E', 'Revisão E2E')
+      await waitFor(async () => {
+        const card = (await fetchItems(page, projectId)).find(item => item.title === 'Card Mapeamento E2E')
+        return card?.columnId === review!.id && card?.status === 'PLANNED'
+      }, 'card na coluna Revisão E2E com status Planejada')
     },
   },
   {
