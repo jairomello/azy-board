@@ -69,7 +69,7 @@ export function LegacyConversionDialog({ columns, onLoad, onConvert, onClose }: 
       <div role="dialog" aria-modal="true" aria-labelledby="legacy-conversion-title" data-legacy-conversion className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-xl border border-border bg-card shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <h3 id="legacy-conversion-title" className="font-semibold text-foreground">{t('settings:statusMappingConvertTitle')}</h3>
-          <button type="button" onClick={onClose} disabled={converting} aria-label={t('common:cancel')} className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={onClose} disabled={converting} aria-label={t('common:close')} className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-3 overflow-y-auto px-5 py-4 text-sm">
           <p className="text-muted-foreground">{t('settings:statusMappingConvertIntro')}</p>
