@@ -35,5 +35,5 @@ Board ref: a definir (card do Azy Board da feature de mapeamento de status).
 ## 6. Verificação
 
 - [x] 6.1 `bun run check`, `bun run openspec:validate` e `bun run check:docs`.
-- [ ] 6.2 Validação local do Lincoln antes de qualquer push/PR.
-- [ ] 6.3 Depois do merge: `bunx openspec archive mapeamento-status-colunas --yes`.
+- [x] 6.2 Validação local do Lincoln antes de qualquer push/PR.
+- [x] 6.3 Arquivar a change no próprio PR (`bunx openspec archive mapeamento-status-colunas --yes`), para não exigir um PR só de arquivamento.

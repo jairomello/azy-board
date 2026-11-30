@@ -139,7 +139,7 @@ O sistema SHALL persistir a mudança de coluna de um card ao soltar no destino v
 
 #### Scenario: Card fixado na nova coluna após drop
 - **WHEN** usuário arrasta card de uma coluna e solta em outra
-- **THEN** card aparece na coluna destino e o status base da coluna é aplicado via `PATCH /items/:id/move`
+- **THEN** card aparece na coluna destino e o status resolvido pela coluna (status base no modo clássico; zona, status aceito ou padrão no modo mapeado) é aplicado via `PATCH /items/:id/move`
 
 #### Scenario: Posição escolhida na coluna de destino
 - **WHEN** usuário move um card para outra coluna soltando entre dois cards
@@ -153,8 +153,16 @@ O sistema SHALL persistir a mudança de coluna de um card ao soltar no destino v
 - **WHEN** chamada à API de move ou de reorder falha após o drop
 - **THEN** card retorna visualmente para a coluna e a posição originais, as posições dos demais cards da coluna de destino são restauradas e mensagem de erro é exibida
 
+#### Scenario: Zonas por status durante o arrasto
+- **WHEN** num projeto `MAPPED` usuário arrasta um card sobre uma coluna com mais de um status, nas lanes ou no unificado
+- **THEN** a coluna se divide em uma zona por status, com o nome e a cor da categoria, e soltar numa zona envia `PATCH /items/:id/move` com `columnId` e `status` da zona
+
+#### Scenario: Coluna sem status não recebe cards
+- **WHEN** num projeto `MAPPED` usuário solta um card numa coluna sem status
+- **THEN** o board não envia o move, mantém o card na origem e explica que a coluna não recebe cards
+
 ### Requirement: Colunas customizáveis por projeto
-O sistema SHALL permitir que administradores criem, renomeiem, reordenem e excluam colunas do board de um projeto. O status base de uma coluna SHALL ser um de `NOT_STARTED`, `PLANNED`, `IN_PROGRESS`, `IN_HOMOLOGATION`, `BLOCKED`, `DONE`, `CANCELLED`; `ARCHIVED` NÃO SHALL ser status base de coluna.
+O sistema SHALL permitir que administradores criem, renomeiem, reordenem e excluam colunas do board de um projeto. O status base de uma coluna SHALL ser um de `NOT_STARTED`, `PLANNED`, `IN_PROGRESS`, `IN_HOMOLOGATION`, `BLOCKED`, `DONE`, `CANCELLED`; `ARCHIVED` NÃO SHALL ser status base de coluna. Em projeto `MAPPED`, o status base SHALL ser o status padrão da coluna, sempre um dos status mapeados nela; trocá-lo SHALL apenas reordenar a lista de status da coluna, sem alterar os cards, e uma coluna nova SHALL receber o status pedido só quando ele ainda não tiver coluna (senão nasce sem status).
 
 #### Scenario: Criação de coluna com mapeamento de status
 - **WHEN** admin cria coluna informando nome e status base
@@ -187,6 +195,18 @@ O sistema SHALL permitir que administradores criem, renomeiem, reordenem e exclu
 #### Scenario: Exclusão de coluna com cards
 - **WHEN** admin tenta excluir coluna que contém cards
 - **THEN** sistema solicita confirmação e move os cards para coluna especificada antes de excluir
+
+#### Scenario: Status padrão de coluna mapeada
+- **WHEN** num projeto `MAPPED` admin troca o status base de "Fazendo" para `BLOCKED`, que já está na coluna
+- **THEN** `BLOCKED` vira o status padrão, a lista da coluna é reordenada e os cards da coluna mantêm seus status
+
+#### Scenario: Status padrão fora da coluna mapeada
+- **WHEN** num projeto `MAPPED` admin tenta definir como status base um status que não está na coluna
+- **THEN** o sistema recusa com `STATUS_NOT_IN_COLUMN`
+
+#### Scenario: Coluna nova em projeto mapeado
+- **WHEN** num projeto `MAPPED` admin cria uma coluna só com o nome, ou com um status que já está em outra coluna
+- **THEN** a coluna é criada sem status e o admin arrasta os status para ela no editor "Colunas e status"
 
 ### Requirement: Toggle de visualização subtasks no board
 O sistema SHALL oferecer toggle para alternar entre o primeiro nível operacional abaixo de cada STORY e os items TASK/BUG folha descendentes.
