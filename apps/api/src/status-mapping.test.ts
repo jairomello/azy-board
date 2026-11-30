@@ -150,6 +150,16 @@ describe('projeto existente (LEGACY) não muda', () => {
     expect(moved.status).toBe(422)
     expect(errorCode(moved.body)).toBe('STATUS_NOT_IN_COLUMN')
   })
+
+  test('coluna criada sem status usa Não iniciada, como antes', async () => {
+    const created = await request(`/projects/${projectId}/columns`, adminSession, {
+      method: 'POST', body: JSON.stringify({ name: 'Sem status informado' }),
+    })
+    expect(created.status).toBe(201)
+    const column = await created.json() as ColumnResponse & { baseStatus: string }
+    expect(column.baseStatus).toBe('NOT_STARTED')
+    expect(column.statuses ?? null).toBeNull()
+  })
 })
 
 describe('projeto novo (MAPPED)', () => {
@@ -320,5 +330,13 @@ describe('projeto novo (MAPPED)', () => {
       method: 'POST', body: JSON.stringify({ name: 'Canceladas', baseStatus: 'CANCELLED' }),
     })
     expect((await free.json() as ColumnResponse).statuses).toEqual(['CANCELLED'])
+  })
+
+  test('coluna nova sem status pedido nasce vazia (o admin arrasta os status no editor)', async () => {
+    const created = await request(`/projects/${projectId}/columns`, adminSession, {
+      method: 'POST', body: JSON.stringify({ name: 'Revisão' }),
+    })
+    expect(created.status).toBe(201)
+    expect((await created.json() as ColumnResponse).statuses).toEqual([])
   })
 })

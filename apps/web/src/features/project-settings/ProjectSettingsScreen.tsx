@@ -15,7 +15,7 @@ import { GeneralSettingsSections } from './components/GeneralSettingsSections'
 import { OrganizationSettingsSections } from './components/OrganizationSettingsSections'
 import { DeliverySettingsSections } from './components/DeliverySettingsSections'
 import { IntegrationSettingsSections } from './components/IntegrationSettingsSections'
-import type { StatusMappingEntry, StatusMappingPreview } from './components/StatusMappingSection'
+import type { StatusMappingEntry, StatusMappingPreview } from './components/statusMappingText'
 
 export type { ProjectVersion } from './model/types'
 
@@ -33,7 +33,7 @@ export default function ProjectSettingsScreen() {
   const [pendingCollapse, setPendingCollapse] = useState<'hideModules' | 'hideEpics' | null>(null)
   const [savingCollapse, setSavingCollapse] = useState(false); const [collapseError, setCollapseError] = useState('')
   const [savingBoardMode, setSavingBoardMode] = useState(false); const [boardModeError, setBoardModeError] = useState(''); const [savingVisibility, setSavingVisibility] = useState(false); const [visibilityError, setVisibilityError] = useState(''); const [savingAdvancedChecklists, setSavingAdvancedChecklists] = useState(false); const [advancedChecklistsError, setAdvancedChecklistsError] = useState(''); const [savingPlanning, setSavingPlanning] = useState(false); const [planningError, setPlanningError] = useState('');   const [savingManager, setSavingManager] = useState(false); const [savingAppearance, setSavingAppearance] = useState(false); const [appearanceError, setAppearanceError] = useState('')
-  const allSectionIds = ['board-format', 'appearance', 'visibility', 'checklists', 'planning', 'columns', 'status-mapping', 'manager', 'members-squads', 'cost-centers', 'modules', 'sprints', 'versions']; const visibleSectionIds = (boardMode === 'HIERARCHICAL' && !hideModules) ? allSectionIds : allSectionIds.filter(id => id !== 'modules')
+  const allSectionIds = ['board-format', 'appearance', 'visibility', 'checklists', 'planning', 'columns', 'manager', 'members-squads', 'cost-centers', 'modules', 'sprints', 'versions']; const visibleSectionIds = (boardMode === 'HIERARCHICAL' && !hideModules) ? allSectionIds : allSectionIds.filter(id => id !== 'modules')
   const toggleSection = (id: string) => setOpenSections(previous => { const next = new Set(previous); next.has(id) ? next.delete(id) : next.add(id); return next })
 
   // Eventos do projeto invalidam a consulta da seção de Settings afetada.
@@ -53,7 +53,8 @@ export default function ProjectSettingsScreen() {
   async function saveManager() { if (!projectId) return; setSavingManager(true); try { const updated = await api.patch<SettingsProject>(`/projects/${projectId}`, { managerUserId: managerUserId || null }); data.applyProject(updated) } finally { setSavingManager(false) } }
   async function saveAppearance(next: { icon: string | null; color: string | null }) { if (!projectId || !isAdmin) return; setSavingAppearance(true); setAppearanceError(''); try { const updated = await api.patch<SettingsProject>(`/projects/${projectId}`, next); data.applyProject(updated) } catch (error) { setAppearanceError(error instanceof Error ? error.message : t('settings:projectAppearanceSaveError')) } finally { setSavingAppearance(false) } }
 
-  const createColumn = async (name: string, baseStatus: ColumnBaseStatus) => { await api.post<Column>(`/projects/${projectId}/columns`, { name, baseStatus }); await data.invalidate('columns') }
+  // Sem status (modo mapeado), a coluna nasce vazia e recebe status pelo arrasto no editor.
+  const createColumn = async (name: string, baseStatus?: ColumnBaseStatus) => { await api.post<Column>(`/projects/${projectId}/columns`, baseStatus ? { name, baseStatus } : { name }); await data.invalidate('columns') }
   const renameColumn = async (id: string, name: string) => { if (!name.trim()) return; await api.patch(`/projects/${projectId}/columns/${id}`, { name: name.trim() }); await data.invalidate('columns') }
   // `null` restaura o peso derivado do status base e da posição.
   const updateColumnWeight = async (id: string, progressWeight: number | null) => { await api.patch(`/projects/${projectId}/columns/${id}`, { progressWeight }); await data.invalidate('columns') }

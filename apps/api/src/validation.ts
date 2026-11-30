@@ -208,7 +208,8 @@ export const checklistItemSchema = z.object({ text: z.string().trim().min(1).max
 export const updateChecklistItemSchema = z.object({ text: z.string().trim().min(1).max(2_000).optional(), checked: z.boolean().optional(), position: z.number().int().min(0).optional(), ...advancedChecklistItemFields }).strict()
 // Peso de avanço por coluna: nulo limpa o valor explícito e volta ao derivado.
 const progressWeightSchema = z.number().int().min(0).max(100).nullable().optional()
-export const columnSchema = z.object({ name: z.string().trim().min(1).max(200), baseStatus: z.enum(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED']), progressWeight: progressWeightSchema }).strict()
+// `baseStatus` é opcional: sem ele, no modo mapeado a coluna nasce sem status; no clássico vale NOT_STARTED.
+export const columnSchema = z.object({ name: z.string().trim().min(1).max(200), baseStatus: z.enum(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED']).optional(), progressWeight: progressWeightSchema }).strict()
 export const updateColumnSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), baseStatus: z.enum(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED']).optional(), progressWeight: progressWeightSchema }).strict()
 export const reorderSchema = z.object({ order: z.array(z.string().min(1)).max(500) }).strict()
 // Mapeamento status → coluna (modo MAPPED): todas as colunas do projeto, cada uma com a

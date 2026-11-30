@@ -48,16 +48,28 @@ O sistema SHALL diagnosticar o mapeamento com alertas que não bloqueiam a grava
 - **WHEN** o diagnóstico roda nas 5 colunas padrão de um projeto novo
 - **THEN** não há alertas e os 7 status estão mapeados
 
-### Requirement: Seção "Status e colunas" nas configurações do projeto
-As configurações do projeto SHALL ter a seção "Status e colunas", logo após "Colunas". No modo `MAPPED`, o admin SHALL ver cada coluna com os status em chips coloridos pela categoria, tirar um status da coluna, tornar um status o padrão e adicionar status (um status vindo de outra coluna sai dela), além do painel "Status não mapeados". Os alertas SHALL ser calculados ao vivo com a mesma função do servidor. Salvar SHALL pedir a prévia e, se houver alertas ou cards a realocar, pedir confirmação ("Salvar mesmo assim"). No modo `LEGACY`, a seção SHALL apenas informar que o projeto usa o modo clássico, sem editor.
+### Requirement: Editor "Colunas e status" nas configurações do projeto
+No modo `MAPPED`, as configurações do projeto SHALL ter um único editor "Colunas e status", no lugar da lista de colunas, para que colunas e status não sejam editados em duas telas. O editor SHALL mostrar, como no Jira, o painel "Status não mapeados" à esquerda e as colunas na ordem do board, com os status em cartões coloridos pela categoria. O admin SHALL arrastar um status (ponteiro ou teclado) entre colunas e o painel de não mapeados; um status levado a uma coluna sai de onde estava, e o primeiro status de cada coluna é o padrão (pode ser reordenado pelo arrasto ou pela ação "tornar padrão"). No mesmo editor, o admin SHALL criar coluna (só com o nome; ela nasce sem status), renomear, excluir e ajustar o peso; essas ações gravam na hora, e o mapeamento em edição SHALL ser preservado e conciliado quando as colunas mudam. Os alertas SHALL ser calculados ao vivo com a mesma função do servidor. Salvar SHALL pedir a prévia e, se houver alertas ou cards a realocar, pedir confirmação ("Salvar mesmo assim"). No modo `LEGACY`, a seção "Colunas" SHALL continuar como antes e apenas informar que o projeto usa o modo clássico, sem editor de mapeamento.
+
+#### Scenario: Arrastar status para outra coluna
+- **WHEN** admin arrasta "Em homologação" para a coluna Backlog
+- **THEN** o status sai da coluna anterior, entra no Backlog e o editor mostra o alerta de categorias misturadas
+
+#### Scenario: Status levado ao painel de não mapeados
+- **WHEN** admin arrasta um status para "Status não mapeados"
+- **THEN** o status sai de todas as colunas e o editor mostra o alerta de status sem coluna
 
 #### Scenario: Salvar com alerta pede confirmação
 - **WHEN** admin salva um mapeamento com alerta
 - **THEN** a tela mostra os alertas e os cards a realocar e só grava se o admin confirmar
 
+#### Scenario: Mudança de coluna não descarta o mapeamento em edição
+- **WHEN** com o mapeamento ainda não salvo, a lista de colunas muda (peso, nome, coluna criada ou excluída)
+- **THEN** o rascunho é mantido; os status da coluna excluída vão para "Status não mapeados"
+
 #### Scenario: Projeto clássico nas configurações
-- **WHEN** admin abre a seção num projeto `LEGACY`
-- **THEN** a seção informa que nada foi alterado e não oferece edição
+- **WHEN** admin abre a seção "Colunas" num projeto `LEGACY`
+- **THEN** a seção mostra a lista de colunas de sempre com o aviso de modo clássico e não oferece o editor de mapeamento
 
 ### Requirement: Board respeita o mapeamento nas lanes e no unificado
 No modo `MAPPED`, o board SHALL aplicar o mapeamento tanto nas lanes quanto no kanban unificado. Durante o arrasto de card, cada coluna com mais de um status SHALL se dividir em uma zona por status e soltar numa zona SHALL definir o status; sem zona, o card SHALL manter o status aceito pela coluna ou receber o padrão. O card cujo status não pertence à coluna SHALL exibir alerta: "status diferente da coluna" quando o status tem outra coluna e "status sem coluna" quando não tem.

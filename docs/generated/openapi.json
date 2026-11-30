@@ -1318,8 +1318,7 @@
           }
         },
         "required": [
-          "name",
-          "baseStatus"
+          "name"
         ],
         "additionalProperties": false
       },

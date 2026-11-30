@@ -21,9 +21,12 @@ Concluído à direita.
   status, cada status fica em uma única coluna e o primeiro status é o padrão (`baseStatus`).
 - Projetos novos nascem com 5 colunas: Backlog (Não iniciado), A Fazer (Planejado),
   Fazendo (Em andamento e Bloqueado), Em homologação e Concluídas (Concluído e Cancelado).
-- Nova seção "Status e colunas" nas configurações, com alertas ao vivo que não bloqueiam
-  (categoria misturada, ordem das categorias, status sem coluna, coluna sem status) e
-  confirmação para salvar com alertas. Gravar realoca os cards na mesma transação.
+- No modo mapeado, a seção "Colunas" vira um único editor "Colunas e status" no estilo do
+  Jira: status não mapeados à esquerda, colunas na ordem do board e status arrastados entre
+  elas, com criação, renomeação, exclusão e peso de coluna no mesmo lugar (sem duas telas
+  editando o mesmo dado). Alertas ao vivo que não bloqueiam (categoria misturada, ordem das
+  categorias, status sem coluna, coluna sem status) e confirmação para salvar com alertas.
+  Gravar realoca os cards na mesma transação.
 - No modo mapeado, status e coluna se reconciliam pelo mapeamento em todos os caminhos:
   modal, árvore, REST, lote, MCP, claim, release, `complete_task` e board.md.
 - Arrasto com zonas por status (como no Jira), nas lanes e no unificado; alerta no card

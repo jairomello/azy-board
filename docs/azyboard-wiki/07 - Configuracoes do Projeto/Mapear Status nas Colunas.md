@@ -8,7 +8,7 @@ order: 2
 
 O mapeamento de status define quais status ficam em cada coluna do Board, da mesma forma que no Jira. Ele evita situações sem sentido, como um card na coluna **Backlog** com status **Em homologação**.
 
-Vale para projetos novos. Projetos criados antes do mapeamento continuam no **modo clássico** (um status base por coluna), sem nenhuma alteração.
+Vale para projetos novos. Projetos criados antes do mapeamento continuam no **modo clássico** (um status base por coluna), sem nenhuma alteração: a seção **Colunas** fica como antes, só com um aviso.
 
 ## Categorias de status
 
@@ -32,14 +32,16 @@ A convenção, também usada pelo Jira, é: colunas de **A fazer** à esquerda, 
 ## Onde configurar
 
 1. Abra o projeto e acesse **Configurações**.
-2. Abra a seção **Status e colunas**, logo depois de **Colunas**.
-3. Em cada coluna:
-   - use **Adicionar status…** para incluir um status (se ele estava em outra coluna, sai de lá);
-   - use a estrela para tornar um status o padrão;
-   - use o **×** para tirar o status da coluna.
-4. Selecione **Salvar mapeamento**.
+2. Abra a seção **Colunas e status**. Nos projetos mapeados, ela substitui a seção **Colunas**: colunas e status ficam num único editor, como no Jira.
+3. O editor mostra o painel **Status não mapeados** à esquerda e as colunas na ordem do Board. Então:
+   - arraste um status para a coluna em que ele deve aparecer (se ele estava em outra coluna, sai de lá);
+   - arraste um status para **Status não mapeados** para tirá-lo de todas as colunas;
+   - reordene os status dentro da coluna arrastando, ou use a estrela: o primeiro status é o **padrão**;
+   - pelo teclado, foque a alça do status, pressione espaço ou Enter, use as setas e pressione espaço ou Enter de novo.
+4. No mesmo editor, crie colunas (só com o nome; a coluna nasce sem status), renomeie, exclua e ajuste o peso. Essas ações gravam na hora e não descartam o mapeamento que você ainda está editando. Ao excluir uma coluna, os status dela ficam sem coluna.
+5. Selecione **Salvar mapeamento**.
 
-A seção mostra os **alertas** enquanto você edita. Eles não impedem salvar:
+O editor mostra os **alertas** enquanto você edita. Eles não impedem salvar:
 
 | Alerta | Quando aparece |
 |---|---|

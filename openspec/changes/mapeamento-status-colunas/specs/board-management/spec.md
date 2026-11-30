@@ -71,5 +71,5 @@ O sistema SHALL permitir que administradores criem, renomeiem, reordenem e exclu
 - **THEN** o sistema recusa com `STATUS_NOT_IN_COLUMN`
 
 #### Scenario: Coluna nova em projeto mapeado
-- **WHEN** num projeto `MAPPED` admin cria uma coluna com um status que já está em outra coluna
-- **THEN** a coluna é criada sem status e o admin a mapeia na seção "Status e colunas"
+- **WHEN** num projeto `MAPPED` admin cria uma coluna só com o nome, ou com um status que já está em outra coluna
+- **THEN** a coluna é criada sem status e o admin arrasta os status para ela no editor "Colunas e status"

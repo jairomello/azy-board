@@ -1,10 +1,13 @@
 import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
-import { Check, Network, Pencil, RotateCcw, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { Check, Network, Pencil, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { AccordionSection } from '../../../components/AccordionSection'
 import type { Column, CostCenter, Manager, Member, MemberBatchEntry, MemberBatchResult, Squad } from '../model/types'
 import { columnStatuses, resolveColumnProgressWeights, type ColumnBaseStatus, type StatusMappingMode } from '@azy-board/domain'
-import { StatusMappingSection, type StatusMappingEntry, type StatusMappingPreview } from './StatusMappingSection'
+import { ColumnWeightControl } from './ColumnWeightControl'
+import { ColumnStatusBoard } from './ColumnStatusBoard'
+import { LegacyMappingNotice } from './LegacyMappingNotice'
+import type { StatusMappingEntry, StatusMappingPreview } from './statusMappingText'
 
 // Diálogo de membro só abre por clique (Adicionar/Editar): fica fora do chunk
 // SettingsPage e é baixado quando aberto.
@@ -15,7 +18,7 @@ interface Props {
   columns: Column[]; members: Member[]; squads: Squad[]; costCenters: CostCenter[]; manager: Manager | null
   isAdmin: boolean; currentUserId?: string
   openSections: Set<string>; onToggleSection: (id: string) => void
-  onCreateColumn: (name: string, status: ColumnBaseStatus) => Promise<void>; onRenameColumn: (id: string, name: string) => Promise<void>
+  onCreateColumn: (name: string, status?: ColumnBaseStatus) => Promise<void>; onRenameColumn: (id: string, name: string) => Promise<void>
   onDeleteColumn: (column: Column, moveToColumnId: string) => Promise<void>
   onUpdateColumnWeight: (id: string, weight: number | null) => Promise<void>
   onUpdateColumnStatus: (id: string, status: ColumnBaseStatus) => Promise<void>
@@ -31,65 +34,6 @@ interface Props {
 const statuses: ColumnBaseStatus[] = ['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED']
 const roleLabel = (role: string, t: (key: string) => string) => role === 'ADMIN' ? 'Admin' : role === 'MEMBER' ? t('settings:roleMember') : role === 'VIEWER' ? t('settings:roleViewer') : role
 
-// Peso de avanço da coluna: o valor derivado aparece como sugestão (placeholder) e a ação
-// de restaurar volta ao derivado. Sem override, o campo fica vazio e vale o derivado.
-function ColumnWeightControl({ column, derivedWeight, isAdmin, onUpdate }: {
-  column: Column
-  derivedWeight: number
-  isAdmin: boolean
-  onUpdate: (id: string, weight: number | null) => Promise<void>
-}) {
-  const { t } = useTranslation('settings')
-  const override = column.progressWeightOverride ?? null
-  const effective = column.progressWeight ?? derivedWeight
-  const [draft, setDraft] = useState(override === null ? '' : String(override))
-
-  function commit() {
-    const trimmed = draft.trim()
-    if (trimmed === '') {
-      if (override !== null) void onUpdate(column.id, null)
-      return
-    }
-    const parsed = Number.parseInt(trimmed, 10)
-    if (!Number.isFinite(parsed)) { setDraft(override === null ? '' : String(override)); return }
-    const clamped = Math.max(0, Math.min(100, parsed))
-    if (clamped === override) { setDraft(String(clamped)); return }
-    void onUpdate(column.id, clamped)
-  }
-
-  return (
-    <span className="flex items-center gap-1.5">
-      <label className="text-xs text-muted-foreground" htmlFor={`column-weight-${column.id}`}>{t('columnProgressWeight')}</label>
-      <input
-        id={`column-weight-${column.id}`}
-        type="number"
-        min={0}
-        max={100}
-        inputMode="numeric"
-        value={draft}
-        placeholder={String(derivedWeight)}
-        disabled={!isAdmin}
-        onChange={event => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit() } }}
-        className="w-16 rounded-lg border border-input bg-background px-2 py-1 text-xs tabular-nums disabled:opacity-60"
-        aria-label={`${t('columnProgressWeight')} ${column.name}`}
-      />
-      <span className="text-xs tabular-nums text-muted-foreground" data-column-weight-effective={column.id}>{effective}%</span>
-      {isAdmin && override !== null && (
-        <button
-          type="button"
-          onClick={() => { setDraft(''); void onUpdate(column.id, null) }}
-          title={t('columnProgressWeightReset')}
-          aria-label={`${t('columnProgressWeightReset')} ${column.name}`}
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-        </button>
-      )}
-    </span>
-  )
-}
-
 export function OrganizationSettingsSections(props: Props) {
   const { t } = useTranslation(['settings', 'common'])
   const [columnName, setColumnName] = useState(''); const [columnStatus, setColumnStatus] = useState<ColumnBaseStatus>('NOT_STARTED'); const [editingColumn, setEditingColumn] = useState<Column | null>(null); const [deleteColumn, setDeleteColumn] = useState<Column | null>(null); const [moveTo, setMoveTo] = useState('')
@@ -102,17 +46,30 @@ export function OrganizationSettingsSections(props: Props) {
   const derivedWeights = useMemo(() => resolveColumnProgressWeights(props.columns.map(column => ({
     id: column.id, baseStatus: column.baseStatus, position: column.position, progressWeight: null, statuses: column.statuses ?? null,
   }))), [props.columns])
-  // Modo mapeado: o select da coluna escolhe o status padrão entre os status dela.
-  const mapped = props.statusMappingMode === 'MAPPED'
+  // Modo mapeado: colunas e status ficam num único editor (estilo Jira), sem o select de
+  // status base da lista clássica, para que as duas telas não disputem o mesmo dado.
+  const mapped = props.statusMappingMode === 'MAPPED' && !!props.onPreviewStatusMapping && !!props.onSaveStatusMapping
 
   return <>
-    <AccordionSection id="columns" title={t('settings:columns')} {...section('columns')}>
-      <div className="space-y-2">{props.columns.map(column => <div key={column.id} className="flex items-center justify-between bg-card border border-border rounded-lg px-4 py-3">{editingColumn?.id === column.id ? <div className="flex gap-2 flex-1 mr-2"><input autoFocus value={editingColumn.name} onChange={e => setEditingColumn({ ...editingColumn, name: e.target.value })} className="flex-1 text-sm px-2 py-1 border border-border rounded-lg bg-background" /><button onClick={() => { void props.onRenameColumn(column.id, editingColumn.name); setEditingColumn(null) }}><Check className="w-4 h-4" /></button><button onClick={() => setEditingColumn(null)}><X className="w-4 h-4" /></button></div> : <span className="font-medium text-foreground text-sm">{column.name}</span>}<div className="flex items-center gap-2"><ColumnWeightControl column={column} derivedWeight={derivedWeights.get(column.id) ?? 0} isAdmin={props.isAdmin} onUpdate={props.onUpdateColumnWeight} />{mapped && columnStatuses(column).length === 0 ? <span className="text-xs italic text-muted-foreground px-2 py-1">{t('settings:statusMappingNoStatus')}</span> : props.isAdmin ? <select aria-label={t('settings:columnBaseStatus')} value={column.baseStatus} onChange={e => { void props.onUpdateColumnStatus(column.id, e.target.value as ColumnBaseStatus) }} className="text-xs rounded-md border border-input bg-background px-2 py-1">{(mapped ? columnStatuses(column) : statuses).map(status => <option key={status} value={status}>{t(`common:status.${status}`)}</option>)}</select> : <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded">{t(`common:status.${column.baseStatus}`)}</span>}{props.isAdmin && editingColumn?.id !== column.id && <><button onClick={() => setEditingColumn(column)}><Pencil className="w-3.5 h-3.5" /></button><button onClick={() => { setDeleteColumn(column); setMoveTo(props.columns.find(item => item.id !== column.id)?.id ?? '') }}><Trash2 className="w-3.5 h-3.5 text-destructive" /></button></>}</div></div>)}</div>
+    <AccordionSection id="columns" title={mapped ? t('settings:columnsAndStatuses') : t('settings:columns')} {...section('columns')}>
+      {mapped ? (
+        <ColumnStatusBoard
+          columns={props.columns}
+          isAdmin={props.isAdmin}
+          derivedWeights={derivedWeights}
+          onPreview={props.onPreviewStatusMapping!}
+          onSave={props.onSaveStatusMapping!}
+          onCreateColumn={name => props.onCreateColumn(name)}
+          onRenameColumn={props.onRenameColumn}
+          onRequestDeleteColumn={column => { setDeleteColumn(column); setMoveTo(props.columns.find(item => item.id !== column.id)?.id ?? '') }}
+          onUpdateColumnWeight={props.onUpdateColumnWeight}
+        />
+      ) : <>
+      {props.statusMappingMode === 'LEGACY' && <LegacyMappingNotice columns={props.columns} />}
+      <div className="space-y-2">{props.columns.map(column => <div key={column.id} className="flex items-center justify-between bg-card border border-border rounded-lg px-4 py-3">{editingColumn?.id === column.id ? <div className="flex gap-2 flex-1 mr-2"><input autoFocus value={editingColumn.name} onChange={e => setEditingColumn({ ...editingColumn, name: e.target.value })} className="flex-1 text-sm px-2 py-1 border border-border rounded-lg bg-background" /><button onClick={() => { void props.onRenameColumn(column.id, editingColumn.name); setEditingColumn(null) }}><Check className="w-4 h-4" /></button><button onClick={() => setEditingColumn(null)}><X className="w-4 h-4" /></button></div> : <span className="font-medium text-foreground text-sm">{column.name}</span>}<div className="flex items-center gap-2"><ColumnWeightControl column={column} derivedWeight={derivedWeights.get(column.id) ?? 0} isAdmin={props.isAdmin} onUpdate={props.onUpdateColumnWeight} />{props.isAdmin ? <select aria-label={t('settings:columnBaseStatus')} value={column.baseStatus} onChange={e => { void props.onUpdateColumnStatus(column.id, e.target.value as ColumnBaseStatus) }} className="text-xs rounded-md border border-input bg-background px-2 py-1">{statuses.map(status => <option key={status} value={status}>{t(`common:status.${status}`)}</option>)}</select> : <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded">{t(`common:status.${column.baseStatus}`)}</span>}{props.isAdmin && editingColumn?.id !== column.id && <><button onClick={() => setEditingColumn(column)}><Pencil className="w-3.5 h-3.5" /></button><button onClick={() => { setDeleteColumn(column); setMoveTo(props.columns.find(item => item.id !== column.id)?.id ?? '') }}><Trash2 className="w-3.5 h-3.5 text-destructive" /></button></>}</div></div>)}</div>
       {props.isAdmin && <form onSubmit={submit(async () => { await props.onCreateColumn(columnName, columnStatus); setColumnName('') })} className="mt-4 flex gap-3"><input required placeholder={t('settings:columnName')} value={columnName} onChange={e => setColumnName(e.target.value)} className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm" /><select value={columnStatus} onChange={e => setColumnStatus(e.target.value as ColumnBaseStatus)} className="rounded-lg border border-input bg-background px-3 py-2 text-sm">{statuses.map(status => <option key={status} value={status}>{t(`common:status.${status}`)}</option>)}</select><button className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">{t('settings:newColumn')}</button></form>}
+      </>}
     </AccordionSection>
-    {props.onPreviewStatusMapping && props.onSaveStatusMapping && (
-      <StatusMappingSection columns={props.columns} mode={props.statusMappingMode ?? 'LEGACY'} isAdmin={props.isAdmin} {...section('status-mapping')} onPreview={props.onPreviewStatusMapping} onSave={props.onSaveStatusMapping} />
-    )}
 
     <AccordionSection id="members-squads" title={t('settings:membersAndSquads')} {...section('members-squads')}>
       <div className="flex items-center justify-between mb-4"><h2 className="text-lg font-semibold text-foreground">{t('settings:membersAndSquads')}</h2><button onClick={() => setStructure(true)} className="flex items-center gap-1.5 text-sm text-primary"><Network className="w-4 h-4" />{t('settings:viewStructure')}</button></div>
@@ -125,7 +82,7 @@ export function OrganizationSettingsSections(props: Props) {
       {props.isAdmin && <form onSubmit={submit(async () => { await props.onCreateCostCenter(ccCode, ccDescription); setCcCode(''); setCcDescription('') })} className="mt-4 flex gap-3"><input required placeholder={t('settings:costCenterCodePlaceholder')} value={ccCode} onChange={e => setCcCode(e.target.value)} className="w-40 rounded-lg border border-input bg-background px-3 py-2 text-sm font-mono" /><input placeholder={t('settings:costCenterDescriptionPlaceholder')} value={ccDescription} onChange={e => setCcDescription(e.target.value)} className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm" /><button className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">{t('settings:add')}</button></form>}
     </AccordionSection>
 
-    {deleteColumn && <Confirm title={t('settings:deleteColumnTitle', { name: deleteColumn.name })} onCancel={() => setDeleteColumn(null)} onConfirm={() => { void props.onDeleteColumn(deleteColumn, moveTo); setDeleteColumn(null) }}>{props.columns.length > 1 && <select value={moveTo} onChange={e => setMoveTo(e.target.value)}>{props.columns.filter(item => item.id !== deleteColumn.id).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}</Confirm>}
+    {deleteColumn && <Confirm title={t('settings:deleteColumnTitle', { name: deleteColumn.name })} onCancel={() => setDeleteColumn(null)} onConfirm={() => { void props.onDeleteColumn(deleteColumn, moveTo); setDeleteColumn(null) }}>{mapped && columnStatuses(deleteColumn).length > 0 && <p className="text-sm text-muted-foreground mb-3">{t('settings:deleteColumnMappedHint', { statuses: columnStatuses(deleteColumn).map(status => t(`common:status.${status}`)).join(', ') })}</p>}{props.columns.length > 1 && <select value={moveTo} onChange={e => setMoveTo(e.target.value)}>{props.columns.filter(item => item.id !== deleteColumn.id).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}</Confirm>}
     {deleteSquad && <Confirm title={t('settings:deleteSquadTitle', { name: deleteSquad.name })} onCancel={() => setDeleteSquad(null)} onConfirm={() => { void props.onDeleteSquad(deleteSquad); setDeleteSquad(null) }}>{deleteSquad.memberCount > 0 && <p className="text-sm text-muted-foreground mb-4">{t('settings:squadMembersRemoved', { count: deleteSquad.memberCount })}</p>}</Confirm>}
     {removeMember && <Confirm title={t('settings:removeMemberTitle')} onCancel={() => setRemoveMember(null)} onConfirm={() => { void props.onRemoveMember(removeMember); setRemoveMember(null) }}><p className="text-sm text-muted-foreground mb-4">{t('settings:removeMemberDescription', { name: removeMember.name })}</p></Confirm>}
     {memberDialog && <Suspense fallback={null}><MemberDialog mode={memberDialog} member={member} projectId={props.projectId} squads={props.squads} onCancel={() => setMemberDialog(null)} onAddMembers={props.onAddMembers} onEdit={props.onEditMember} /></Suspense>}

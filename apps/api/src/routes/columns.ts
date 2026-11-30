@@ -88,15 +88,16 @@ columnsRouter.post('/', requireRole('ADMIN'), async (c) => {
   const project = await persistence.projects.getProject(projectContext, projectId)
   let statuses: ColumnBaseStatus[] | null = null
   if (project?.statusMappingMode === 'MAPPED') {
-    // Modo mapeado: a coluna nova recebe o status pedido só se ele ainda não tiver
-    // coluna; senão nasce sem status e o admin mapeia na seção "Status e colunas".
+    // Modo mapeado: sem status pedido, a coluna nasce vazia (o admin arrasta os status no
+    // editor "Colunas e status"). Com status pedido, ela o recebe só se ele ainda não
+    // tiver coluna; senão também nasce vazia.
     const existing = await persistence.projects.listColumns(projectContext, projectId)
     const mapped = new Set(existing.flatMap(column => columnStatuses(column)))
-    statuses = mapped.has(body.baseStatus) ? [] : [body.baseStatus]
+    statuses = body.baseStatus && !mapped.has(body.baseStatus) ? [body.baseStatus] : []
   }
 
   const created = await persistence.projects.createColumn(projectContext, projectId, {
-    name: body.name, baseStatus: body.baseStatus,
+    name: body.name, baseStatus: body.baseStatus ?? 'NOT_STARTED',
     ...(body.progressWeight !== undefined ? { progressWeight: body.progressWeight } : {}),
     ...(statuses ? { statuses } : {}),
   })

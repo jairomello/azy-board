@@ -202,10 +202,15 @@ export async function createModule(page: Page, moduleName: string) {
 export async function deleteColumn(page: Page, columnName: string) {
   await page.getByRole('link', { name: 'Configurações' }).click()
   await page.waitForURL('**/settings', { timeout: 15_000 })
-  // Nome exato: a seção "Status e colunas" também contém "colunas".
-  await page.getByRole('button', { name: 'Colunas', exact: true }).click()
-  const row = page.getByText(columnName, { exact: true }).locator('..')
-  await row.getByRole('button').nth(1).click()
+  // Modo clássico: seção "Colunas"; modo mapeado: editor "Colunas e status".
+  await page.getByRole('button', { name: /^Colunas( e status)?$/ }).click()
+  const mappedDelete = page.getByRole('button', { name: `Excluir a coluna ${columnName}`, exact: true })
+  if (await mappedDelete.count()) {
+    await mappedDelete.click()
+  } else {
+    const row = page.getByText(columnName, { exact: true }).locator('..')
+    await row.getByRole('button').nth(1).click()
+  }
   await page.getByRole('heading', { name: `Excluir coluna "${columnName}"` }).waitFor({ timeout: 15_000 })
   await page.getByRole('button', { name: 'Confirmar' }).click()
   await page.getByRole('heading', { name: `Excluir coluna "${columnName}"` }).waitFor({ state: 'detached', timeout: 15_000 })

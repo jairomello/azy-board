@@ -27,6 +27,7 @@ interface ApiItem {
 interface ApiColumn {
   id: string
   name: string
+  statuses?: string[] | null
 }
 
 function projectIdFromUrl(page: Page): string {
@@ -142,6 +143,29 @@ async function dragCardAboveCard(page: Page, cardTitle: string, targetTitle: str
   assert(box, `não localizou o card ${targetTitle}`)
   // Mira o centro para manter o alvo dentro da área de colisão durante o drag.
   await dragCard(page, cardTitle, { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 })
+}
+
+/**
+ * Arrasta um status no editor "Colunas e status" (modo mapeado) até o contêiner de
+ * destino: uma coluna (pelo id) ou o painel de não mapeados.
+ */
+async function dragStatusTo(page: Page, status: string, containerId: string) {
+  const source = page.locator(`[data-status-card="${status}"]`)
+  await source.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'center' }))
+  const from = await source.boundingBox()
+  assert(from, `não localizou o status ${status} no editor`)
+  const start = { x: from!.x + from!.width / 2, y: from!.y + from!.height / 2 }
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 10, start.y + 10, { steps: 5 })
+  const target = page.locator(`[data-status-container="${containerId}"]`)
+  const to = await target.boundingBox()
+  assert(to, `não localizou o contêiner ${containerId}`)
+  // Solta no fim do contêiner: o status entra depois dos que já estão lá (sem virar o padrão).
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height - 10, { steps: 25 })
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+  await page.waitForTimeout(150)
 }
 
 async function openSettings(page: Page) {
@@ -264,6 +288,42 @@ export const journeys: Journey[] = [
     name: 'exclui coluna em Configurações sem erro',
     run: async page => {
       await deleteColumn(page, 'A Fazer')
+    },
+  },
+  {
+    name: 'mapeia status arrastando no editor Colunas e status',
+    run: async page => {
+      await page.goto(`${webUrl}/projects`)
+      await createProject(page, 'Projeto Mapeamento E2E', 'SIMPLE')
+      await openBoardOf(page, 'Projeto Mapeamento E2E')
+      const projectId = projectIdFromUrl(page)
+      const backlog = (await fetchColumns(page, projectId)).find(column => column.name === 'Backlog')
+      assert(backlog, 'coluna Backlog não encontrada')
+      await openSettings(page)
+      await page.getByRole('button', { name: 'Colunas e status', exact: true }).click()
+      await page.locator('[data-column-status-board]').waitFor({ timeout: 15_000 })
+
+      // Retry da jornada: o mapeamento pode já ter sido salvo na tentativa anterior.
+      if (!(await fetchColumns(page, projectId)).find(column => column.id === backlog!.id)?.statuses?.includes('IN_HOMOLOGATION')) {
+        // Em homologação no Backlog: o editor alerta (categorias misturadas, coluna vazia)
+        // e salvar pede confirmação, mas não bloqueia.
+        await dragStatusTo(page, 'IN_HOMOLOGATION', backlog!.id)
+        await page.locator(`[data-status-container="${backlog!.id}"] [data-status-card="IN_HOMOLOGATION"]`).waitFor({ timeout: 10_000 })
+        await page.locator('[data-mapping-warning="MIXED_CATEGORY"]').first().waitFor({ timeout: 10_000 })
+        await page.getByRole('button', { name: 'Salvar mapeamento' }).click()
+        await page.getByRole('button', { name: 'Salvar mesmo assim' }).click()
+      }
+      await waitFor(async () => {
+        const saved = (await fetchColumns(page, projectId)).find(column => column.id === backlog!.id)
+        return saved?.statuses?.join(',') === 'NOT_STARTED,IN_HOMOLOGATION'
+      }, 'Backlog com Não iniciada e Em homologação')
+
+      // Levar ao painel de não mapeados tira o status de todas as colunas.
+      await dragStatusTo(page, 'CANCELLED', '__unmapped__')
+      await page.locator('[data-status-container="__unmapped__"] [data-status-card="CANCELLED"]').waitFor({ timeout: 10_000 })
+      await page.locator('[data-mapping-warning="UNMAPPED_STATUS"]').first().waitFor({ timeout: 10_000 })
+      await page.getByRole('button', { name: 'Descartar alterações' }).click()
+      await page.locator('[data-status-container="__unmapped__"] [data-status-card="CANCELLED"]').waitFor({ state: 'detached', timeout: 10_000 })
     },
   },
   {

@@ -89,6 +89,9 @@ export default defineConfig(({ mode }) => {
           if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor')) return 'vendor-charts'
           if (id.includes('@tiptap') || id.includes('prosemirror-')) return 'vendor-editor'
           if (id.includes('marked') || id.includes('turndown')) return 'vendor-markdown'
+          // Arrasto (dnd-kit): compartilhado pelo board e pelo editor "Colunas e status" das
+          // configurações; sem nome fixo, o Rollup batiza o chunk comum com um módulo qualquer.
+          if (id.includes('@dnd-kit')) return 'vendor-dnd'
           if (id.includes('react-router') || id.includes('/react-dom/') || id.includes('/react/') || id.includes('scheduler')) return 'vendor-react'
           return
         },
