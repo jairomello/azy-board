@@ -29,4 +29,4 @@ Board ref: a definir (card do Azy Board do mapeamento de status).
 
 - [x] 5.1 Wiki "Mapear Status nas Colunas".
 - [x] 5.2 Jornada E2E da conversão.
-- [ ] 5.3 Validação local do Lincoln.
+- [x] 5.3 Validação local do Lincoln.
