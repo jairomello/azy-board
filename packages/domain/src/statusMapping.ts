@@ -304,6 +304,48 @@ export function mappedStatusColumnAlert(
   return { kind: 'UNMAPPED' }
 }
 
+export interface LegacyConversionDuplicate {
+  status: ColumnBaseStatus
+  /** Coluna que fica com o status (a primeira, na ordem do board). */
+  keptColumnId: string
+  /** Colunas seguintes com o mesmo status, que ficam sem status depois da conversão. */
+  emptiedColumnIds: string[]
+}
+
+export interface LegacyConversion {
+  mapping: StatusMappingEntry[]
+  duplicates: LegacyConversionDuplicate[]
+}
+
+/**
+ * Proposta de conversão de um projeto clássico (`LEGACY`) para o modo mapeado: cada coluna,
+ * na ordem do board, recebe o próprio status base. Status repetido fica na primeira coluna
+ * que o tem; as seguintes ficam sem status. Nenhum card muda de lugar com a conversão.
+ */
+export function proposeLegacyConversion(columns: readonly MappableColumn[]): LegacyConversion {
+  const owner = new Map<ColumnBaseStatus, LegacyConversionDuplicate>()
+  const mapping: StatusMappingEntry[] = []
+  for (const column of orderMappableColumns(columns)) {
+    const status = column.baseStatus
+    const kept = owner.get(status)
+    if (kept) {
+      kept.emptiedColumnIds.push(column.id)
+      mapping.push({ columnId: column.id, statuses: [] })
+      continue
+    }
+    owner.set(status, { status, keptColumnId: column.id, emptiedColumnIds: [] })
+    mapping.push({ columnId: column.id, statuses: [status] })
+  }
+  return { mapping, duplicates: [...owner.values()].filter(entry => entry.emptiedColumnIds.length > 0) }
+}
+
+/** Mesmo mapeamento (mesmas colunas, mesmos status na mesma ordem), sem depender da ordem das colunas. */
+export function sameStatusMapping(a: readonly StatusMappingEntry[], b: readonly StatusMappingEntry[]): boolean {
+  if (a.length !== b.length) return false
+  const byColumn = new Map(a.map(entry => [entry.columnId, entry.statuses.join(',')]))
+  return b.every(entry => byColumn.get(entry.columnId) === entry.statuses.join(','))
+}
+
 /** Colunas padrão de um projeto novo (modo `MAPPED`): cada status em uma única coluna. */
 export const DEFAULT_MAPPED_COLUMNS: ReadonlyArray<{ name: string; statuses: readonly ColumnBaseStatus[] }> = [
   { name: 'Backlog', statuses: ['NOT_STARTED'] },

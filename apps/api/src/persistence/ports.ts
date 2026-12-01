@@ -4,7 +4,7 @@
  * lookup global por e-mail é a única exceção de escopo (identidade global).
  */
 import type { AssistantApprovalStatus, AssistantRunStatus } from '@azy-board/assistant-contracts'
-import type { BoardMode, ColumnBaseStatus, ExportMappingInput, ExportMappingRecord, GlobalGroup, ItemType, MemberRole, Priority, TaskStatus } from '@azy-board/domain'
+import type { BoardMode, ColumnBaseStatus, ExportMappingInput, ExportMappingRecord, GlobalGroup, ItemType, MemberRole, Priority, StatusMappingMode, TaskStatus } from '@azy-board/domain'
 import type {
   AssistantApprovalDetailRecord,
   AssistantConversationRecord,
@@ -97,9 +97,16 @@ export type NewTenantRecord = Pick<TenantRecord, 'name' | 'slug'>
 export type NewColumnRecord = Pick<ColumnRecord, 'name' | 'baseStatus'> & { progressWeight?: number | null; statuses?: ColumnBaseStatus[] | null }
 /** Mapeamento status → coluna gravado de uma vez (modo MAPPED), com a realocação dos cards. */
 export interface StatusMappingWrite {
-  columns: Array<{ columnId: string; statuses: ColumnBaseStatus[]; baseStatus: ColumnBaseStatus }>
+  /** `statuses: null` = coluna clássica (aceita só o `baseStatus`); usado ao voltar ao modo clássico. */
+  columns: Array<{ columnId: string; statuses: ColumnBaseStatus[] | null; baseStatus: ColumnBaseStatus }>
   /** Cards cujo status passou a estar mapeado em outra coluna; `status` é a pré-condição. */
   relocations: Array<{ itemId: string; status: string; toColumnId: string }>
+  /**
+   * Troca de modo do projeto na mesma transação (conversão para MAPPED ou volta ao clássico).
+   * Pré-condições: o projeto ainda está em `from` (senão `STATUS_MAPPING_MODE_CHANGED`) e
+   * `columns` cobre exatamente as colunas atuais (senão `STATUS_MAPPING_COLUMNS_CHANGED`).
+   */
+  modeChange?: { from: StatusMappingMode; to: StatusMappingMode }
 }
 // `progressWeight: null` limpa o valor explícito e volta ao derivado; ausente não altera.
 export type ColumnPatch = Partial<Pick<ColumnRecord, 'name' | 'baseStatus'>> & { progressWeight?: number | null }
@@ -252,7 +259,7 @@ export interface ProjectTeamPort {
   reorderColumns(context: PersistenceContext, projectId: string, columnIds: string[]): Promise<void>
   deleteColumn(context: PersistenceContext, projectId: string, columnId: string, moveItemsToColumnId?: string): Promise<boolean>
   /** Grava o mapeamento status → coluna inteiro e realoca os cards, na mesma transação. */
-  replaceStatusMapping(context: PersistenceContext, projectId: string, input: StatusMappingWrite): Promise<{ relocated: number }>
+  replaceStatusMapping(context: MutationContext, projectId: string, input: StatusMappingWrite): Promise<{ relocated: number }>
   listProjectIds(context: PersistenceContext, projectIds: string[]): Promise<string[]>
   listModules(context: PersistenceContext, projectId: string): Promise<ModuleRecord[]>
   getModule(context: PersistenceContext, projectId: string, moduleId: string): Promise<ModuleRecord | null>

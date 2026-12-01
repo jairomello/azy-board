@@ -340,3 +340,167 @@ describe('projeto novo (MAPPED)', () => {
     expect((await created.json() as ColumnResponse).statuses).toEqual([])
   })
 })
+
+type ConversionPreview = {
+  mapping: Array<{ columnId: string; statuses: string[] }>
+  duplicates: Array<{ status: string; keptColumnId: string; emptiedColumnIds: string[] }>
+  warnings: Issue[]
+  alertedCount: number
+}
+
+async function conversionPreview(projectId: string) {
+  const response = await request(`/projects/${projectId}/columns/status-mapping/conversion`, adminSession)
+  return { status: response.status, body: await response.json() as ConversionPreview & ErrorBody }
+}
+
+async function convert(projectId: string, mapping: ConversionPreview['mapping']) {
+  const response = await request(`/projects/${projectId}/columns/status-mapping/convert`, adminSession, {
+    method: 'POST', body: JSON.stringify({ mapping }),
+  })
+  return { status: response.status, body: await response.json() as { statusMappingMode?: string; columns?: ColumnResponse[]; alertedCount?: number } & ErrorBody }
+}
+
+async function revert(projectId: string) {
+  const response = await request(`/projects/${projectId}/columns/status-mapping/revert`, adminSession, { method: 'POST' })
+  return { status: response.status, body: await response.json() as { statusMappingMode?: string; columns?: ColumnResponse[] } & ErrorBody }
+}
+
+async function projectMode(projectId: string) {
+  const response = await request(`/projects/${projectId}`, adminSession)
+  expect(response.status).toBe(200)
+  return (await response.json() as { statusMappingMode: string }).statusMappingMode
+}
+
+const convertedItemIds: string[] = []
+async function listItemsOf(projectId: string): Promise<ItemResponse[]> {
+  return Promise.all(convertedItemIds.map(id => getItem(projectId, id)))
+}
+
+describe('conversão de projeto clássico (LEGACY → MAPPED)', () => {
+  let projectId: string
+  let positions: Map<string, string | null>
+  let homologationInBacklog: ItemResponse
+
+  test('prévia: cada coluna recebe o status base; repetidos ficam na primeira; nada é gravado', async () => {
+    projectId = (await createProject('Projeto a converter', { statusMappingMode: 'LEGACY' })).id
+    const columns = await listColumns(projectId)
+    for (const [title, column] of [['No backlog', 'Backlog'], ['Em A Fazer', 'A Fazer'], ['Em Testando', 'Testando']] as const) {
+      convertedItemIds.push((await createTask(projectId, title, byName(columns, column).id)).id)
+    }
+    homologationInBacklog = await createTask(projectId, 'Homologação no Backlog', byName(columns, 'Backlog').id)
+    convertedItemIds.push(homologationInBacklog.id)
+    expect((await patchItem(projectId, homologationInBacklog.id, { status: 'IN_HOMOLOGATION' })).status).toBe(200)
+    positions = new Map((await listItemsOf(projectId)).map(item => [item.id, item.columnId]))
+
+    const preview = await conversionPreview(projectId)
+    expect(preview.status).toBe(200)
+    const statusesOf = (name: string) => preview.body.mapping.find(entry => entry.columnId === byName(columns, name).id)?.statuses
+    expect(statusesOf('Backlog')).toEqual(['NOT_STARTED'])
+    expect(statusesOf('A Fazer')).toEqual([])
+    expect(statusesOf('Fazendo')).toEqual(['IN_PROGRESS'])
+    expect(statusesOf('A Testar')).toEqual([])
+    expect(statusesOf('Testando')).toEqual([])
+    expect(statusesOf('Concluídas')).toEqual(['DONE'])
+    expect(preview.body.duplicates).toEqual([
+      { status: 'NOT_STARTED', keptColumnId: byName(columns, 'Backlog').id, emptiedColumnIds: [byName(columns, 'A Fazer').id] },
+      { status: 'IN_PROGRESS', keptColumnId: byName(columns, 'Fazendo').id, emptiedColumnIds: [byName(columns, 'A Testar').id, byName(columns, 'Testando').id] },
+    ])
+    expect(preview.body.warnings.filter(issue => issue.code === 'EMPTY_COLUMN').length).toBe(3)
+    expect(preview.body.warnings.find(issue => issue.code === 'UNMAPPED_STATUS' && issue.status === 'IN_HOMOLOGATION')?.count).toBe(1)
+    // A Fazer (Não iniciada fica no Backlog), Testando (Em andamento fica em Fazendo) e o card em homologação.
+    expect(preview.body.alertedCount).toBe(3)
+    expect(await projectMode(projectId)).toBe('LEGACY')
+  })
+
+  test('converter grava o modo e os status sem mover nenhum card', async () => {
+    const preview = await conversionPreview(projectId)
+    const converted = await convert(projectId, preview.body.mapping)
+    expect(converted.status).toBe(200)
+    expect(converted.body.statusMappingMode).toBe('MAPPED')
+    expect(await projectMode(projectId)).toBe('MAPPED')
+    const columns = await listColumns(projectId)
+    expect(columns.every(column => Array.isArray(column.statuses))).toBe(true)
+    expect(byName(columns, 'Testando').statuses).toEqual([])
+    expect(byName(columns, 'Testando').baseStatus).toBe('IN_PROGRESS')
+    for (const item of await listItemsOf(projectId)) expect(item.columnId).toBe(positions.get(item.id) ?? null)
+    expect((await getItem(projectId, homologationInBacklog.id)).status).toBe('IN_HOMOLOGATION')
+  })
+
+  test('depois da conversão o projeto segue as regras do modo mapeado', async () => {
+    const columns = await listColumns(projectId)
+    const task = await createTask(projectId, 'Depois da conversão', byName(columns, 'Backlog').id)
+    const refused = await move(projectId, task.id, byName(columns, 'Testando').id)
+    expect(refused.status).toBe(422)
+    const saved = await saveMapping(projectId, mappingOf(columns, { Testando: ['IN_HOMOLOGATION'] }))
+    expect(saved.status).toBe(200)
+    expect((await getItem(projectId, homologationInBacklog.id)).columnId).toBe(byName(columns, 'Testando').id)
+  })
+
+  test('a primeira gravação depois da conversão leva os cards com alerta à coluna do status e registra no histórico', async () => {
+    const columns = await listColumns(projectId)
+    const titled = async (title: string) => {
+      const response = await request(`/projects/${projectId}/items?limit=100`, adminSession)
+      const body = await response.json() as { data?: Array<ItemResponse & { title: string }> } | Array<ItemResponse & { title: string }>
+      const list = Array.isArray(body) ? body : body.data ?? []
+      return list.find(item => item.title === title)!
+    }
+    // Os cards criados em "A Fazer" e "Testando" no modo clássico nascem "Não iniciada"; as duas colunas
+    // ficaram sem status, e a gravação os levou ao Backlog, dono de "Não iniciada".
+    expect((await titled('Em Testando')).status).toBe('NOT_STARTED')
+    expect((await titled('Em A Fazer')).columnId).toBe(byName(columns, 'Backlog').id)
+    expect((await titled('Em Testando')).columnId).toBe(byName(columns, 'Backlog').id)
+    const logs = await request(`/projects/${projectId}/items/${homologationInBacklog.id}/logs?type=auto`, adminSession)
+    expect(logs.status).toBe(200)
+    const activities = (await logs.json() as { data: Array<{ activity: string }> }).data.map(log => log.activity)
+    expect(activities).toContain("Movido de 'Backlog' para 'Testando' pelo mapeamento de status")
+    const fromTesting = await request(`/projects/${projectId}/items/${(await titled('Em Testando')).id}/logs?type=auto`, adminSession)
+    expect((await fromTesting.json() as { data: Array<{ activity: string }> }).data.map(log => log.activity))
+      .toContain("Movido de 'Testando' para 'Backlog' pelo mapeamento de status")
+  })
+
+  test('converter de novo é recusado', async () => {
+    const preview = await conversionPreview(projectId)
+    expect(preview.status).toBe(409)
+    expect(errorCode(preview.body)).toBe('STATUS_MAPPING_ALREADY_MAPPED')
+    const again = await convert(projectId, [])
+    expect(again.status).toBe(409)
+    expect(errorCode(again.body)).toBe('STATUS_MAPPING_ALREADY_MAPPED')
+  })
+
+  test('voltar ao modo clássico limpa os status e não move cards', async () => {
+    const before = new Map((await listItemsOf(projectId)).map(item => [item.id, item.columnId]))
+    const reverted = await revert(projectId)
+    expect(reverted.status).toBe(200)
+    expect(reverted.body.statusMappingMode).toBe('LEGACY')
+    expect(await projectMode(projectId)).toBe('LEGACY')
+    const columns = await listColumns(projectId)
+    expect(columns.every(column => column.statuses === null)).toBe(true)
+    expect(byName(columns, 'Testando').baseStatus).toBe('IN_HOMOLOGATION')
+    for (const item of await listItemsOf(projectId)) expect(item.columnId).toBe(before.get(item.id) ?? null)
+    const twice = await revert(projectId)
+    expect(twice.status).toBe(409)
+    expect(errorCode(twice.body)).toBe('STATUS_MAPPING_ALREADY_LEGACY')
+  })
+
+  test('prévia antiga é recusada se as colunas mudaram', async () => {
+    const preview = await conversionPreview(projectId)
+    expect(preview.status).toBe(200)
+    const created = await request(`/projects/${projectId}/columns`, adminSession, { method: 'POST', body: JSON.stringify({ name: 'Nova coluna', baseStatus: 'BLOCKED' }) })
+    expect(created.status).toBe(201)
+    const stale = await convert(projectId, preview.body.mapping)
+    expect(stale.status).toBe(409)
+    expect(errorCode(stale.body)).toBe('STATUS_MAPPING_CONVERSION_STALE')
+    expect(await projectMode(projectId)).toBe('LEGACY')
+  })
+
+  test('membro sem papel de admin não converte', async () => {
+    const memberId = generateId()
+    await db.insert(users).values({
+      id: memberId, tenantId, email: `member-${memberId}@test.local`, passwordHash: 'hash', name: 'Membro',
+      theme: 'light', lightShellTheme: 'petroleum', language: 'pt-BR', globalGroup: 'TEAM_MEMBER', createdAt: new Date().toISOString(),
+    })
+    const memberSession = await token(memberId, tenantId)
+    const response = await request(`/projects/${projectId}/columns/status-mapping/conversion`, memberSession)
+    expect([403, 404]).toContain(response.status)
+  })
+})

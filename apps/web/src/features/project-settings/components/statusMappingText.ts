@@ -11,6 +11,14 @@ export interface StatusMappingPreview {
   relocatedCount: number
 }
 
+/** Prévia da conversão de um projeto clássico (GET /columns/status-mapping/conversion). */
+export interface StatusMappingConversion {
+  mapping: StatusMappingEntry[]
+  duplicates: Array<{ status: ColumnBaseStatus; keptColumnId: string; emptiedColumnIds: string[] }>
+  warnings: StatusMappingIssue[]
+  alertedCount: number
+}
+
 /** Texto de um alerta/erro do mapeamento, com os nomes das colunas e dos status. */
 export function mappingIssueText(issue: StatusMappingIssue, columns: Column[], t: TFunction): string {
   const name = (id?: string) => columns.find(column => column.id === id)?.name ?? ''

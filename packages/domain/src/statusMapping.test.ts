@@ -7,6 +7,8 @@ import {
   diagnoseMapping,
   mappedStatusColumnAlert,
   planRelocations,
+  proposeLegacyConversion,
+  sameStatusMapping,
   reconcileMappedStatusAndColumn,
   resolveDropStatus,
   STATUS_CATEGORY,
@@ -167,5 +169,45 @@ describe('avanço com colunas mapeadas', () => {
     ]).map(column => ({ ...column, position: column.position ?? 0 }))
     const resolve = createAdvanceResolver(columns)
     expect(resolve({ status: 'IN_HOMOLOGATION', columnId: 'Fazendo' })).toBe(resolve({ status: 'IN_PROGRESS', columnId: 'Fazendo' }))
+  })
+})
+
+describe('conversão de projeto clássico', () => {
+  const legacy = (id: string, position: number, baseStatus: ColumnBaseStatus): MappableColumn => ({ id, position, baseStatus, statuses: null })
+
+  test('cada coluna recebe o próprio status base, na ordem do board', () => {
+    const result = proposeLegacyConversion([legacy('done', 2, 'DONE'), legacy('todo', 0, 'NOT_STARTED'), legacy('doing', 1, 'IN_PROGRESS')])
+    expect(result.mapping).toEqual([
+      { columnId: 'todo', statuses: ['NOT_STARTED'] },
+      { columnId: 'doing', statuses: ['IN_PROGRESS'] },
+      { columnId: 'done', statuses: ['DONE'] },
+    ])
+    expect(result.duplicates).toEqual([])
+  })
+
+  test('status repetido fica na primeira coluna e as seguintes ficam sem status', () => {
+    const columns = [
+      legacy('backlog', 0, 'NOT_STARTED'), legacy('a-testar', 1, 'IN_HOMOLOGATION'),
+      legacy('testando', 2, 'IN_HOMOLOGATION'), legacy('revisao', 3, 'IN_HOMOLOGATION'),
+    ]
+    const result = proposeLegacyConversion(columns)
+    expect(result.mapping.find(entry => entry.columnId === 'a-testar')?.statuses).toEqual(['IN_HOMOLOGATION'])
+    expect(result.mapping.find(entry => entry.columnId === 'testando')?.statuses).toEqual([])
+    expect(result.duplicates).toEqual([{ status: 'IN_HOMOLOGATION', keptColumnId: 'a-testar', emptiedColumnIds: ['testando', 'revisao'] }])
+    expect(validateMapping(columns, result.mapping)).toEqual([])
+  })
+
+  test('depois da conversão, status sem coluna e coluna vazia aparecem como alertas', () => {
+    const columns = [legacy('a', 0, 'NOT_STARTED'), legacy('b', 1, 'NOT_STARTED')]
+    const issues = diagnoseMapping(applyMapping(columns, proposeLegacyConversion(columns).mapping))
+    expect(issues.some(issue => issue.code === 'EMPTY_COLUMN' && issue.columnId === 'b')).toBe(true)
+    expect(issues.filter(issue => issue.code === 'UNMAPPED_STATUS').map(issue => issue.status)).toContain('DONE')
+  })
+
+  test('comparação do mapeamento ignora a ordem das colunas', () => {
+    const a = [{ columnId: 'x', statuses: ['DONE'] }, { columnId: 'y', statuses: [] }]
+    expect(sameStatusMapping(a, [...a].reverse())).toBe(true)
+    expect(sameStatusMapping(a, [{ columnId: 'x', statuses: [] }, { columnId: 'y', statuses: [] }])).toBe(false)
+    expect(sameStatusMapping(a, a.slice(0, 1))).toBe(false)
   })
 })

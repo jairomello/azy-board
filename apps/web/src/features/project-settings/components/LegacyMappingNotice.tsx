@@ -6,15 +6,21 @@ import { mappingIssueText } from './statusMappingText'
 
 /**
  * Modo clássico (projetos existentes): a seção "Colunas" continua igual e só ganha este
- * aviso, com o diagnóstico do mapeamento em modo leitura. Nada é alterado no projeto.
+ * aviso, com o diagnóstico do mapeamento em modo leitura e, para o admin, a conversão
+ * para "Colunas e status". Nada é alterado no projeto sem essa conversão.
  */
-export function LegacyMappingNotice({ columns }: { columns: Column[] }) {
+export function LegacyMappingNotice({ columns, onConvert }: { columns: Column[]; onConvert?: () => void }) {
   const { t } = useTranslation(['settings', 'common'])
   const ordered = orderMappableColumns(columns)
   const warnings = diagnoseMapping(ordered)
   return (
     <div role="note" data-legacy-mapping-notice className="mb-3 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground">
       <p className="flex gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /><span>{t('settings:statusMappingLegacy')}</span></p>
+      {onConvert && (
+        <div className="mt-2 pl-6">
+          <button type="button" onClick={onConvert} data-legacy-convert className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">{t('settings:statusMappingConvert')}</button>
+        </div>
+      )}
       {warnings.length > 0 && (
         <details className="mt-1.5 pl-6">
           <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">{t('settings:statusMappingLegacyDiagnosis', { count: warnings.length })}</summary>

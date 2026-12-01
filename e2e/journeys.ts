@@ -353,6 +353,56 @@ export const journeys: Journey[] = [
     },
   },
   {
+    name: 'converte projeto clássico para colunas e status e volta ao clássico',
+    run: async page => {
+      const name = 'Projeto Clássico E2E'
+      const listed = await page.request.get(`${apiUrl}/api/projects`)
+      assert(listed.ok(), `GET projects respondeu ${listed.status()}`)
+      let projectId = ((await listed.json()) as Array<{ id: string; name: string }>).find(project => project.name === name)?.id
+      if (!projectId) {
+        // Projetos novos nascem mapeados: o clássico (como os anteriores ao mapeamento) é pedido explicitamente.
+        const created = await page.request.post(`${apiUrl}/api/projects`, { data: { name, boardMode: 'SIMPLE', statusMappingMode: 'LEGACY' } })
+        assert(created.ok(), `POST projects respondeu ${created.status()}`)
+        projectId = ((await created.json()) as { id: string }).id
+      }
+      const mode = async () => ((await (await page.request.get(`${apiUrl}/api/projects/${projectId}`)).json()) as { statusMappingMode: string }).statusMappingMode
+      // Retry da jornada: a tentativa anterior pode ter deixado o projeto convertido.
+      if (await mode() === 'MAPPED') assert((await page.request.post(`${apiUrl}/api/projects/${projectId}/columns/status-mapping/revert`)).ok(), 'volta ao clássico antes do retry')
+      const testando = (await fetchColumns(page, projectId!)).find(column => column.name === 'Testando')
+      assert(testando, 'coluna Testando não encontrada')
+      let card = (await fetchItems(page, projectId!)).find(item => item.title === 'Card Testando E2E')
+      if (!card) {
+        const created = await page.request.post(`${apiUrl}/api/projects/${projectId}/items`, { data: { type: 'TASK', title: 'Card Testando E2E', columnId: testando!.id } })
+        assert(created.ok(), `POST items respondeu ${created.status()}`)
+        card = (await fetchItems(page, projectId!)).find(item => item.title === 'Card Testando E2E')
+      }
+      assert(card?.columnId === testando!.id, 'card criado em Testando')
+
+      await page.goto(`${webUrl}/projects/${projectId}/settings`)
+      await page.getByRole('button', { name: 'Colunas', exact: true }).click()
+      await page.getByRole('button', { name: 'Converter para colunas e status' }).click()
+      // Prévia: "A Testar" e "Testando" têm o mesmo status; ele fica na primeira e "Testando" fica sem status.
+      const dialog = page.getByRole('dialog', { name: 'Converter para colunas e status' })
+      const testandoRow = dialog.locator('[data-conversion-column="Testando"]')
+      await testandoRow.waitFor({ timeout: 15_000 })
+      assert((await testandoRow.textContent())?.includes('sem status'), 'Testando sem status na prévia')
+      await dialog.getByRole('button', { name: 'Converter', exact: true }).click()
+      await page.locator('[data-column-status-board]').waitFor({ timeout: 15_000 })
+      await waitFor(async () => await mode() === 'MAPPED', 'projeto convertido para MAPPED')
+      // Nenhum card muda de lugar com a conversão.
+      const converted = (await fetchItems(page, projectId!)).find(item => item.id === card!.id)
+      assert(converted?.columnId === testando!.id, 'card continua em Testando depois da conversão')
+      assert((await fetchColumns(page, projectId!)).find(column => column.id === testando!.id)?.statuses?.length === 0, 'Testando gravada sem status')
+
+      await page.getByRole('button', { name: 'Voltar ao modo clássico' }).click()
+      await page.getByRole('button', { name: 'Confirmar' }).click()
+      await page.locator('[data-legacy-mapping-notice]').waitFor({ timeout: 15_000 })
+      await waitFor(async () => await mode() === 'LEGACY', 'projeto de volta ao modo clássico')
+      const reverted = (await fetchItems(page, projectId!)).find(item => item.id === card!.id)
+      assert(reverted?.columnId === testando!.id, 'card continua em Testando depois da volta ao clássico')
+    },
+  },
+  {
     name: 'cria e exclui módulo e squad em Configurações',
     run: async page => {
       await page.goto(`${webUrl}/projects`)

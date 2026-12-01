@@ -3,12 +3,13 @@ import type { HonoEnv } from '../types/hono'
 import { authMiddleware, requireRole } from '../middleware/auth'
 import type { RequestContext } from '@azy-board/api-contracts'
 import {
-  applyMapping, columnStatuses, diagnoseMapping, isColumnStatus, planRelocations, resolveColumnProgressWeights, validateMapping,
+  applyMapping, columnStatuses, diagnoseMapping, isColumnStatus, mappedStatusColumnAlert, planRelocations, proposeLegacyConversion,
+  resolveColumnProgressWeights, sameStatusMapping, validateMapping,
   type ColumnBaseStatus, type MappingIssue, type ProgressColumn, type StatusMappingEntry,
 } from '@azy-board/domain'
 import { columnSchema, deleteColumnSchema, parseJson, reorderSchema, statusMappingSchema, updateColumnSchema } from '../validation'
 import { persistence } from '../persistence/runtime'
-import { userPersistenceContext } from '../persistence/context'
+import { userMutationContext, userPersistenceContext } from '../persistence/context'
 import type { ColumnRecord, PersistenceContext } from '../persistence/models'
 import { emitDomainEvent } from '../services/domainEventOutbox'
 
@@ -37,19 +38,35 @@ const BOARD_CARD_TYPES = ['TASK', 'BUG', 'STORY', 'EXTERNAL'] as const
  * Plano do mapeamento status → coluna: erros que bloqueiam, alertas que não bloqueiam
  * (com a contagem de cards de cada status sem coluna) e cards a realocar.
  */
-async function buildMappingPlan(context: PersistenceContext, projectId: string, mapping: StatusMappingEntry[]) {
+async function loadColumnsAndBoardItems(context: PersistenceContext, projectId: string) {
   const [columns, items] = await Promise.all([
     persistence.projects.listColumns(context, projectId),
     persistence.items.listItems(context, projectId, { types: [...BOARD_CARD_TYPES] }),
   ])
-  const errors = validateMapping(columns, mapping)
-  const nextColumns = applyMapping(columns, mapping)
   // Só cards posicionados no board entram na realocação; arquivados ficam de fora.
   const boardItems = items.filter(item => item.status !== 'ARCHIVED' && item.columnId !== null)
+  return { columns, boardItems }
+}
+
+/** Alertas do mapeamento, com a contagem de cards de cada status sem coluna. */
+function mappingWarnings(nextColumns: readonly ColumnRecord[], boardItems: ReadonlyArray<{ status: string }>) {
   const statusCount = new Map<string, number>()
   for (const item of boardItems) statusCount.set(item.status, (statusCount.get(item.status) ?? 0) + 1)
   const warnings: Array<MappingIssue & { count?: number }> = diagnoseMapping(nextColumns)
     .map(issue => issue.code === 'UNMAPPED_STATUS' ? { ...issue, count: statusCount.get(issue.status!) ?? 0 } : issue)
+  return warnings
+}
+
+function columnsResponse(columns: readonly ColumnRecord[]) {
+  const weights = resolveColumnProgressWeights(columns.map(toProgressColumn))
+  return columns.map(column => ({ ...column, progressWeightOverride: column.progressWeight, progressWeight: weights.get(column.id) ?? 0 }))
+}
+
+async function buildMappingPlan(context: PersistenceContext, projectId: string, mapping: StatusMappingEntry[]) {
+  const { columns, boardItems } = await loadColumnsAndBoardItems(context, projectId)
+  const errors = validateMapping(columns, mapping)
+  const nextColumns = applyMapping(columns, mapping)
+  const warnings = mappingWarnings(nextColumns, boardItems)
   const relocations = errors.length ? [] : planRelocations(nextColumns, boardItems)
   const grouped = new Map<string, { status: string; fromColumnId: string | null; toColumnId: string; count: number }>()
   for (const relocation of relocations) {
@@ -138,7 +155,7 @@ columnsRouter.patch('/:colId', requireRole('ADMIN'), async (c) => {
       return c.json({ error: 'O status padrão precisa ser um dos status da coluna', code: 'STATUS_NOT_IN_COLUMN' }, 422)
     }
     const columns = await persistence.projects.listColumns(userPersistenceContext(ctx), projectId)
-    await persistence.projects.replaceStatusMapping(userPersistenceContext(ctx), projectId, {
+    await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
       columns: columns.map(column => {
         const statuses = column.id === colId
           ? [body.baseStatus!, ...existing.statuses!.filter(status => status !== body.baseStatus)]
@@ -194,7 +211,7 @@ columnsRouter.put('/status-mapping', requireRole('ADMIN'), async (c) => {
   const plan = await buildMappingPlan(projectContext, projectId, parsed.data.mapping)
   if (plan.errors.length) return c.json({ error: 'Mapeamento inválido', code: 'INVALID_STATUS_MAPPING', errors: plan.errors }, 400)
 
-  const { relocated } = await persistence.projects.replaceStatusMapping(projectContext, projectId, {
+  const { relocated } = await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
     columns: plan.nextColumns.map(column => {
       const statuses = columnStatuses(column).filter(isColumnStatus)
       return { columnId: column.id, statuses, baseStatus: statuses[0] ?? column.baseStatus }
@@ -206,12 +223,105 @@ columnsRouter.put('/status-mapping', requireRole('ADMIN'), async (c) => {
   }
 
   const columns = await persistence.projects.listColumns(projectContext, projectId)
-  const weights = resolveColumnProgressWeights(columns.map(toProgressColumn))
   return c.json({
-    columns: columns.map(column => ({ ...column, progressWeightOverride: column.progressWeight, progressWeight: weights.get(column.id) ?? 0 })),
+    columns: columnsResponse(columns),
     warnings: plan.warnings,
     relocatedCount: relocated,
   })
+})
+
+/**
+ * Conversão de um projeto clássico (LEGACY) para o modo mapeado: cada coluna recebe o
+ * próprio status base; status repetido fica na primeira coluna e as seguintes ficam sem
+ * status. Nenhum card muda de lugar — os que ficarem fora da coluna mapeada ganham o alerta.
+ */
+async function buildConversionPlan(context: PersistenceContext, projectId: string) {
+  const { columns, boardItems } = await loadColumnsAndBoardItems(context, projectId)
+  const proposal = proposeLegacyConversion(columns)
+  const nextColumns = applyMapping(columns, proposal.mapping)
+  return {
+    proposal,
+    nextColumns,
+    warnings: mappingWarnings(nextColumns, boardItems),
+    alertedCount: boardItems.filter(item => mappedStatusColumnAlert(item, nextColumns) !== null).length,
+  }
+}
+
+const MODE_CONFLICTS = new Set(['STATUS_MAPPING_MODE_CHANGED', 'STATUS_MAPPING_COLUMNS_CHANGED'])
+
+// GET /projects/:projectId/columns/status-mapping/conversion — prévia da conversão, sem gravar
+columnsRouter.get('/status-mapping/conversion', requireRole('ADMIN'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const projectContext = userPersistenceContext(ctx)
+  const project = await persistence.projects.getProject(projectContext, projectId)
+  if (!project) return c.json({ error: 'Projeto não encontrado' }, 404)
+  if (project.statusMappingMode === 'MAPPED') {
+    return c.json({ error: 'O projeto já usa colunas e status', code: 'STATUS_MAPPING_ALREADY_MAPPED' }, 409)
+  }
+  const plan = await buildConversionPlan(projectContext, projectId)
+  return c.json({ mapping: plan.proposal.mapping, duplicates: plan.proposal.duplicates, warnings: plan.warnings, alertedCount: plan.alertedCount })
+})
+
+// POST /projects/:projectId/columns/status-mapping/convert — converte com o mapeamento da prévia
+columnsRouter.post('/status-mapping/convert', requireRole('ADMIN'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const parsed = await parseJson(c, statusMappingSchema)
+  if (!parsed.ok) return parsed.response
+  const projectContext = userPersistenceContext(ctx)
+  const project = await persistence.projects.getProject(projectContext, projectId)
+  if (!project) return c.json({ error: 'Projeto não encontrado' }, 404)
+  if (project.statusMappingMode === 'MAPPED') {
+    return c.json({ error: 'O projeto já usa colunas e status', code: 'STATUS_MAPPING_ALREADY_MAPPED' }, 409)
+  }
+  const plan = await buildConversionPlan(projectContext, projectId)
+  // A prévia foi feita sobre outras colunas (criadas, excluídas ou com outro status base).
+  if (!sameStatusMapping(plan.proposal.mapping, parsed.data.mapping)) {
+    return c.json({ error: 'As colunas mudaram desde a prévia. Abra a conversão de novo.', code: 'STATUS_MAPPING_CONVERSION_STALE' }, 409)
+  }
+  try {
+    await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
+      columns: plan.nextColumns.map(column => ({ columnId: column.id, statuses: columnStatuses(column), baseStatus: column.baseStatus })),
+      relocations: [],
+      modeChange: { from: 'LEGACY', to: 'MAPPED' },
+    })
+  } catch (error) {
+    if (error instanceof Error && MODE_CONFLICTS.has(error.message)) {
+      return c.json({ error: 'O projeto mudou durante a conversão. Abra a conversão de novo.', code: 'STATUS_MAPPING_CONVERSION_STALE' }, 409)
+    }
+    throw error
+  }
+  const columns = await persistence.projects.listColumns(projectContext, projectId)
+  return c.json({ statusMappingMode: 'MAPPED', columns: columnsResponse(columns), warnings: plan.warnings, alertedCount: plan.alertedCount })
+})
+
+// POST /projects/:projectId/columns/status-mapping/revert — volta ao modo clássico sem mover cards
+columnsRouter.post('/status-mapping/revert', requireRole('ADMIN'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const projectContext = userPersistenceContext(ctx)
+  const project = await persistence.projects.getProject(projectContext, projectId)
+  if (!project) return c.json({ error: 'Projeto não encontrado' }, 404)
+  if (project.statusMappingMode !== 'MAPPED') {
+    return c.json({ error: 'O projeto já usa o modo clássico de colunas', code: 'STATUS_MAPPING_ALREADY_LEGACY' }, 409)
+  }
+  // Cada coluna volta a aceitar só o status padrão (baseStatus), que a conversão preservou.
+  const current = await persistence.projects.listColumns(projectContext, projectId)
+  try {
+    await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
+      columns: current.map(column => ({ columnId: column.id, statuses: null, baseStatus: column.baseStatus })),
+      relocations: [],
+      modeChange: { from: 'MAPPED', to: 'LEGACY' },
+    })
+  } catch (error) {
+    if (error instanceof Error && MODE_CONFLICTS.has(error.message)) {
+      return c.json({ error: 'O projeto mudou durante a operação. Tente de novo.', code: 'STATUS_MAPPING_CONVERSION_STALE' }, 409)
+    }
+    throw error
+  }
+  const columns = await persistence.projects.listColumns(projectContext, projectId)
+  return c.json({ statusMappingMode: 'LEGACY', columns: columnsResponse(columns) })
 })
 
 // DELETE /projects/:projectId/columns/:colId

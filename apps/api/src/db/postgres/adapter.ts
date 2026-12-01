@@ -116,6 +116,7 @@ import { fingerprintSource, validateDuplicationDestination, StructureDuplication
 import { fingerprintTransition } from '../../services/sprintTransition'
 import { buildPlanningGapSnapshot, planningGapPage, type PlanningGapCandidate } from '../../services/planningGaps'
 import { parseAncestorIds, touchedItemIds } from '../itemTouch'
+import { statusMappingRelocationActivity } from '../statusMappingActivity'
 import { foldNameForSearch, likeContainsPattern, nameSortKeySql } from '../nameNormalization'
 import { parseColumnStatuses, serializeColumnStatuses } from '../columnStatuses'
 import type { BoardMode, ColumnBaseStatus, TaskStatus } from '@azy-board/domain'
@@ -1947,8 +1948,18 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         })
       },
       // [TENANT] Mapeamento inteiro do projeto e realocação dos cards na mesma transação.
-      async replaceStatusMapping(context: PersistenceContext, projectId: string, input): Promise<{ relocated: number }> {
+      async replaceStatusMapping(context: MutationContext, projectId: string, input): Promise<{ relocated: number }> {
         return tx(async (client) => {
+          if (input.modeChange) {
+            // FOR UPDATE: duas conversões simultâneas do mesmo projeto não passam ambas pela pré-condição.
+            const project = await client.query('SELECT status_mapping_mode FROM projects WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [context.tenantId, projectId])
+            if (((project.rows[0]?.status_mapping_mode as string | null | undefined) ?? 'LEGACY') !== input.modeChange.from) throw new Error('STATUS_MAPPING_MODE_CHANGED')
+            const current = (await client.query('SELECT id FROM columns WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId])).rows.map(row => row.id as string)
+            const written = new Set(input.columns.map(column => column.columnId))
+            if (current.length !== written.size || current.some(id => !written.has(id))) throw new Error('STATUS_MAPPING_COLUMNS_CHANGED')
+            await client.query('UPDATE projects SET status_mapping_mode = $1 WHERE tenant_id = $2 AND id = $3', [input.modeChange.to, context.tenantId, projectId])
+            await emitMetadataEventPg(client, context.tenantId, projectId, 'project')
+          }
           for (const column of input.columns) {
             const result = await client.query(
               'UPDATE columns SET statuses = $1, base_status = $2 WHERE tenant_id = $3 AND project_id = $4 AND id = $5',
@@ -1957,14 +1968,34 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             if (result.rowCount !== 1) throw new Error('COLUMN_NOT_IN_PROJECT')
           }
           let relocated = 0
+          const columnNames = new Map((await client.query('SELECT id, name FROM columns WHERE tenant_id = $1 AND project_id = $2', [context.tenantId, projectId]))
+            .rows.map(row => [row.id as string, row.name as string]))
           for (const relocation of input.relocations) {
             // Pré-condição: o status não mudou desde o cálculo da realocação.
+            const current = await client.query(
+              'SELECT column_id FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3 AND status = $4 FOR UPDATE',
+              [context.tenantId, projectId, relocation.itemId, relocation.status],
+            )
+            if (!current.rows[0]) continue
+            const fromColumnId = (current.rows[0] as PgRow).column_id as string | null
             const result = await client.query(
               `UPDATE items SET column_id = $1, updated_at = now()
                WHERE tenant_id = $2 AND project_id = $3 AND id = $4 AND status = $5`,
               [relocation.toColumnId, context.tenantId, projectId, relocation.itemId, relocation.status],
             )
-            relocated += result.rowCount ?? 0
+            if (result.rowCount !== 1) continue
+            relocated += 1
+            // Como no move: ancestrais marcados como alterados e a mudança no histórico do card.
+            await touchItemMarkerPg(client, context.tenantId, projectId, relocation.itemId)
+            const now = new Date().toISOString()
+            await client.query(
+              `INSERT INTO item_logs (id, tenant_id, item_id, author_id, type, actor_type, actor_label, source, activity, duration_min, created_at, updated_at)
+               VALUES ($1, $2, $3, $4, 'auto', $5, $6, $7, $8, NULL, $9, $10)`,
+              [generateId(), context.tenantId, relocation.itemId, context.actorUserId, context.mutation.actorType,
+               context.mutation.actorLabel, context.mutation.actorSource,
+               statusMappingRelocationActivity(fromColumnId ? columnNames.get(fromColumnId) ?? null : null, columnNames.get(relocation.toColumnId) ?? ''),
+               now, now],
+            )
           }
           await emitMetadataEventPg(client, context.tenantId, projectId, 'columns')
           return { relocated }

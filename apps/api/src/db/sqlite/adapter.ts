@@ -96,6 +96,7 @@ import { DASHBOARD_DIMENSION_PROJECTION_VERSION } from '../../services/dashboard
 import { fingerprintTransition } from '../../services/sprintTransition'
 import { buildPlanningGapSnapshot, planningGapPage, type PlanningGapCandidate } from '../../services/planningGaps'
 import { touchItemMarkerSqlite } from '../itemTouch'
+import { statusMappingRelocationActivity } from '../statusMappingActivity'
 import { parseColumnStatuses, serializeColumnStatuses } from '../columnStatuses'
 
 function asMutation(context: PersistenceContext): MutationContext {
@@ -1263,6 +1264,19 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
       // [TENANT] Mapeamento inteiro do projeto e realocação dos cards na mesma transação.
       async replaceStatusMapping(context, projectId, input) {
         return runSqliteAtomic(sqlite, () => {
+          if (input.modeChange) {
+            const project = sqlite.query<{ mode: string | null }, [string, string]>(
+              'SELECT status_mapping_mode AS mode FROM projects WHERE tenant_id = ? AND id = ?',
+            ).get(context.tenantId, projectId)
+            if ((project?.mode ?? 'LEGACY') !== input.modeChange.from) throw new Error('STATUS_MAPPING_MODE_CHANGED')
+            const current = sqlite.query<{ id: string }, [string, string]>('SELECT id FROM columns WHERE tenant_id = ? AND project_id = ?')
+              .all(context.tenantId, projectId).map(row => row.id)
+            const written = new Set(input.columns.map(column => column.columnId))
+            if (current.length !== written.size || current.some(id => !written.has(id))) throw new Error('STATUS_MAPPING_COLUMNS_CHANGED')
+            sqlite.query('UPDATE projects SET status_mapping_mode = ? WHERE tenant_id = ? AND id = ?')
+              .run(input.modeChange.to, context.tenantId, projectId)
+            emitMetadataEvent(sqlite, context.tenantId, projectId, 'project')
+          }
           for (const column of input.columns) {
             const result = sqlite.query('UPDATE columns SET statuses = ?, base_status = ? WHERE tenant_id = ? AND project_id = ? AND id = ?')
               .run(serializeColumnStatuses(column.statuses), column.baseStatus, context.tenantId, projectId, column.columnId)
@@ -1270,12 +1284,29 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           }
           const now = new Date().toISOString()
           let relocated = 0
+          const columnNames = new Map(sqlite.query<{ id: string; name: string }, [string, string]>(
+            'SELECT id, name FROM columns WHERE tenant_id = ? AND project_id = ?',
+          ).all(context.tenantId, projectId).map(row => [row.id, row.name]))
           for (const relocation of input.relocations) {
             // Pré-condição: o status não mudou desde o cálculo da realocação.
+            const current = sqlite.query<{ columnId: string | null }, [string, string, string, string]>(
+              'SELECT column_id AS columnId FROM items WHERE tenant_id = ? AND project_id = ? AND id = ? AND status = ?',
+            ).get(context.tenantId, projectId, relocation.itemId, relocation.status)
+            if (!current) continue
             const result = sqlite.query(`UPDATE items SET column_id = ?, updated_at = ?
               WHERE tenant_id = ? AND project_id = ? AND id = ? AND status = ?`)
               .run(relocation.toColumnId, now, context.tenantId, projectId, relocation.itemId, relocation.status)
-            relocated += result.changes
+            if (result.changes !== 1) continue
+            relocated += 1
+            // Como no move: ancestrais marcados como alterados e a mudança no histórico do card.
+            touchItemMarker(sqlite, context.tenantId, projectId, relocation.itemId, now)
+            sqlite.query(`INSERT INTO item_logs
+              (id, tenant_id, item_id, author_id, type, actor_type, actor_label, source, activity, duration_min, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'auto', ?, ?, ?, ?, NULL, ?, ?)`)
+              .run(generateId(), context.tenantId, relocation.itemId, context.actorUserId, context.mutation.actorType,
+                context.mutation.actorLabel, context.mutation.actorSource,
+                statusMappingRelocationActivity(current.columnId ? columnNames.get(current.columnId) ?? null : null, columnNames.get(relocation.toColumnId) ?? ''),
+                now, now)
           }
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'columns')
           return { relocated }
