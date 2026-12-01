@@ -76,6 +76,8 @@ describe('diálogo de conversão', () => {
     expect(document.querySelector('[data-conversion-column="A Testar"]')!.textContent).toContain('Em homologação')
     expect(document.querySelector('[data-conversion-duplicate="IN_HOMOLOGATION"]')!.textContent)
       .toBe('"Em homologação" fica em "A Testar"; a coluna Testando fica sem status e não recebe cards até você arrastar um status para ela.')
+    expect(document.querySelector('[data-conversion-realign]')!.textContent)
+      .toBe('Na primeira vez que você alterar o mapeamento, os cards com alerta vão para a coluna do seu status, se ele tiver uma.')
   })
 
   test('converter envia o mapeamento da prévia e fecha', async () => {
@@ -84,6 +86,7 @@ describe('diálogo de conversão', () => {
     let closed = false
     render(<LegacyConversionDialog columns={legacyColumns()} onLoad={async () => conversion(0)} onConvert={async mapping => { sent.push(mapping) }} onClose={() => { closed = true }} />)
     await screen.findByText('Nenhum card ficará com alerta, e nenhum muda de lugar.')
+    expect(document.querySelector('[data-conversion-realign]')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Converter' }))
     await waitFor(() => expect(closed).toBe(true))
     expect(sent).toEqual([conversion(0).mapping])

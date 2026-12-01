@@ -11,6 +11,7 @@ Board ref: a definir (card do Azy Board do mapeamento de status).
 
 - [x] 2.1 `StatusMappingWrite.modeChange` com pré-condições de modo e de colunas; `statuses: null` para a volta ao clássico.
 - [x] 2.2 Adapters SQLite e PG; teste de paridade da conversão.
+- [x] 2.3 Realocação da gravação do mapeamento registrada no histórico do card ("Movido de ... pelo mapeamento de status"), nos dois adapters, com paridade.
 
 ## 3. API
 
@@ -22,6 +23,7 @@ Board ref: a definir (card do Azy Board do mapeamento de status).
 - [x] 4.1 Botão de conversão no aviso de modo clássico (admin) e diálogo de prévia em chunk lazy.
 - [x] 4.2 "Voltar ao modo clássico" no editor, com confirmação.
 - [x] 4.3 Mensagens em pt-BR, en e es; testes de componente.
+- [x] 4.4 Prévia avisa que a primeira alteração do mapeamento leva os cards com alerta à coluna do status.
 
 ## 5. Documentação e validação
 

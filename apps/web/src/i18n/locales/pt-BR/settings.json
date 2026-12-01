@@ -382,6 +382,7 @@
   "statusMappingConvertAlerted_one": "{{count}} card ficará com alerta de status fora da coluna. Nenhum card muda de lugar.",
   "statusMappingConvertAlerted_other": "{{count}} cards ficarão com alerta de status fora da coluna. Nenhum card muda de lugar.",
   "statusMappingConvertNoAlerts": "Nenhum card ficará com alerta, e nenhum muda de lugar.",
+  "statusMappingConvertRealign": "Na primeira vez que você alterar o mapeamento, os cards com alerta vão para a coluna do seu status, se ele tiver uma.",
   "statusMappingConvertWarnings": "Alertas depois da conversão ({{count}})",
   "statusMappingConvertConfirm": "Converter",
   "statusMappingConvertError": "Não foi possível converter o projeto",

@@ -14,6 +14,13 @@ Alternativas descartadas:
 - **Realocar os cards das colunas esvaziadas para a coluna dona do status** (o que o `PUT`
   do mapeamento faz): mudaria o board do time sem aviso; a decisão foi "nenhum card muda de
   lugar". O alerta do card e o editor deixam o ajuste com o admin.
+
+  Consequência (achada na validação): a primeira gravação do editor depois da conversão,
+  qualquer que seja, aplica a regra do `PUT` e leva os cards com alerta para a coluna do
+  status. Mantivemos a regra (o modo mapeado quer cada card na coluna do status) e a prévia
+  passou a avisar disso. Toda realocação do `PUT` passou a gravar no histórico do card
+  "Movido de 'X' para 'Y' pelo mapeamento de status", com o autor e a origem da gravação,
+  e a marcar os ancestrais como alterados, como o move já fazia.
 - **Trocar o status dos cards das colunas esvaziadas** (ex.: dar Planejado à "A Fazer"):
   altera dados de cards e métricas; fica para uma evolução com escolha explícita na prévia.
 

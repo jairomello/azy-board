@@ -259,7 +259,7 @@ export interface ProjectTeamPort {
   reorderColumns(context: PersistenceContext, projectId: string, columnIds: string[]): Promise<void>
   deleteColumn(context: PersistenceContext, projectId: string, columnId: string, moveItemsToColumnId?: string): Promise<boolean>
   /** Grava o mapeamento status → coluna inteiro e realoca os cards, na mesma transação. */
-  replaceStatusMapping(context: PersistenceContext, projectId: string, input: StatusMappingWrite): Promise<{ relocated: number }>
+  replaceStatusMapping(context: MutationContext, projectId: string, input: StatusMappingWrite): Promise<{ relocated: number }>
   listProjectIds(context: PersistenceContext, projectIds: string[]): Promise<string[]>
   listModules(context: PersistenceContext, projectId: string): Promise<ModuleRecord[]>
   getModule(context: PersistenceContext, projectId: string, moduleId: string): Promise<ModuleRecord | null>

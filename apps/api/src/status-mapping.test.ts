@@ -436,6 +436,28 @@ describe('conversão de projeto clássico (LEGACY → MAPPED)', () => {
     expect((await getItem(projectId, homologationInBacklog.id)).columnId).toBe(byName(columns, 'Testando').id)
   })
 
+  test('a primeira gravação depois da conversão leva os cards com alerta à coluna do status e registra no histórico', async () => {
+    const columns = await listColumns(projectId)
+    const titled = async (title: string) => {
+      const response = await request(`/projects/${projectId}/items?limit=100`, adminSession)
+      const body = await response.json() as { data?: Array<ItemResponse & { title: string }> } | Array<ItemResponse & { title: string }>
+      const list = Array.isArray(body) ? body : body.data ?? []
+      return list.find(item => item.title === title)!
+    }
+    // Os cards criados em "A Fazer" e "Testando" no modo clássico nascem "Não iniciada"; as duas colunas
+    // ficaram sem status, e a gravação os levou ao Backlog, dono de "Não iniciada".
+    expect((await titled('Em Testando')).status).toBe('NOT_STARTED')
+    expect((await titled('Em A Fazer')).columnId).toBe(byName(columns, 'Backlog').id)
+    expect((await titled('Em Testando')).columnId).toBe(byName(columns, 'Backlog').id)
+    const logs = await request(`/projects/${projectId}/items/${homologationInBacklog.id}/logs?type=auto`, adminSession)
+    expect(logs.status).toBe(200)
+    const activities = (await logs.json() as { data: Array<{ activity: string }> }).data.map(log => log.activity)
+    expect(activities).toContain("Movido de 'Backlog' para 'Testando' pelo mapeamento de status")
+    const fromTesting = await request(`/projects/${projectId}/items/${(await titled('Em Testando')).id}/logs?type=auto`, adminSession)
+    expect((await fromTesting.json() as { data: Array<{ activity: string }> }).data.map(log => log.activity))
+      .toContain("Movido de 'Testando' para 'Backlog' pelo mapeamento de status")
+  })
+
   test('converter de novo é recusado', async () => {
     const preview = await conversionPreview(projectId)
     expect(preview.status).toBe(409)

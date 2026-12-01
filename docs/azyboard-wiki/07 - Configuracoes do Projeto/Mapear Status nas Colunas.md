@@ -52,7 +52,7 @@ O editor mostra os **alertas** enquanto você edita. Eles não impedem a gravaç
 | Status sem coluna | Algum status não está em nenhuma coluna; a mensagem mostra quantos cards estão nele. |
 | Coluna sem status | A coluna não tem status e não recebe cards. |
 
-A cada mudança, a aplicação informa quantos cards mudaram de coluna: os cards cujo status passou para outra coluna são movidos na mesma operação. **Desfazer** devolve esses cards à coluna anterior.
+A cada mudança, a aplicação informa quantos cards mudaram de coluna: os cards que estão fora da coluna do seu status são movidos para ela na mesma operação, e o histórico de cada um registra "Movido de 'X' para 'Y' pelo mapeamento de status". **Desfazer** devolve esses cards à coluna anterior.
 
 ## Converter um projeto clássico
 
@@ -66,6 +66,8 @@ Num projeto clássico, a seção **Colunas** mostra o aviso de modo clássico. P
 3. Ajuste o mapeamento no editor: arraste status para as colunas que ficaram sem status, ou exclua as que não fazem mais sentido.
 
 A conversão **não move nenhum card e não muda o status de nenhum card**. Os cards que ficarem fora da coluna do seu status (por exemplo, um card **Em homologação** no **Backlog**, ou os cards de uma coluna que ficou sem status) continuam onde estão, com o alerta no card.
+
+A partir da **primeira alteração** no editor, qualquer que seja, vale a regra de sempre: os cards com alerta cujo status tem coluna vão para essa coluna (a prévia da conversão já avisa disso). Os cards cujo status ficou sem coluna continuam onde estão.
 
 Se alguém mudar as colunas entre a prévia e a confirmação, a conversão é recusada e a prévia é recalculada.
 

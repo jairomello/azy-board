@@ -1335,7 +1335,7 @@ describe.skipIf(!runPostgres)('Paridade do progresso agregado por projeto', () =
     const before = await snapshot()
     const failure = async (run: () => Promise<unknown>) => { try { await run(); return null } catch (error) { return (error as Error).message } }
     const write = (from: 'LEGACY' | 'MAPPED', to: 'LEGACY' | 'MAPPED', list = columns, mapped = to === 'MAPPED') =>
-      ports.projects.replaceStatusMapping(scope, project.id, {
+      ports.projects.replaceStatusMapping(mut, project.id, {
         columns: list.map(column => ({
           columnId: column.id, baseStatus: column.baseStatus,
           statuses: mapped ? (column.name === 'Testando' ? [] : [column.baseStatus]) : null,
@@ -1343,12 +1343,26 @@ describe.skipIf(!runPostgres)('Paridade do progresso agregado por projeto', () =
         relocations: [],
         modeChange: { from, to },
       })
+    const testing = columns.find(column => column.name === 'Testando')!
+    const card = await ports.unitOfWork.createItemWithRelations(mut, { projectId: project.id, type: 'TASK', title: 'Em Testando', columnId: testing.id, status: 'IN_HOMOLOGATION' }, { activity: 'Card criado' })
     const missingColumn = await failure(() => write('LEGACY', 'MAPPED', columns.slice(0, 2)))
     await write('LEGACY', 'MAPPED')
     const converted = await snapshot()
     const twice = await failure(() => write('LEGACY', 'MAPPED'))
+    // Gravação seguinte, com realocação: o card vai para a coluna do status e ganha a entrada no histórico.
+    const testingTarget = columns.find(column => column.name === 'A Testar')!
+    const relocation = await ports.projects.replaceStatusMapping(mut, project.id, {
+      columns: columns.map(column => ({ columnId: column.id, baseStatus: column.baseStatus, statuses: column.name === 'Testando' ? [] : [column.baseStatus] })),
+      relocations: [{ itemId: card.id, status: 'IN_HOMOLOGATION', toColumnId: testingTarget.id }, { itemId: card.id, status: 'DONE', toColumnId: testing.id }],
+    })
+    const relocatedCard = await ports.items.getItem(scope, project.id, card.id)
+    const history = (await ports.workLogs.listItemLogs(scope, project.id, card.id, { type: 'auto', page: 1, limit: 10 })).data.map(log => log.activity).sort()
     await write('MAPPED', 'LEGACY')
-    return { before, missingColumn, converted, twice, reverted: await snapshot() }
+    return {
+      before, missingColumn, converted, twice,
+      relocated: relocation.relocated, relocatedColumn: relocatedCard?.columnId === testingTarget.id, history,
+      reverted: await snapshot(),
+    }
   }
 
   test('conversão de modo do mapeamento de status é equivalente entre adapters', async () => {
@@ -1363,6 +1377,11 @@ describe.skipIf(!runPostgres)('Paridade do progresso agregado por projeto', () =
       expect(s.converted.mode).toBe('MAPPED')
       expect(s.converted.columns.map(column => column.statuses)).toEqual([['NOT_STARTED'], ['IN_HOMOLOGATION'], []])
       expect(s.twice).toBe('STATUS_MAPPING_MODE_CHANGED')
+      // A realocação com status desatualizado (DONE) não move nem registra nada.
+      expect(s.relocated).toBe(1)
+      expect(s.relocatedColumn).toBe(true)
+      expect(s.history).toContain("Movido de 'Testando' para 'A Testar' pelo mapeamento de status")
+      expect(s.history.filter(activity => activity.includes('mapeamento de status'))).toHaveLength(1)
       expect(s.reverted).toEqual(s.before)
     } finally {
       sqlite.cleanup()

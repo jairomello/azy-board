@@ -9,7 +9,7 @@ import {
 } from '@azy-board/domain'
 import { columnSchema, deleteColumnSchema, parseJson, reorderSchema, statusMappingSchema, updateColumnSchema } from '../validation'
 import { persistence } from '../persistence/runtime'
-import { userPersistenceContext } from '../persistence/context'
+import { userMutationContext, userPersistenceContext } from '../persistence/context'
 import type { ColumnRecord, PersistenceContext } from '../persistence/models'
 import { emitDomainEvent } from '../services/domainEventOutbox'
 
@@ -155,7 +155,7 @@ columnsRouter.patch('/:colId', requireRole('ADMIN'), async (c) => {
       return c.json({ error: 'O status padrão precisa ser um dos status da coluna', code: 'STATUS_NOT_IN_COLUMN' }, 422)
     }
     const columns = await persistence.projects.listColumns(userPersistenceContext(ctx), projectId)
-    await persistence.projects.replaceStatusMapping(userPersistenceContext(ctx), projectId, {
+    await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
       columns: columns.map(column => {
         const statuses = column.id === colId
           ? [body.baseStatus!, ...existing.statuses!.filter(status => status !== body.baseStatus)]
@@ -211,7 +211,7 @@ columnsRouter.put('/status-mapping', requireRole('ADMIN'), async (c) => {
   const plan = await buildMappingPlan(projectContext, projectId, parsed.data.mapping)
   if (plan.errors.length) return c.json({ error: 'Mapeamento inválido', code: 'INVALID_STATUS_MAPPING', errors: plan.errors }, 400)
 
-  const { relocated } = await persistence.projects.replaceStatusMapping(projectContext, projectId, {
+  const { relocated } = await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
     columns: plan.nextColumns.map(column => {
       const statuses = columnStatuses(column).filter(isColumnStatus)
       return { columnId: column.id, statuses, baseStatus: statuses[0] ?? column.baseStatus }
@@ -281,7 +281,7 @@ columnsRouter.post('/status-mapping/convert', requireRole('ADMIN'), async (c) =>
     return c.json({ error: 'As colunas mudaram desde a prévia. Abra a conversão de novo.', code: 'STATUS_MAPPING_CONVERSION_STALE' }, 409)
   }
   try {
-    await persistence.projects.replaceStatusMapping(projectContext, projectId, {
+    await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
       columns: plan.nextColumns.map(column => ({ columnId: column.id, statuses: columnStatuses(column), baseStatus: column.baseStatus })),
       relocations: [],
       modeChange: { from: 'LEGACY', to: 'MAPPED' },
@@ -309,7 +309,7 @@ columnsRouter.post('/status-mapping/revert', requireRole('ADMIN'), async (c) => 
   // Cada coluna volta a aceitar só o status padrão (baseStatus), que a conversão preservou.
   const current = await persistence.projects.listColumns(projectContext, projectId)
   try {
-    await persistence.projects.replaceStatusMapping(projectContext, projectId, {
+    await persistence.projects.replaceStatusMapping(userMutationContext(ctx, 'REST'), projectId, {
       columns: current.map(column => ({ columnId: column.id, statuses: null, baseStatus: column.baseStatus })),
       relocations: [],
       modeChange: { from: 'MAPPED', to: 'LEGACY' },

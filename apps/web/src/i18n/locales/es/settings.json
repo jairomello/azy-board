@@ -382,6 +382,7 @@
   "statusMappingConvertAlerted_one": "{{count}} tarjeta tendrá una alerta de estado fuera de la columna. Ninguna tarjeta cambia de lugar.",
   "statusMappingConvertAlerted_other": "{{count}} tarjetas tendrán una alerta de estado fuera de la columna. Ninguna tarjeta cambia de lugar.",
   "statusMappingConvertNoAlerts": "Ninguna tarjeta tendrá alerta, y ninguna cambia de lugar.",
+  "statusMappingConvertRealign": "La primera vez que cambies el mapeo, las tarjetas con alerta pasan a la columna de su estado, si tiene una.",
   "statusMappingConvertWarnings": "Alertas después de la conversión ({{count}})",
   "statusMappingConvertConfirm": "Convertir",
   "statusMappingConvertError": "No se pudo convertir el proyecto",

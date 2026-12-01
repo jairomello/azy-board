@@ -112,6 +112,9 @@ export function LegacyConversionDialog({ columns, onLoad, onConvert, onClose }: 
                 ? t('settings:statusMappingConvertAlerted', { count: preview.alertedCount })
                 : t('settings:statusMappingConvertNoAlerts')}
             </p>
+            {preview.alertedCount > 0 && (
+              <p data-conversion-realign className="text-xs text-muted-foreground">{t('settings:statusMappingConvertRealign')}</p>
+            )}
             {preview.warnings.length > 0 && (
               <details>
                 <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">{t('settings:statusMappingConvertWarnings', { count: preview.warnings.length })}</summary>

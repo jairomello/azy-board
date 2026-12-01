@@ -382,6 +382,7 @@
   "statusMappingConvertAlerted_one": "{{count}} card will show a status-outside-column alert. No card moves.",
   "statusMappingConvertAlerted_other": "{{count}} cards will show a status-outside-column alert. No card moves.",
   "statusMappingConvertNoAlerts": "No card will show an alert, and none moves.",
+  "statusMappingConvertRealign": "The first time you change the mapping, cards with an alert move to the column of their status, if it has one.",
   "statusMappingConvertWarnings": "Alerts after the conversion ({{count}})",
   "statusMappingConvertConfirm": "Convert",
   "statusMappingConvertError": "Could not convert the project",
