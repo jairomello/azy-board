@@ -48,7 +48,7 @@ Essas abas apenas consultam e abrem/baixam o conteúdo; criar, editar ou remover
 - [[07 - Configuracoes do Projeto/Gerenciar Colunas do Board|Gerenciar colunas do Board]]
 - [[07 - Configuracoes do Projeto/Mapear Status nas Colunas|Mapear status nas colunas]]
   
-  Crie etapas, defina status base, renomeie, reordene e exclua colunas transferindo seus cards.
+  No modo **Clássico** (`LEGACY`), administre colunas com um status base cada. No modo **Mapeado** (`MAPPED`), use **Colunas e status** para agrupar status e definir o padrão de cada coluna. Projetos clássicos existentes podem ser convertidos por um admin; consulte o guia de mapeamento para a prévia e os efeitos da conversão.
 
 ## Pessoas e organização
 

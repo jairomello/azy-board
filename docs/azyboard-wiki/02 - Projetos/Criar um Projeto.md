@@ -54,6 +54,8 @@ A aplicação:
 - No modo **Simples**, cria a história fixa **Fluxo contínuo** e não exibe módulos ou épicos no Board.
 - Cria as colunas iniciais do Board.
 
+Todo projeto novo já nasce no modo **Mapeado** (`MAPPED`): uma coluna pode agrupar vários status, e o primeiro é seu status padrão. Projetos existentes criados antes desse recurso permanecem no modo **Clássico** (`LEGACY`) até que um admin os converta. Veja [[07 - Configuracoes do Projeto/Mapear Status nas Colunas|Mapear status nas colunas]].
+
 Membros, squads, versões, sprints, centros de custo, novos módulos e a visibilidade podem ser configurados posteriormente.
 
 ## Regras e comportamentos

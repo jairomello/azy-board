@@ -67,7 +67,7 @@ Num projeto clássico, a seção **Colunas** mostra o aviso de modo clássico. P
 
 A conversão **não move nenhum card e não muda o status de nenhum card**. Os cards que ficarem fora da coluna do seu status (por exemplo, um card **Em homologação** no **Backlog**, ou os cards de uma coluna que ficou sem status) continuam onde estão, com o alerta no card.
 
-A partir da **primeira alteração** no editor, qualquer que seja, vale a regra de sempre: os cards com alerta cujo status tem coluna vão para essa coluna (a prévia da conversão já avisa disso). Os cards cujo status ficou sem coluna continuam onde estão.
+Na **primeira gravação de uma alteração do mapeamento de status** (por exemplo, ao arrastar ou reordenar um status, ou torná-lo padrão), vale a regra de sempre: cards com alerta cujo status tem coluna vão para essa coluna; os cards cujo status ficou sem coluna continuam onde estão. A prévia da conversão já avisa quantos cards podem ser realocados. Ações que não alteram o mapeamento de status, como renomear uma coluna ou ajustar seu peso, não disparam essa realocação por si só.
 
 Se alguém mudar as colunas entre a prévia e a confirmação, a conversão é recusada e a prévia é recalculada.
 

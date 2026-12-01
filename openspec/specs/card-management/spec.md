@@ -80,7 +80,7 @@ O sistema SHALL exibir as tags associadas ao card como chips coloridos e permiti
 O sistema SHALL permitir arrastar apenas cards de tasks folha entre colunas. O status SHALL ser atualizado automaticamente conforme o mapeamento da coluna destino: em projeto `LEGACY`, o status base da coluna; em projeto `MAPPED`, o status da zona escolhida, o status atual quando a coluna o aceita ou o status padrão da coluna.
 
 #### Scenario: Mover card folha para outra coluna
-- **WHEN** usuário arrasta card de task folha para nova coluna
+- **WHEN** usuário arrasta um card de task folha para nova coluna num projeto `LEGACY`
 - **THEN** card muda de coluna, status é atualizado para o status base da coluna destino, e todos os participantes veem a mudança em tempo real
 
 #### Scenario: Task pai bloqueada para drag-and-drop
@@ -92,19 +92,27 @@ O sistema SHALL permitir arrastar apenas cards de tasks folha entre colunas. O s
 - **THEN** o card muda de coluna com status `BLOCKED`, e todos os participantes veem a mudança em tempo real
 
 ### Requirement: Sistema de claim de tasks
-O sistema SHALL permitir que um usuário (humano ou agente de IA) reivindique uma task folha para si.
+O sistema SHALL permitir que um usuário (humano ou agente de IA) reivindique uma task folha para si. O claim SHALL definir o status `IN_PROGRESS`; em `LEGACY`, a coluna SHALL ser a primeira com `baseStatus` `IN_PROGRESS`, e em `MAPPED`, a coluna SHALL ser a única que aceita `IN_PROGRESS`. Ao liberar o claim, `LEGACY` SHALL aplicar o `baseStatus` da coluna atual (ou `NOT_STARTED` se não houver coluna); `MAPPED` SHALL manter o status atual quando aceito pela coluna atual, ou aplicar o status padrão dessa coluna.
 
 #### Scenario: Claim de task disponível
-- **WHEN** usuário ou agente faz claim de task com status NOT_STARTED
-- **THEN** task é atribuída ao claimante, status muda para IN_PROGRESS e card mostra o responsável
+- **WHEN** usuário ou agente faz claim de task com status `NOT_STARTED` num projeto `MAPPED`
+- **THEN** task é atribuída ao claimante, muda para `IN_PROGRESS` e para a coluna mapeada para esse status, e o card mostra o responsável
+
+#### Scenario: Claim de task no modo clássico
+- **WHEN** usuário ou agente faz claim de task com status `NOT_STARTED` num projeto `LEGACY`
+- **THEN** task é atribuída ao claimante, muda para `IN_PROGRESS` e para a primeira coluna cujo status base é `IN_PROGRESS`
 
 #### Scenario: Tentativa de claim em task já atribuída
 - **WHEN** segundo usuário tenta fazer claim de task já atribuída
 - **THEN** sistema retorna erro 409 com informação de quem está com a task
 
 #### Scenario: Release de claim
-- **WHEN** responsável libera o claim da task
-- **THEN** task volta para NOT_STARTED sem responsável atribuído
+- **WHEN** responsável libera o claim da task num projeto `LEGACY`
+- **THEN** responsável é removido e o status passa a ser o status base da coluna atual, ou `NOT_STARTED` se não houver coluna
+
+#### Scenario: Release mantém status aceito no modo mapeado
+- **WHEN** responsável libera uma task `BLOCKED` na coluna "Fazendo", que aceita `IN_PROGRESS` e `BLOCKED`
+- **THEN** responsável é removido e a task permanece `BLOCKED` na mesma coluna
 
 ---
 
@@ -126,7 +134,7 @@ O sistema SHALL oferecer um toggle no board para exibir ou ocultar subtasks com 
 ---
 
 ### Requirement: Status base das tasks
-O sistema SHALL manter o status base: `NOT_STARTED`, `PLANNED`, `IN_PROGRESS`, `IN_HOMOLOGATION`, `BLOCKED`, `DONE`, `CANCELLED`. O status de um card SHALL acompanhar o `baseStatus` da coluna em que ele está, inclusive em movimentação e em liberação de atribuição.
+O sistema SHALL manter os status `NOT_STARTED`, `PLANNED`, `IN_PROGRESS`, `IN_HOMOLOGATION`, `BLOCKED`, `DONE` e `CANCELLED`. Em `LEGACY`, o status do card SHALL acompanhar o `baseStatus` da coluna em que está, inclusive em movimentação e liberação de atribuição. Em `MAPPED`, operações que criam, movem ou atualizam um card SHALL respeitar os status aceitos pela coluna; `baseStatus` SHALL ser o status padrão, e movimentação ou liberação SHALL preservar outro status aceito quando aplicável. Cards preexistentes que não correspondam ao mapeamento, inclusive após conversão, PODEM permanecer na coluna atual com alerta até serem reconciliados por uma alteração de status ou mapeamento.
 
 #### Scenario: Task bloqueada
 - **WHEN** membro marca task como BLOCKED
@@ -137,12 +145,16 @@ O sistema SHALL manter o status base: `NOT_STARTED`, `PLANNED`, `IN_PROGRESS`, `
 - **THEN** card fica visível no board com indicador de cancelado e não pode receber novas atribuições
 
 #### Scenario: Task planejada
-- **WHEN** task está em coluna com status base `PLANNED`
+- **WHEN** task está numa coluna `LEGACY` com status base `PLANNED` ou numa coluna `MAPPED` que aceita `PLANNED`
 - **THEN** a task expõe `status = PLANNED`, editável apenas por movimentação de coluna ou por atualização explícita, e aparece nos filtros de status como "Planejada"
 
 #### Scenario: Liberar task preserva o status da coluna
-- **WHEN** task em coluna `PLANNED` ou `IN_PROGRESS` tem a atribuição liberada
+- **WHEN** task em projeto `LEGACY`, numa coluna com status base `PLANNED` ou `IN_PROGRESS`, tem a atribuição liberada
 - **THEN** o status permanece o da coluna atual e apenas responsável e vínculo de API key são removidos
+
+#### Scenario: Status não padrão aceito numa coluna mapeada
+- **WHEN** task com status `BLOCKED` está numa coluna `MAPPED` que aceita `IN_PROGRESS` e `BLOCKED`
+- **THEN** a coluna tem `IN_PROGRESS` como status padrão, mas a task permanece `BLOCKED` ao ser movida para essa mesma coluna ou ao liberar a atribuição
 
 #### Scenario: Task em homologação
 - **WHEN** task está em coluna com status base `IN_HOMOLOGATION`

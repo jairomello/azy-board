@@ -1,7 +1,8 @@
 # board-status-mapping Specification
 
 ## Purpose
-TBD - created by archiving change mapeamento-status-colunas. Update Purpose after archive.
+
+Definir as categorias de status e a relação entre status e colunas do Board nos modos clássico e mapeado, incluindo configuração, conversão de projetos existentes e o comportamento dos cards e integrações que operam sobre esse fluxo.
 
 ## Requirements
 

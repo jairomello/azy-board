@@ -29,15 +29,20 @@ order: 2
 | Cancelada | O item não será mais executado. |
 | Arquivada | O item foi retirado das visualizações ativas, mas pode ser restaurado. |
 
-## Status base de coluna
+## Status de coluna
 
-Cada coluna representa uma etapa do fluxo e possui um status base. Ao mover um card para outra coluna, o item assume o status base da coluna de destino.
+O comportamento depende do modo do projeto:
 
-Uma coluna pode representar os estados: não iniciada, planejada, em andamento, em homologação, bloqueada, concluída ou cancelada. O arquivamento não é uma coluna, mas um ciclo de vida separado.
+- No modo **Clássico** (`LEGACY`), cada coluna tem um único status base, aplicado ao card quando ele é movido para a coluna.
+- No modo **Mapeado** (`MAPPED`), cada coluna pode aceitar um ou mais status. O primeiro é o **status padrão**, não o único status aceito. Ao mover um card para uma coluna, ele mantém o status atual se a coluna o aceitar; caso contrário, recebe o status padrão. Se o arrasto escolher uma zona de status, vale o status dessa zona.
 
-"Em homologação" (`IN_HOMOLOGATION`) é o status de uma coluna como `Em Homologação` ou `Aceite do cliente`: a entrega está pronta, mas o aceite ainda não veio. Ela entra na faixa do fluxo (não no `DONE`), então costuma ser a última coluna antes de `Concluídas`.
+As categorias fixas dos status são **A fazer** (Não iniciada e Planejada), **Em andamento** (Em andamento, Em homologação e Bloqueada) e **Concluído** (Concluída e Cancelada). O arquivamento não é uma etapa do fluxo, mas um ciclo de vida separado.
 
-"Planejada" (`PLANNED`) é o status de uma coluna como `Planejado` ou `A Fazer`: o trabalho já foi priorizado, mas ainda não começou. "Não iniciada" (`NOT_STARTED`) fica reservado ao que ainda não foi priorizado, como o `Backlog`. Os dois têm peso de avanço 0; a diferença está no status exibido no card e nos filtros.
+"Em homologação" (`IN_HOMOLOGATION`) representa uma entrega pronta que aguarda o aceite de quem pediu. É da categoria **Em andamento**, não de `DONE`, e costuma ficar antes de **Concluídas**.
+
+"Planejada" (`PLANNED`) indica trabalho priorizado que ainda não começou; "Não iniciada" (`NOT_STARTED`) fica reservado ao trabalho ainda não priorizado, como o **Backlog**. Ambos têm peso de avanço 0; a diferença aparece no status do card e nos filtros.
+
+Veja [[07 - Configuracoes do Projeto/Mapear Status nas Colunas|Mapear status nas colunas]] para configurar o modo mapeado e consultar as regras completas.
 
 ## Prioridades
 
@@ -64,4 +69,3 @@ Uma coluna pode representar os estados: não iniciada, planejada, em andamento, 
 | Em desenvolvimento | Entrega em preparação. |
 | Lançada | Entrega disponibilizada. |
 | Cancelada | Entrega descontinuada. |
-

@@ -63,7 +63,7 @@ O gerente geral já vem definido com o criador do projeto e pode ser alterado de
 ## Sequência sugerida de preparação
 
 1. Confirme o nome e o gerente geral do projeto.
-2. Revise as colunas e seus status base.
+2. Revise as colunas e os status conforme o modo do projeto.
 3. Defina os módulos funcionais.
 4. Cadastre versões e sprints de planejamento.
 5. Cadastre centros de custo, se utilizados.
@@ -76,9 +76,11 @@ Essa sequência é recomendada, mas não obrigatória. O projeto pode começar a
 
 ## Relação entre coluna e status
 
-Cada coluna possui um status base. Quando um card é movido, o status do item acompanha o status base da coluna de destino.
+No modo **Clássico** (`LEGACY`), cada coluna tem um único status base, que é aplicado ao card quando ele é movido para ela.
 
-Isso permite que duas ou mais colunas representem etapas diferentes com o mesmo status geral. Por exemplo, **Fazendo**, **A Testar** e **Testando** podem ser etapas distintas, mas todas representam trabalho em andamento.
+No modo **Mapeado** (`MAPPED`), uma coluna pode agrupar vários status; o primeiro é o status padrão, mas não é o único que a coluna aceita. Ao mover um card, o status atual é mantido se a coluna o aceitar; caso contrário, aplica-se o status padrão. Projetos novos já usam esse modo. Projetos clássicos existentes só mudam após conversão explícita pelo admin.
+
+Veja [[07 - Configuracoes do Projeto/Mapear Status nas Colunas|Mapear status nas colunas]] para as regras completas e o fluxo de conversão.
 
 ## Permissões
 
@@ -115,4 +117,3 @@ Módulos e colunas possuem posição numérica. A posição inicial das colunas 
 O status base é armazenado na coluna e utilizado pelo fluxo de movimentação para atualizar o item. O estado de arquivamento é tratado separadamente e não funciona como status base de coluna.
 
 </details>
-
