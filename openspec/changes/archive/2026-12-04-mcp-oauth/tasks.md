@@ -1,6 +1,6 @@
 # Tarefas — mcp-oauth
 
-Board ref: 30737386-371d-4c7c-a9cd-d2b28613645a
+Board ref externo: 30737386-371d-4c7c-a9cd-d2b28613645a (T98, outra instância; ignorado conforme orientação do usuário, sem vínculo com o board local).
 
 ## 1. Persistência
 
@@ -40,7 +40,7 @@ Board ref: 30737386-371d-4c7c-a9cd-d2b28613645a
 - [x] 6.1 Skill oficial (`SKILL.md`, `references/mcp-setup.md`, `references/setup-and-security.md`, `commands/setup-mcp.md`) com OAuth como padrão e API Key/stdio depreciados.
 - [x] 6.2 `connect-mcp.mjs`: modo OAuth padrão (só URL, sem header) e modo API Key como opção depreciada.
 - [x] 6.3 Guia da wiki e ajuda atualizados.
-- [ ] 6.4 Delta de `mcp-setup-documentation` depois de arquivar `documenta-mcp-http-remoto` (pendente: depende do arquivamento).
+- [x] 6.4 Atualizar o delta de `mcp-setup-documentation` após o arquivamento de `documenta-mcp-http-remoto`, cobrindo OAuth como padrão, API Key e `stdio` depreciados, contexto de projeto, verificação e revogação.
 
 ## 7. Verificação
 

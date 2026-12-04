@@ -130,7 +130,7 @@ O sistema SHALL expor ferramenta `create_task` para criação de items respeitan
 ---
 
 ### Requirement: Transporte e autenticação do MCP
-O servidor MCP SHALL oferecer transporte stdio para uso local e SHALL oferecer transporte Streamable HTTP hospedado para acesso remoto. Em ambos os transportes, SHALL autenticar por API Key e, a cada chamada, resolver o Owner persistido da chave e aplicar suas permissões globais, membership local, tenant e escopos restritivos; a chave nunca SHALL conceder privilégios superiores aos do Owner.
+O servidor MCP SHALL oferecer transporte stdio para uso local e SHALL oferecer transporte Streamable HTTP hospedado para acesso remoto, inclusive por projeto em `/mcp/projects/{projectId}`. O transporte remoto SHALL autenticar por OAuth 2.1 como forma recomendada e SHALL continuar aceitando API Key de forma depreciada; o stdio SHALL autenticar por API Key e é depreciado. Em todos os casos, SHALL, a cada chamada, resolver o usuário persistido (autor da conexão OAuth ou Owner da chave) e aplicar suas permissões globais, membership local, tenant e escopos restritivos; nenhuma credencial SHALL conceder privilégios superiores aos desse usuário.
 
 #### Scenario: Configuração do MCP em agente de IA
 - **WHEN** agente configura o servidor MCP com `EASYBOARD_API_KEY` e URL do backend
@@ -148,8 +148,13 @@ O servidor MCP SHALL oferecer transporte stdio para uso local e SHALL oferecer t
 - **WHEN** um cliente se conecta ao transporte Streamable HTTP hospedado com uma API Key válida
 - **THEN** as ferramentas operam autenticadas com as permissões efetivas do Owner da API Key, sem depender de variável de ambiente no cliente
 
----
+#### Scenario: Acesso remoto por OAuth
+- **WHEN** um cliente se conecta ao transporte Streamable HTTP apenas com a URL e conclui a autorização OAuth no Azy Board
+- **THEN** as ferramentas operam com as permissões efetivas do usuário que autorizou, sem API Key nem variável de ambiente no cliente
 
+#### Scenario: stdio depreciado
+- **WHEN** o servidor stdio é iniciado
+- **THEN** ele funciona com a API Key como antes e avisa em stderr que o modo está depreciado em favor do MCP remoto com OAuth
 ### Requirement: Ferramenta MCP list_checklists
 O sistema SHALL expor ferramenta `list_checklists` que retorna todos os checklists de um card com seus itens e progresso.
 
@@ -488,4 +493,3 @@ A ferramenta `create_version` SHALL repassar à API os campos opcionais `release
 
 - **WHEN** agente invoca `create_version` com `{ projectId, name: "v1.0.0" }`
 - **THEN** a versão é criada com os defaults da API, como antes
-

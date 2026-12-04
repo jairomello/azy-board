@@ -85,8 +85,7 @@ API Keys SHALL possuir estado de revogação, expiração opcional, escopo opcio
 - **THEN** a autorização efetiva permanece limitada ao Owner e a operação excedente é rejeitada
 
 ### Requirement: Finalidade da chave na seção de API Keys
-
-A seção de API Keys SHALL explicar que a API Key serve para conectar o code agent do usuário ao MCP do Azy Board. A orientação NUNCA SHALL exibir o valor da chave.
+A seção de API Keys SHALL explicar que a API Key serve para conectar o code agent do usuário ao MCP do Azy Board, SHALL indicar que esse uso está depreciado e SHALL recomendar a conexão por OAuth, que dispensa chave. A orientação NUNCA SHALL exibir o valor da chave.
 
 #### Scenario: Explicação visível
 
@@ -97,6 +96,10 @@ A seção de API Keys SHALL explicar que a API Key serve para conectar o code ag
 
 - **WHEN** a orientação de conexão é exibida
 - **THEN** nenhum valor de chave aparece no texto ou em controles dessa orientação
+
+#### Scenario: Aviso de depreciação
+- **WHEN** o usuário acessa a seção de API Keys
+- **THEN** é exibido um aviso de que conectar o MCP por API Key está depreciado, com orientação para conectar por OAuth usando só a URL do MCP
 
 ### Requirement: URL do MCP copiável
 
@@ -123,14 +126,16 @@ A seção de API Keys SHALL exibir a URL do MCP da instalação, derivada da ori
 - **THEN** alcança e aciona o controle de copiar a URL, com retorno de foco e de estado
 
 ### Requirement: Instrução pronta para o code agent
-
-A seção de API Keys SHALL oferecer um controle que copia uma instrução curta contendo a URL do MCP, para o usuário enviar ao seu code agent e este configurar a conexão usando a skill oficial. A instrução NUNCA SHALL conter o valor da chave.
+A seção de API Keys SHALL oferecer um controle que copia uma instrução curta contendo a URL do MCP, para o usuário enviar ao seu code agent e este configurar a conexão usando a skill oficial, por OAuth como padrão. A instrução NUNCA SHALL conter o valor da chave.
 
 #### Scenario: Copiar instrução para o agente
 
 - **WHEN** o usuário aciona o controle de copiar a instrução
 - **THEN** a área de transferência recebe um texto que contém a URL do MCP e o pedido de configurar a conexão, sem o valor da chave
 
+#### Scenario: Instrução orienta OAuth
+- **WHEN** o usuário copia a instrução para o agente
+- **THEN** o texto pede a conexão por OAuth usando a URL do MCP, sem exigir API Key
 ### Requirement: Orientação do MCP nos três idiomas
 
 Os textos da orientação de conexão do MCP SHALL existir em pt-BR, en e es no namespace `settings`.

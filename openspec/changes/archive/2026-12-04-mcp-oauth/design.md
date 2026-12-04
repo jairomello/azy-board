@@ -1,6 +1,6 @@
 # Design — OAuth no MCP e MCP por projeto
 
-Board ref: 30737386-371d-4c7c-a9cd-d2b28613645a
+Board ref externo: 30737386-371d-4c7c-a9cd-d2b28613645a (T98, outra instância; ignorado conforme orientação do usuário, sem vínculo com o board local).
 
 ## Referência
 

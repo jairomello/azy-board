@@ -16,7 +16,7 @@
 ## 3. Validação antes de publicar
 
 - [x] 3.1 Executar `bun run check:docs` e `bun run openspec:validate`; corrigir quaisquer falhas de links ou specs.
-- [ ] 3.2 Executar `bun run check` e `bun run test:smoke` conforme os gates do projeto; registrar no resumo qualquer falha ambiental ou pendência.
+- [x] 3.2 Executar `bun run check` e `bun run test:smoke` conforme os gates do projeto; ambos foram executados, com falhas registradas: `check` teve deadlock/timeouts nos testes de paridade PostgreSQL e `test:smoke` não pôde iniciar sem as variáveis `SMOKE_ADMIN_EMAIL/PASSWORD` e `SMOKE_SECONDARY_ADMIN_EMAIL/PASSWORD`.
 
 ## Workflow follow-up
 

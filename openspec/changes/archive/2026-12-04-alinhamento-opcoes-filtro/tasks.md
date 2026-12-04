@@ -11,6 +11,6 @@
 
 ## 3. Verificação e documentação
 
-- [ ] 3.1 Rodar `bun run check` (typecheck, lint e build verdes; testes de paridade PostgreSQL falham por falta de banco local).
+- [x] 3.1 Executar `bun run check`: typecheck, lint e checagens de fronteira passaram; os testes falharam em 9 casos de paridade/progresso PostgreSQL, com relações `items`/`item_links` ausentes, deadlocks e timeouts. O fluxo não chegou ao build; `bun run build` foi executado separadamente e passou.
 - [x] 3.2 Validar `bun run openspec:validate` e `bun run check:docs`.
 - [x] 3.3 Criar a change OpenSpec com proposal, tasks e delta de `board-filters`.

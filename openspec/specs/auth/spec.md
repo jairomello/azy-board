@@ -97,7 +97,7 @@ O sistema SHALL incluir o `userId` autenticado e o `tenant_id` ativo como filtro
 ---
 
 ### Requirement: API Key para agentes de IA
-O sistema SHALL permitir geração de API Keys vinculadas a um Owner humano. A API Key SHALL ser usada no header `Authorization: Bearer {key}` e terá as mesmas permissões do Owner no projeto.
+O sistema SHALL permitir geração de API Keys vinculadas a um Owner humano. A API Key SHALL ser usada no header `Authorization: Bearer {key}` e terá as mesmas permissões do Owner no projeto. Para conexão de code agents ao MCP, o uso de API Key SHALL ser tratado como depreciado em favor da conexão OAuth, sem mudança de comportamento da chave.
 
 #### Scenario: Geração de API Key
 - **WHEN** usuário ADMIN ou MEMBER solicita criação de API Key
@@ -111,8 +111,9 @@ O sistema SHALL permitir geração de API Keys vinculadas a um Owner humano. A A
 - **WHEN** agente faz claim de task
 - **THEN** card exibe avatar do Owner humano com badge de IA (ícone de robô + nome do modelo informado na API Key)
 
----
-
+#### Scenario: Agente conectado por OAuth no board
+- **WHEN** um agente conectado ao MCP por OAuth faz claim de task
+- **THEN** o card exibe avatar do usuário que autorizou a conexão com badge de IA e o nome do app registrado
 ### Requirement: Foto de perfil e avatar do usuário
 O sistema SHALL permitir que cada usuário faça upload, altere e remova sua foto de perfil a partir da página de conta. A imagem SHALL ser validada e normalizada no servidor para 256×256 px, sem metadados, antes de ser armazenada em repositório dedicado e isolado por tenant, separado dos anexos de cards. Enquanto não houver foto, o sistema SHALL gerar automaticamente um avatar com as iniciais do nome do usuário. A foto SHALL ser servida por rota autenticada restrita a membros do mesmo tenant e SHALL estar refletida em todos os cards e comentários do usuário.
 
