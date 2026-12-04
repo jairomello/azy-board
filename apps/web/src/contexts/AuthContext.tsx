@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import { queryClient } from '../lib/queryClient'
-import i18n from '../i18n'
+import { changeLanguageTo, withLanguageWait } from '../i18n'
 import { gravarMostrarProjetosOcultos, lerMostrarProjetosOcultos } from '../lib/sessionPreferences'
 import { gravarEmailLembrado, limparEmailLembrado } from '../lib/rememberedEmail'
 import { clearAllItemDrafts } from '../lib/itemDraft'
@@ -62,7 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShowHiddenProjectsState(false)
   }
 
-  function applyPreferences(preferences: PreferenceUpdate) {
+  // Devolve a troca de idioma em andamento (en/es podem precisar ser baixados).
+  function applyPreferences(preferences: PreferenceUpdate): Promise<void> {
+    let language: Promise<void> = Promise.resolve()
     if (preferences.theme) {
       localStorage.setItem('theme', preferences.theme)
     }
@@ -75,10 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     if (preferences.language) {
       localStorage.setItem('language', preferences.language)
-      void i18n.changeLanguage(preferences.language)
+      language = changeLanguageTo(preferences.language)
     }
     // Card T4: aplica o tema efetivo considerando o modo automático por horário.
     applyTheme(getEffectiveTheme({ auto: readAutoThemeByTime(), manual: readManualTheme() }))
+    return language
   }
 
   // Card T4: com o modo automático ligado, reavalia o tema ao carregar, quando a
@@ -102,10 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Verificar sessão existente ao carregar
     api.get<{ user: User }>('/auth/me')
-      .then(data => {
+      .then(async data => {
         const normalized = normalizeUser(data.user)
+        // PB2 — o idioma salvo no servidor pode ainda não estar baixado: a tela
+        // de carregamento segue até ele chegar (no máximo LANGUAGE_WAIT_MS), para
+        // não abrir em português e trocar logo depois.
+        await withLanguageWait(applyPreferences(normalized))
         setUser(normalized)
-        applyPreferences(normalized)
       })
       .catch(() => setUser(null))
       .finally(() => setLoading(false))
@@ -120,7 +126,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Todo login começa sem mostrar projetos ocultos.
     resetarProjetosOcultos()
     setUser(normalized)
-    applyPreferences(normalized)
+    // PB2 — o login não espera o idioma da conta: se o chunk dele vier de um
+    // deploy anterior, a recuperação de build obsoleto recarrega a página, e isso
+    // precisa acontecer já fora de /login (refutação do PB2).
+    void applyPreferences(normalized)
   }
 
   async function logout() {
@@ -156,14 +165,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function updatePreferences(preferences: PreferenceUpdate) {
-    applyPreferences(preferences)
+    void applyPreferences(preferences)
     setUser(current => current ? { ...current, ...preferences } : current)
     if (!user) return
 
     const data = await api.patch<{ user: User }>('/users/me', preferences)
     const normalized = normalizeUser(data.user)
     setUser(normalized)
-    applyPreferences(normalized)
+    void applyPreferences(normalized)
   }
 
   return (
