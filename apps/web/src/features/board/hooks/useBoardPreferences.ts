@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BoardFilterState } from '../../../components/BoardFilters'
-import { DEFAULT_FILTERS } from '../model/types'
+import { DEFAULT_FILTERS, type BoardView } from '../model/types'
 import { hasViewSessionOverlay } from '../../../lib/assistantViewStore'
 
 // Mescla o estado persistido com os defaults. Preserva valores escalares como o
@@ -26,6 +26,32 @@ function readFilters(projectId: string | undefined): BoardFilterState {
   } catch {
     return DEFAULT_FILTERS
   }
+}
+
+const BOARD_VIEWS: readonly BoardView[] = ['kanban', 'unified', 'tree']
+
+/**
+ * Visão do board (Board, Unificado ou Árvore) lembrada por projeto. Valor
+ * ausente, inválido ou storage indisponível devolvem o padrão `kanban`.
+ */
+export function readBoardView(projectId: string | undefined): BoardView {
+  if (!projectId) return 'kanban'
+  try {
+    const raw = localStorage.getItem(`board-view:${projectId}`)
+    return BOARD_VIEWS.includes(raw as BoardView) ? (raw as BoardView) : 'kanban'
+  } catch {
+    return 'kanban'
+  }
+}
+
+/**
+ * Grava a visão escolhida pelo usuário na barra do board. Comandos do Azy Agent
+ * e a faixa de lacunas navegam só na aba e não chegam aqui; por isso grava
+ * mesmo com sessão do agente ativa.
+ */
+export function persistBoardView(projectId: string | undefined, view: BoardView): void {
+  if (!projectId) return
+  try { localStorage.setItem(`board-view:${projectId}`, view) } catch {}
 }
 
 function readSet(key: string, projectId: string | undefined): Set<string> {

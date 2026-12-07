@@ -13,7 +13,7 @@
 //   - hooks/useBoardArchiving                → arquivamento/restauração
 //   - hooks/useBoardFilterValidation         → coerência dos filtros vs catálogos
 //   - hooks/useBoardAgentSession             → comandos de visão, foco e snapshot (T16–T19)
-import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
 import { useParams, useSearchParams, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -50,7 +50,7 @@ import { BoardContextHeader, BoardStatusRail } from '../../components/BoardConte
 import { countsForProgress, isProgressLeafType, itemsAdvance, type ItemType } from '@azy-board/domain'
 import { createCardAdvance, toProgressColumns } from './model/cardAdvance'
 import { subtasksProgressByParent } from './model/subtaskProgress'
-import { useBoardPreferences } from './hooks/useBoardPreferences'
+import { persistBoardView, readBoardView, useBoardPreferences } from './hooks/useBoardPreferences'
 import { useBoardData } from './hooks/useBoardData'
 import { BoardLanes } from './components/BoardLanes'
 import { UnifiedBoard } from './components/UnifiedBoard'
@@ -176,7 +176,25 @@ export default function BoardPage() {
     toggleStory,
   } = useBoardPreferences(projectId)
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null)
-  const [view, setView] = useState<BoardView>('kanban')
+  // P1 — a visão escolhida é lembrada por projeto (spec board-view-state-per-project).
+  // O estado guarda o projeto dono da visão: na troca de projeto sem desmontar, a
+  // visão do novo projeto é derivada ainda neste render, sem montar a visão do
+  // projeto anterior. Só a escolha na barra do board vira preferência
+  // (`chooseView`). Comandos do Azy Agent e os botões da faixa de lacunas
+  // ("Ver na árvore" / "Voltar à visão anterior") navegam só na aba (`setView`).
+  const [viewState, setViewState] = useState<{ projectId: string | undefined; view: BoardView }>(() => ({ projectId, view: readBoardView(projectId) }))
+  let view = viewState.view
+  if (viewState.projectId !== projectId) {
+    view = readBoardView(projectId)
+    setViewState({ projectId, view })
+  }
+  const setView = useCallback<Dispatch<SetStateAction<BoardView>>>(next => {
+    setViewState(previous => ({ ...previous, view: typeof next === 'function' ? next(previous.view) : next }))
+  }, [])
+  const chooseView = useCallback((next: BoardView) => {
+    setView(next)
+    persistBoardView(projectId, next)
+  }, [projectId, setView])
   // T92 — busca no header, independente da visão. Não entra em BoardFilterState:
   // limpar a busca restaura a visão filtrada sem mexer nos filtros.
   const [searchQuery, setSearchQuery] = useState('')
@@ -693,7 +711,7 @@ export default function BoardPage() {
       commandBar={(
         <BoardCommandBar
           view={view}
-          onViewChange={setView}
+          onViewChange={chooseView}
           density={density}
           onDensityChange={setDensity}
            modules={modules}
