@@ -392,5 +392,17 @@
   "statusOutOfColumn": "Status diferente da coluna \"{{column}}\"",
   "statusWithoutColumn": "Status sem coluna no board",
   "columnWithoutStatus": "Coluna sem status: não recebe cards",
-  "columnWithoutStatusRefused": "Esta coluna não tem status mapeado e não recebe cards."
+  "columnWithoutStatusRefused": "Esta coluna não tem status mapeado e não recebe cards.",
+  "doneViewOrder": "Ordem da coluna de concluídas",
+  "doneOrderRecent": "Mais recentes",
+  "doneOrderManual": "Ordem manual",
+  "doneViewPeriod": "Período da coluna de concluídas",
+  "donePeriodAll": "Todo o período",
+  "donePeriod7d": "Últimos 7 dias",
+  "donePeriod14d": "Últimas 2 semanas",
+  "donePeriod30d": "Últimos 30 dias",
+  "doneCountTitle": "{{visible}} de {{total}} concluídas no período",
+  "doneHiddenOne": "{{count}} concluída fora do período",
+  "doneHiddenMany": "{{count}} concluídas fora do período",
+  "doneShowAll": "Mostrar todas"
 }

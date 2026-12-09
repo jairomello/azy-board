@@ -5,6 +5,7 @@ import { api } from '../../../lib/api'
 import { columnStatuses, resolveDropStatus } from '@azy-board/domain'
 import { destinationOrderWithInserted, getDropColumnId } from '../model/interaction'
 import { isMappedBoard } from '../model/cardAdvance'
+import { completedAtAfterStatus } from '../model/doneColumnView'
 import { runOptimisticMutation } from '../model/mutation'
 import type { Column, ItemData } from '../model/types'
 
@@ -22,9 +23,11 @@ export interface BoardInteractionOptions {
   cancelPendingReads?: () => void
   /** Modo mapeado: coluna sem status não recebe cards (mensagem já traduzida). */
   emptyColumnMessage?: string
+  /** Colunas com ordem derivada (concluídas por data): reordenar dentro delas é ignorado. */
+  dateOrderedColumnIds?: ReadonlySet<string>
 }
 
-export function createBoardInteractionHandler({ projectId, columns, items, setColumns, setItems, onError, mutationRefusedMessage, cancelPendingReads, emptyColumnMessage }: BoardInteractionOptions, patch = api.patch) {
+export function createBoardInteractionHandler({ projectId, columns, items, setColumns, setItems, onError, mutationRefusedMessage, cancelPendingReads, emptyColumnMessage, dateOrderedColumnIds }: BoardInteractionOptions, patch = api.patch) {
   // Card T89 — a recusa restaura ordem e coluna anteriores; a mensagem explica isso
   // em vez de só nomear a falha.
   const refused = (fallback: string) => mutationRefusedMessage ?? fallback
@@ -69,6 +72,9 @@ export function createBoardInteractionHandler({ projectId, columns, items, setCo
       mappedStatus = drop.status
     }
     if (item.columnId === target && !(mapped && mappedStatus && mappedStatus !== item.status)) {
+      // Change concluidas-recentes — com a coluna ordenada pela data de conclusão, a
+      // posição manual não aparece; gravá-la só mudaria a ordem escondida.
+      if (dateOrderedColumnIds?.has(target)) return
       // Card B14 — a âncora é o card que fica depois da vaga, então a ordem nova é
       // montada inserindo o card nesse ponto. `arrayMove` até o índice da âncora
       // deixava o card um slot abaixo da vaga quando o arraste era para baixo.
@@ -105,13 +111,14 @@ export function createBoardInteractionHandler({ projectId, columns, items, setCo
         const position = positions[candidate.id]
         if (candidate.id === activeId && column) {
           const status = (mappedStatus ?? column.baseStatus) as ItemData['status']
-          return { ...candidate, columnId: target, status, position: position ?? candidate.position }
+          const completedAt = completedAtAfterStatus(candidate, status, new Date().toISOString())
+          return { ...candidate, columnId: target, status, completedAt, position: position ?? candidate.position }
         }
         return position === undefined ? candidate : { ...candidate, position }
       })),
       restore: snapshot => setItems(current => current.map(candidate => {
         if (candidate.id === activeId) {
-          return { ...candidate, columnId: snapshot.columnId, status: snapshot.status, position: snapshot.position }
+          return { ...candidate, columnId: snapshot.columnId, status: snapshot.status, completedAt: snapshot.completedAt, position: snapshot.position }
         }
         const anterior = posicoesAnteriores[candidate.id]
         return anterior === undefined ? candidate : { ...candidate, position: anterior }

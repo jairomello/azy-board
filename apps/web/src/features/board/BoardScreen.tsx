@@ -63,6 +63,8 @@ import { useBoardItemModal } from './hooks/useBoardItemModal'
 import { useBoardAgentSession } from './hooks/useBoardAgentSession'
 import { useBoardFilterValidation } from './hooks/useBoardFilterValidation'
 import { BoardDragAnimationProvider, useBoardDragAnimation } from './hooks/useBoardDragAnimation'
+import { DoneColumnViewContext, useDoneColumnView } from './hooks/useDoneColumnView'
+import { isDoneColumn } from './model/doneColumnView'
 import {
   CARD_REORDER_TRANSITION,
   DRAG_OVERLAY_SETTLING_CLASS,
@@ -175,6 +177,9 @@ export default function BoardPage() {
     toggleModule,
     toggleStory,
   } = useBoardPreferences(projectId)
+  // Change concluidas-recentes — ordem e período da coluna de concluídas, por projeto.
+  const [doneColumnView, setDoneColumnView] = useDoneColumnView(projectId)
+  const doneColumnViewContext = useMemo(() => ({ view: doneColumnView, onChange: setDoneColumnView }), [doneColumnView, setDoneColumnView])
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null)
   // P1 — a visão escolhida é lembrada por projeto (spec board-view-state-per-project).
   // O estado guarda o projeto dono da visão: na troca de projeto sem desmontar, a
@@ -493,6 +498,9 @@ export default function BoardPage() {
     // B16 — cancela leitura do quadro em voo: uma resposta pedida antes da soltura
     // chegava depois e devolvia o card para a coluna antiga.
     cancelPendingReads: cancelBoardReads,
+    // Coluna de concluídas ordenada por data: a ordem é derivada, então reordenar
+    // dentro dela não persiste posição.
+    dateOrderedColumnIds: doneColumnView.order === 'recent' ? new Set(columns.filter(isDoneColumn).map(column => column.id)) : undefined,
   })
 
   // Agrupar por EPIC. No modo de lanes, cada grupo contém também as histórias
@@ -831,6 +839,7 @@ export default function BoardPage() {
               </div>
             )}
             {!noSearchResults && (
+            <DoneColumnViewContext.Provider value={doneColumnViewContext}>
             <BoardDragAnimationProvider value={dragAnimation}>
             <DndContext
               sensors={sensors}
@@ -985,6 +994,7 @@ export default function BoardPage() {
               </DragOverlay>
             </DndContext>
             </BoardDragAnimationProvider>
+            </DoneColumnViewContext.Provider>
             )}
           </div>
         )}
