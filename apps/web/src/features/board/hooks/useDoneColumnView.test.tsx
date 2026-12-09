@@ -27,6 +27,8 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const path = '/projects/p1/board-preferences'
+// O tipo Expectation do web não tem toContainEqual: compara as chamadas registradas por valor.
+const called = (expected: [string, string, unknown?]) => calls.some(call => JSON.stringify(call) === JSON.stringify(expected))
 
 beforeEach(() => {
   calls.length = 0
@@ -39,21 +41,21 @@ describe('preferência da coluna de concluídas no perfil do usuário', () => {
     serverPrefs[path] = { doneColumnView: { order: 'recent', period: '30d' } }
     const { result } = renderHook(() => useDoneColumnView('p1'), { wrapper })
     await waitFor(() => expect(result.current[0]).toEqual({ order: 'recent', period: '30d' }))
-    expect(calls).toContainEqual(['GET', path])
+    expect(called(['GET', path])).toBe(true)
   })
 
   test('mudar a escolha grava no servidor', async () => {
     const { result } = renderHook(() => useDoneColumnView('p1'), { wrapper })
-    await waitFor(() => expect(calls).toContainEqual(['GET', path]))
+    await waitFor(() => expect(called(['GET', path])).toBe(true))
     act(() => result.current[1]({ order: 'manual', period: '7d' }))
     expect(result.current[0]).toEqual({ order: 'manual', period: '7d' })
-    expect(calls).toContainEqual(['PUT', path, { doneColumnView: { order: 'manual', period: '7d' } }])
+    expect(called(['PUT', path, { doneColumnView: { order: 'manual', period: '7d' } }])).toBe(true)
   })
 
   test('escolha antiga só no navegador sobe para o servidor quando ele ainda não tem', async () => {
     localStorage.setItem('board-done-view:user-1:p1', JSON.stringify({ order: 'recent', period: '14d' }))
     const { result } = renderHook(() => useDoneColumnView('p1'), { wrapper })
     expect(result.current[0]).toEqual({ order: 'recent', period: '14d' })
-    await waitFor(() => expect(calls).toContainEqual(['PUT', path, { doneColumnView: { order: 'recent', period: '14d' } }]))
+    await waitFor(() => expect(called(['PUT', path, { doneColumnView: { order: 'recent', period: '14d' } }])).toBe(true))
   })
 })
