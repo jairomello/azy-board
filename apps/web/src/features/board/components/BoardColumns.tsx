@@ -21,6 +21,9 @@ import type { Column, ItemData, Sprint } from '../model/types'
 import { createCardAdvance, isMappedBoard, statusColumnMismatch, statusWithoutColumn } from '../model/cardAdvance'
 import type { SubtasksProgress } from '../model/subtaskProgress'
 import { sortBoardItemsByPosition } from '../model/interaction'
+import { applyDoneColumnView, isDoneColumn, type DoneColumnSlice } from '../model/doneColumnView'
+import { useDoneColumnViewContext } from '../hooks/useDoneColumnView'
+import { DoneColumnToolbar } from './DoneColumnToolbar'
 import type { ProjectVersion } from '../../../components/ItemModal'
 
 const NO_SUBTASKS: ReadonlyMap<string, SubtasksProgress> = new Map()
@@ -86,6 +89,10 @@ export function BoardColumns({
   // Modo mapeado: durante o arrasto de card, coluna com vários status vira uma zona por
   // status (como no Jira) e coluna sem status avisa que não recebe cards.
   const mapped = isMappedBoard(columns)
+  // Change concluidas-recentes — coluna base DONE ordenada pela conclusão e recortada
+  // pelo período escolhido; as demais seguem a ordem manual.
+  const { view: doneView, onChange: onDoneViewChange } = useDoneColumnViewContext()
+  const reference = new Date()
 
   // O deslizamento dos cards é do quadro, não do sortable: o dnd-kit não desloca
   // itens entre listas, e a prévia precisa valer em qualquer destino.
@@ -100,7 +107,10 @@ export function BoardColumns({
     <SortableContext id={`cols-${laneId}`} items={columnSortableIds} strategy={horizontalListSortingStrategy}>
       <div ref={containerRef} className="flex gap-3 overflow-x-auto pb-1" style={{ minHeight: 120 }}>
         {columns.map(column => {
-          const columnTasks = sortBoardItemsByPosition(tasks.filter(task => task.columnId === column.id))
+          const ordered = sortBoardItemsByPosition(tasks.filter(task => task.columnId === column.id))
+          const doneSlice: DoneColumnSlice | null = isDoneColumn(column) ? applyDoneColumnView(ordered, doneView, reference) : null
+          const columnTasks = doneSlice ? doneSlice.visible : ordered
+          const hiddenByPeriod = doneSlice ? doneSlice.total - doneSlice.visible.length : 0
           const sortableId = `${laneId}:col:${column.id}`
           const formKey = `${laneId}:${column.id}`
           // O card arrastado sai da ordem visível: ele vira um nó sem espaço
@@ -116,7 +126,15 @@ export function BoardColumns({
             <KanbanCard key={task.id} card={task} advance={cardAdvance(task) ?? undefined} subtasksProgress={subtasksByParent.get(task.id) ?? null} statusMismatchColumn={statusColumnMismatch(task, columns)?.name ?? null} statusUnmapped={statusWithoutColumn(task, columns)} onOpenDetail={onOpenDetail} onTitleSave={onTitleSave} onDelete={onDelete} onArchive={onArchive} critical={criticalIds?.has(task.id)} dragging={arrastando} />
           )
           return (
-            <SortableColumn key={column.id} id={sortableId} colName={column.name} colCount={columnTasks.length} baseStatus={column.baseStatus}>
+            <SortableColumn
+              key={column.id}
+              id={sortableId}
+              colName={column.name}
+              colCount={columnTasks.length}
+              colTotal={doneSlice?.total}
+              baseStatus={column.baseStatus}
+              toolbar={doneSlice && onDoneViewChange ? <DoneColumnToolbar view={doneView} onChange={onDoneViewChange} /> : null}
+            >
               <DroppableColumn droppableId={`${laneId}:drop:${column.id}`} isTarget={activeTargetId === undefined ? undefined : activeTargetId === sortableId}>
                 {mapped && dragging && activeId && (columnStatuses(column).length !== 1) && (
                   <StatusDropZones laneId={laneId} columnId={column.id} statuses={columnStatuses(column)} />
@@ -156,6 +174,15 @@ export function BoardColumns({
                         soltura, então ele continua montado enquanto o arraste dura. */}
                     {cardArrastado && renderCard(cardArrastado, true)}
                   </SortableContext>
+                  {hiddenByPeriod > 0 && onDoneViewChange && (
+                    <p className="board-done-hidden pt-1 text-center text-[11px] text-muted-foreground" data-done-hidden={hiddenByPeriod}>
+                      {t(hiddenByPeriod === 1 ? 'doneHiddenOne' : 'doneHiddenMany', { count: hiddenByPeriod })}
+                      {' · '}
+                      <button type="button" onClick={() => onDoneViewChange({ ...doneView, period: 'all' })} className="font-medium text-primary hover:underline">
+                        {t('doneShowAll')}
+                      </button>
+                    </p>
+                  )}
                 </div>
               </DroppableColumn>
             </SortableColumn>
@@ -166,7 +193,8 @@ export function BoardColumns({
   )
 }
 
-function SortableColumn({ id, colName, colCount, baseStatus, children }: { id: string; colName: string; colCount: number; baseStatus: string; children: React.ReactNode }) {
+function SortableColumn({ id, colName, colCount, colTotal, baseStatus, toolbar, children }: { id: string; colName: string; colCount: number; colTotal?: number; baseStatus: string; toolbar?: React.ReactNode; children: React.ReactNode }) {
+  const { t } = useTranslation('board')
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   const statusColor = baseStatus === 'DONE' ? 'bg-status-done' : baseStatus === 'BLOCKED' ? 'bg-status-blocked' : baseStatus === 'IN_PROGRESS' ? 'bg-status-progress' : baseStatus === 'IN_HOMOLOGATION' ? 'bg-amber-400' : baseStatus === 'PLANNED' ? 'bg-sky-400' : 'bg-slate-400'
 
@@ -179,9 +207,14 @@ function SortableColumn({ id, colName, colCount, baseStatus, children }: { id: s
             <span className={`w-1.5 h-1.5 rounded-full ${statusColor}`} />
             <span className="text-[11px] font-semibold text-foreground uppercase tracking-[0.08em]">{colName}</span>
           </div>
-          <span className="board-column-count min-w-5 h-5 px-1 rounded-full bg-muted text-[10px] font-semibold text-muted-foreground inline-flex items-center justify-center">{colCount}</span>
+          {colTotal !== undefined && colTotal !== colCount ? (
+            <span className="board-column-count min-w-5 h-5 px-1.5 rounded-full bg-muted text-[10px] font-semibold text-muted-foreground inline-flex items-center justify-center tabular-nums" title={t('doneCountTitle', { visible: colCount, total: colTotal })} data-done-total={colTotal}>{colCount}/{colTotal}</span>
+          ) : (
+            <span className="board-column-count min-w-5 h-5 px-1 rounded-full bg-muted text-[10px] font-semibold text-muted-foreground inline-flex items-center justify-center">{colCount}</span>
+          )}
         </div>
       </div>
+      {toolbar}
       {children}
     </div>
   )

@@ -392,5 +392,17 @@
   "statusOutOfColumn": "Estado distinto de la columna \"{{column}}\"",
   "statusWithoutColumn": "Estado sin columna en el tablero",
   "columnWithoutStatus": "Columna sin estado: no recibe tarjetas",
-  "columnWithoutStatusRefused": "Esta columna no tiene estado mapeado y no recibe tarjetas."
+  "columnWithoutStatusRefused": "Esta columna no tiene estado mapeado y no recibe tarjetas.",
+  "doneViewOrder": "Orden de la columna de completadas",
+  "doneOrderRecent": "Más recientes",
+  "doneOrderManual": "Orden manual",
+  "doneViewPeriod": "Período de la columna de completadas",
+  "donePeriodAll": "Todo el período",
+  "donePeriod7d": "Últimos 7 días",
+  "donePeriod14d": "Últimas 2 semanas",
+  "donePeriod30d": "Últimos 30 días",
+  "doneCountTitle": "{{visible}} de {{total}} completadas en el período",
+  "doneHiddenOne": "{{count}} completada fuera del período",
+  "doneHiddenMany": "{{count}} completadas fuera del período",
+  "doneShowAll": "Mostrar todas"
 }

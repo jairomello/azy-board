@@ -115,7 +115,7 @@ export const PROJECTION_FIELDS: readonly string[] = [
   'description', 'persona', 'goal', 'benefit', 'acceptanceCriteria', 'notes', 'childrenCount', 'checklistProgress',
   'sprintId', 'sprintName', 'tagIds', 'tagNames', 'priority', 'points', 'tokensInput', 'tokensOutput', 'tokensTotal', 'costCenterId', 'versionId',
   'blockedReason', 'startDate', 'dueDate', 'actualStartDate', 'actualDueDate',
-  'externalSource', 'externalRef', 'position', 'sequenceCode', 'ancestryPath', 'createdAt', 'updatedAt',
+  'externalSource', 'externalRef', 'position', 'sequenceCode', 'ancestryPath', 'createdAt', 'updatedAt', 'completedAt',
   'icon', 'color',
 ]
 

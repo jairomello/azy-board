@@ -132,6 +132,17 @@ interface PgRow {
   [key: string]: unknown
 }
 
+/** Documento de preferências gravado como JSON; ausente ou corrompido vira `{}`. */
+function parsePgPreferencesDocument(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
+  } catch {
+    return {}
+  }
+}
+
 function mapUser(row: PgRow): UserCredentialRecord {
   return {
     id: row.id as string, tenantId: row.tenant_id as string, email: row.email as string,
@@ -268,6 +279,7 @@ function mapItem(row: PgRow): ItemRecord {
     versionId: row.version_id as string | null,
     icon: row.icon as string | null,
     color: row.color as string | null,
+    completedAt: (row.completed_at as string | null | undefined) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }
@@ -1583,6 +1595,22 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         if (!current) throw new Error('USER_NOT_FOUND')
         if (current.external_subject !== null && current.external_subject !== subject) throw new Error('EXTERNAL_IDENTITY_CONFLICT')
         await q('UPDATE users SET external_idp = $1, external_subject = $2 WHERE tenant_id = $3 AND id = $4', [idp, subject, context.tenantId, userId])
+      },
+      async getProjectPreferences(context: PersistenceContext, userId: string, projectId: string): Promise<Record<string, unknown>> {
+        // [TENANT] Preferência do próprio usuário: tenant + usuário + projeto.
+        const row = await q1('SELECT preferences FROM user_project_preferences WHERE tenant_id = $1 AND user_id = $2 AND project_id = $3', [context.tenantId, userId, projectId])
+        return parsePgPreferencesDocument(row?.preferences as string | null | undefined)
+      },
+      async mergeProjectPreferences(context: PersistenceContext, userId: string, projectId: string, patch: Record<string, unknown>): Promise<Record<string, unknown>> {
+        // [TENANT] Merge raso sobre o documento atual do (tenant, usuário, projeto).
+        const row = await q1('SELECT preferences FROM user_project_preferences WHERE tenant_id = $1 AND user_id = $2 AND project_id = $3', [context.tenantId, userId, projectId])
+        const next = { ...parsePgPreferencesDocument(row?.preferences as string | null | undefined), ...patch }
+        await q(
+          `INSERT INTO user_project_preferences (tenant_id, user_id, project_id, preferences, updated_at) VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (tenant_id, user_id, project_id) DO UPDATE SET preferences = EXCLUDED.preferences, updated_at = EXCLUDED.updated_at`,
+          [context.tenantId, userId, projectId, JSON.stringify(next), new Date().toISOString()],
+        )
+        return next
       },
     },
 

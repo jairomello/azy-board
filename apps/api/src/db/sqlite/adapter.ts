@@ -83,6 +83,7 @@ import {
   items, loginAttempts, memberships, modules, projectAnalyticsCoverage, projectCostCenters, projectMetricsDaily, projectVersions, projects, squads, sprintCycleItems, sprintCycles, sprints,
   storageCleanupJobs, tags, tenantAttachmentSettings, tenants, userAvatars, users,
   oauthAuthorizationCodes, oauthClients, oauthGrants, oauthTokens,
+  userProjectPreferences,
 } from '../schema'
 import { generateId } from '../../utils/id'
 import { runSqliteAtomic } from './atomicTransaction'
@@ -203,7 +204,19 @@ function mapItem(row: typeof items.$inferSelect): ItemRecord {
     externalSource: row.externalSource, externalRef: row.externalRef, assigneeLabel: row.assigneeLabel,
     actualStartDate: row.actualStartDate, actualDueDate: row.actualDueDate,
     authorId: row.authorId, versionId: row.versionId, icon: row.icon, color: row.color,
+    completedAt: row.completedAt ?? null,
     createdAt: row.createdAt, updatedAt: row.updatedAt,
+  }
+}
+
+/** Documento de preferências gravado como JSON; ausente ou corrompido vira `{}`. */
+function parsePreferencesDocument(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
+  } catch {
+    return {}
   }
 }
 
@@ -946,6 +959,32 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
         await database.update(users)
           .set({ externalIdp: idp, externalSubject: subject })
           .where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
+      },
+      async getProjectPreferences(context, userId, projectId) {
+        // [TENANT] Preferência do próprio usuário: tenant + usuário + projeto.
+        const row = await database.query.userProjectPreferences.findFirst({ where: and(
+          eq(userProjectPreferences.tenantId, context.tenantId),
+          eq(userProjectPreferences.userId, userId),
+          eq(userProjectPreferences.projectId, projectId),
+        ) })
+        return parsePreferencesDocument(row?.preferences)
+      },
+      async mergeProjectPreferences(context, userId, projectId, patch) {
+        // [TENANT] Merge raso sobre o documento atual do (tenant, usuário, projeto).
+        const row = await database.query.userProjectPreferences.findFirst({ where: and(
+          eq(userProjectPreferences.tenantId, context.tenantId),
+          eq(userProjectPreferences.userId, userId),
+          eq(userProjectPreferences.projectId, projectId),
+        ) })
+        const next = { ...parsePreferencesDocument(row?.preferences), ...patch }
+        const updatedAt = new Date().toISOString()
+        await database.insert(userProjectPreferences)
+          .values({ tenantId: context.tenantId, userId, projectId, preferences: JSON.stringify(next), updatedAt })
+          .onConflictDoUpdate({
+            target: [userProjectPreferences.tenantId, userProjectPreferences.userId, userProjectPreferences.projectId],
+            set: { preferences: JSON.stringify(next), updatedAt },
+          })
+        return next
       },
     },
     tenants: {

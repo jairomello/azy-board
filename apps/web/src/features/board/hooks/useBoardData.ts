@@ -20,6 +20,15 @@ import {
   type Sprint,
 } from '../model/types'
 import { hydrateItemTags } from '../model/boardTags'
+import { completedAtAfterStatus } from '../model/doneColumnView'
+
+// Os patches de status não trazem a data de conclusão: ela é derivada com a mesma
+// regra do trigger do banco até a próxima leitura (change concluidas-recentes).
+function withStatusPatch(item: ItemData, updates: Record<string, unknown>): ItemData {
+  const next = { ...item, ...updates } as ItemData
+  if (typeof updates.status !== 'string' || 'completedAt' in updates) return next
+  return { ...next, completedAt: completedAtAfterStatus(item, updates.status, new Date().toISOString()) }
+}
 
 // Estado remoto do board mantido na camada de cache (TanStack Query).
 export interface BoardData {
@@ -119,7 +128,7 @@ export function applyBoardEvent(previous: BoardData, event: WsEvent): BoardData 
   switch (event.type) {
     case 'CARD_MOVED': {
       const { itemId, columnId, status } = event.payload as { itemId: string; columnId: string; status: string }
-      return { ...previous, allItems: previous.allItems.map(item => item.id === itemId ? { ...item, columnId, status: status as ItemData['status'] } : item) }
+      return { ...previous, allItems: previous.allItems.map(item => item.id === itemId ? withStatusPatch(item, { columnId, status }) : item) }
     }
     case 'ITEM_CREATED':
       return { ...previous, allItems: upsertItem(previous.allItems, event.payload as ItemData) }
@@ -135,7 +144,7 @@ export function applyBoardEvent(previous: BoardData, event: WsEvent): BoardData 
         return { ...previous, allItems: computeIsLeaf(previous.allItems.filter(item => !ids.has(item.id))) }
       }
       const { itemId, itemIds: _itemIds, ...updates } = payload
-      return itemId ? { ...previous, allItems: computeIsLeaf(previous.allItems.map(item => item.id === itemId ? { ...item, ...updates } : item)) } : previous
+      return itemId ? { ...previous, allItems: computeIsLeaf(previous.allItems.map(item => item.id === itemId ? withStatusPatch(item, updates) : item)) } : previous
     }
     case 'ITEM_DELETED': {
       const { itemId } = event.payload as { itemId: string }
@@ -153,12 +162,12 @@ export function applyBoardEvent(previous: BoardData, event: WsEvent): BoardData 
         }
       }
       const id = itemId ?? taskId
-      return id ? { ...previous, allItems: previous.allItems.map(item => item.id === id ? { ...item, ...updates } : item) } : previous
+      return id ? { ...previous, allItems: previous.allItems.map(item => item.id === id ? withStatusPatch(item, updates) : item) } : previous
     }
     case 'TASK_CLAIMED': {
       const { itemId, taskId, assigneeId } = event.payload as { itemId?: string; taskId?: string; assigneeId: string }
       const id = itemId ?? taskId
-      return id ? { ...previous, allItems: previous.allItems.map(item => item.id === id ? { ...item, assigneeId, status: 'IN_PROGRESS' } : item) } : previous
+      return id ? { ...previous, allItems: previous.allItems.map(item => item.id === id ? withStatusPatch(item, { assigneeId, status: 'IN_PROGRESS' }) : item) } : previous
     }
     case 'SUBTASK_CREATED': {
       const { parentId: newParentId, item, task } = event.payload as { parentId: string; item?: ItemData; task?: ItemData }

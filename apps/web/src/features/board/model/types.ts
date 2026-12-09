@@ -38,6 +38,8 @@ export interface ItemData extends CardData {
   acceptanceCriteria?: string | null
   notes?: string | null
   updatedAt?: string
+  /** Quando o card entrou em DONE (change concluidas-recentes); null fora de DONE. */
+  completedAt?: string | null
 }
 
 export interface StoryLaneGroup {

@@ -96,7 +96,12 @@ function timeZoneOffsetMs(date: Date, timeZone: string): number {
 // Início da janela em UTC ISO, considerando `days` dias-calendário para trás no
 // fuso informado (00:00 local). Função pura para testes determinísticos.
 export function updatedWithinStart(window: Exclude<UpdatedWithin, 'current-sprint'>, reference: Date, timeZone = PROJECT_TIME_ZONE): string {
-  const days = UPDATED_WITHIN_DAYS[window]
+  return calendarWindowStart(UPDATED_WITHIN_DAYS[window], reference, timeZone)
+}
+
+// Mesmo cálculo para qualquer quantidade de dias-calendário (ex.: período da coluna
+// de concluídas, change concluidas-recentes).
+export function calendarWindowStart(days: number, reference: Date, timeZone = PROJECT_TIME_ZONE): string {
   const parts = timeZoneParts(reference, timeZone)
   const localMidnightAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day) - days * 86_400_000
   const offset = timeZoneOffsetMs(reference, timeZone)
@@ -107,6 +112,7 @@ export function updatedWithinStart(window: Exclude<UpdatedWithin, 'current-sprin
 // por coluna e cálculo do avanço de um card. Reexportado para API, web e MCP.
 export * from './progress'
 export * from './statusMapping'
+export * from './boardPreferences'
 
 // Catálogo e contratos da exportação (bruta e com mapeamento dinâmico).
 export * from './export'

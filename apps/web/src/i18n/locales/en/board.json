@@ -392,5 +392,17 @@
   "statusOutOfColumn": "Status differs from the column \"{{column}}\"",
   "statusWithoutColumn": "Status has no column on the board",
   "columnWithoutStatus": "Column without status: it does not accept cards",
-  "columnWithoutStatusRefused": "This column has no mapped status and does not accept cards."
+  "columnWithoutStatusRefused": "This column has no mapped status and does not accept cards.",
+  "doneViewOrder": "Done column order",
+  "doneOrderRecent": "Most recent",
+  "doneOrderManual": "Manual order",
+  "doneViewPeriod": "Done column period",
+  "donePeriodAll": "All time",
+  "donePeriod7d": "Last 7 days",
+  "donePeriod14d": "Last 2 weeks",
+  "donePeriod30d": "Last 30 days",
+  "doneCountTitle": "{{visible}} of {{total}} done in the period",
+  "doneHiddenOne": "{{count}} done outside the period",
+  "doneHiddenMany": "{{count}} done outside the period",
+  "doneShowAll": "Show all"
 }

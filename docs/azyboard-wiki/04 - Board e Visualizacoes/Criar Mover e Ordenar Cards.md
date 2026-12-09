@@ -66,6 +66,21 @@ A atualização aparece imediatamente. Se o salvamento falhar, o card retorna à
 
 A sequência vertical é salva para manter a organização em acessos posteriores.
 
+## Coluna de concluídas: mais recentes no topo
+
+A coluna de status base **Concluída** é ordenada pela data de conclusão: o card concluído por último aparece no topo. No cabeçalho da coluna há dois controles:
+
+- **Ordem**: **Mais recentes** (padrão) ou **Ordem manual**, que volta à sequência salva por arraste.
+- **Período**: **Todo o período** (padrão), **Últimos 7 dias**, **Últimas 2 semanas** ou **Últimos 30 dias**. Os dias são contados no calendário do fuso do projeto (America/Sao_Paulo), a partir da meia-noite.
+
+Com um período escolhido, o contador da coluna mostra visíveis/total (ex.: `18/205`) e o fim da coluna informa quantas concluídas ficaram fora do período, com o atalho **Mostrar todas**. O recorte vale só para a coluna: o **Progresso Geral**, os filtros e os demais contadores continuam considerando todos os cards.
+
+A escolha fica salva no seu perfil, separada por projeto: vale ao recarregar a página, em outro navegador ou computador, e nas visualizações **Board** e **Unificado**. Cada pessoa tem a própria escolha.
+
+Enquanto a ordem é **Mais recentes**, arrastar um card para cima ou para baixo dentro da coluna de concluídas não muda nada, porque a posição vem da data. Para organizar à mão, escolha **Ordem manual**.
+
+A data de conclusão é gravada quando o card entra no status **Concluída**, por qualquer caminho (arraste, janela do item, agente ou MCP). Sair desse status apaga a data; concluir de novo grava uma data nova. Arquivar preserva a data e restaurar a devolve. Editar um card já concluído não altera a data. Cards concluídos antes desta funcionalidade receberam a data do histórico de status; sem histórico, a data de fim realizado ou, por último, a data da última alteração.
+
 ## Cards que podem ser movidos
 
 - Tasks folha.
@@ -131,5 +146,9 @@ A interface aplica coluna e status de forma otimista e solicita a movimentação
 ### Ordenação
 
 Na mesma coluna, a sequência visível é convertida em posições numéricas. Cards de referência que não existem como itens móveis são excluídos dessa atualização.
+
+### Data de conclusão
+
+O campo `completedAt` do item é mantido por trigger no banco (SQLite e PostgreSQL), não pelo código de cada rota, para que toda escrita de status o atualize. A API o devolve nos itens e aceita `completedAt` na projeção `fields` de `list_tasks`. A coluna de concluídas ordena e recorta no navegador; a posição salva dos cards não muda.
 
 </details>
