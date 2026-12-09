@@ -892,3 +892,15 @@ export const assistantApprovals = pgTable('assistant_approvals', {
   operation: uniqueIndex('assistant_approvals_run_operation_hash_unique').on(table.tenantId, table.runId, table.operationHash),
   statusCheck: check('assistant_approvals_status_check', sql`${table.status} IN ('PENDING','APPROVED','REJECTED','EXPIRED','CANCELLED')`),
 }))
+
+// Preferências do Board por usuário e projeto (change concluidas-recentes).
+// FKs compostas com cascade declaradas na migration 0036.
+export const userProjectPreferences = pgTable('user_project_preferences', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  projectId: text('project_id').notNull(),
+  preferences: text('preferences').notNull().default('{}'),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.tenantId, table.userId, table.projectId] }),
+}))

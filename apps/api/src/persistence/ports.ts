@@ -184,6 +184,11 @@ export interface IdentityPort {
   // Card T45 — vincula a identidade externa (login integrado) a um usuário existente.
   // Rejeita conflito quando o usuário já está vinculado a outro subject.
   linkExternalIdentity(context: PersistenceContext, userId: string, idp: 'MICROSOFT' | 'GOOGLE', subject: string): Promise<void>
+  // Change concluidas-recentes — preferências do Board do próprio usuário em um projeto,
+  // como documento JSON (`{}` quando nunca gravou). Sempre escopado por
+  // (tenant_id, userId, projectId); o merge é raso, por chave de preferência.
+  getProjectPreferences(context: PersistenceContext, userId: string, projectId: string): Promise<Record<string, unknown>>
+  mergeProjectPreferences(context: PersistenceContext, userId: string, projectId: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>
 }
 
 export interface TenantPort {

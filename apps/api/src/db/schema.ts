@@ -1321,3 +1321,22 @@ export const itemDependenciesRelations = relations(itemDependencies, ({ one }) =
 export const storageCleanupJobsRelations = relations(storageCleanupJobs, ({ one }) => ({
   tenant: one(tenants, { fields: [storageCleanupJobs.tenantId], references: [tenants.id] }),
 }))
+
+// ---------------------------------------------------------------------------
+// USER_PROJECT_PREFERENCES — preferências de visualização do Board por usuário e
+// projeto (change concluidas-recentes: ordem/período da coluna de concluídas).
+// Documento JSON aberto para novas preferências sem migração por campo.
+// [TENANT] Chave (tenant, usuário, projeto); some junto com usuário/projeto/tenant.
+// [DB-SWAP] Em PostgreSQL considerar jsonb; hoje text igual ao SQLite.
+// ---------------------------------------------------------------------------
+export const userProjectPreferences = sqliteTable('user_project_preferences', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  projectId: text('project_id').notNull(),
+  preferences: text('preferences').notNull().default('{}'),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.tenantId, table.userId, table.projectId] }),
+  userFk: foreignKey(() => ({ columns: [table.tenantId, table.userId], foreignColumns: [users.tenantId, users.id] })).onDelete('cascade'),
+  projectFk: foreignKey(() => ({ columns: [table.tenantId, table.projectId], foreignColumns: [projects.tenantId, projects.id] })).onDelete('cascade'),
+}))

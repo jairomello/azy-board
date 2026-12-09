@@ -18,7 +18,13 @@ Board ref: a definir (pedido do Lincoln em 2026-12-09: concluídas mais recentes
 - [x] 2.4 Reordenação ignorada na coluna ordenada por data; data otimista no arraste e nos patches de tempo real.
 - [x] 2.5 Textos em pt-BR, en e es; testes de componente e de interação.
 
-## 3. Documentação e validação
+## 3. Preferência no perfil do usuário
 
-- [x] 3.1 Ajuda "Criar, Mover e Ordenar Cards".
-- [ ] 3.2 Validação local do Lincoln.
+- [x] 3.1 Tabela `user_project_preferences` (SQLite 0061, PG 0036) e porta `getProjectPreferences`/`mergeProjectPreferences` nos dois adapters.
+- [x] 3.2 Rota `GET`/`PUT /projects/:projectId/board-preferences` com validação e testes (por usuário, por projeto, outro tenant).
+- [x] 3.3 `useDoneColumnView` lê do servidor, usa o navegador só como cache e sobe escolhas antigas; testes do hook.
+
+## 4. Documentação e validação
+
+- [x] 4.1 Ajuda "Criar, Mover e Ordenar Cards".
+- [ ] 4.2 Validação local do Lincoln.

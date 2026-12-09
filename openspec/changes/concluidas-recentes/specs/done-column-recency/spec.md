@@ -61,13 +61,25 @@ O sistema SHALL permitir recortar a coluna de concluídas por **Todo o período*
 - **WHEN** um período está ativo
 - **THEN** o Progresso Geral continua contando todos os cards concluídos
 
-### Requirement: Preferência da coluna de concluídas por projeto
-O sistema SHALL guardar ordem e período da coluna de concluídas no `localStorage`, separados por `projectId`, e restaurá-los ao reabrir o projeto. Valor salvo inválido SHALL voltar ao padrão campo a campo, e storage indisponível SHALL NOT impedir o uso do Board.
+### Requirement: Preferência da coluna de concluídas no perfil do usuário
+O sistema SHALL salvar ordem e período da coluna de concluídas no servidor, por usuário e projeto (`GET`/`PUT /projects/:projectId/board-preferences`, sempre do usuário da sessão), e restaurá-los em qualquer navegador. O navegador SHALL guardar só um cache para a primeira pintura; a leitura do servidor prevalece. Valor salvo inválido SHALL voltar ao padrão campo a campo, e falha de rede ou storage indisponível SHALL NOT impedir o uso do Board.
 
-#### Scenario: Projetos independentes
-- **WHEN** o usuário escolhe **Últimas 2 semanas** em um projeto e abre outro
-- **THEN** o outro projeto usa a própria preferência ou o padrão
+#### Scenario: Recarregar ou trocar de navegador
+- **WHEN** o usuário escolhe **Últimos 30 dias**, recarrega a página ou abre o projeto em outro navegador
+- **THEN** a coluna abre com **Últimos 30 dias**
 
-#### Scenario: Valor salvo inválido
-- **WHEN** a preferência salva tem ordem válida e período desconhecido
-- **THEN** a ordem salva é mantida e o período volta para **Todo o período**
+#### Scenario: Projetos e usuários independentes
+- **WHEN** o usuário escolhe **Últimas 2 semanas** em um projeto
+- **THEN** outros projetos e outros usuários do mesmo projeto mantêm a própria preferência ou o padrão
+
+#### Scenario: Escolha anterior só no navegador
+- **WHEN** o servidor ainda não tem preferência e o navegador tem uma escolha salva
+- **THEN** a escolha do navegador é aplicada e gravada no servidor
+
+#### Scenario: Acesso negado
+- **WHEN** alguém sem acesso ao projeto lê ou grava a preferência
+- **THEN** a API recusa sem expor a preferência de outro usuário
+
+#### Scenario: Valor inválido
+- **WHEN** a gravação traz período desconhecido ou campo fora do contrato
+- **THEN** a API responde 400 e nada é gravado

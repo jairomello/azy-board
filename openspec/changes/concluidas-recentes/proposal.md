@@ -24,7 +24,10 @@ qualquer edição (tag, título, anexo) e por isso não serve para "concluída m
   (**Mais recentes**, padrão, ou **Ordem manual**) e **período** (**Todo o período**, padrão;
   7 dias; 2 semanas; 30 dias, em dias-calendário no fuso do projeto). Com recorte, o
   contador mostra visíveis/total e o fim da coluna oferece **Mostrar todas**.
-- A preferência é por projeto, no `localStorage` (`board-done-view:<projectId>`).
+- A preferência fica no perfil do usuário no servidor, por projeto (tabela
+  `user_project_preferences`, migrations SQLite 0061 e PostgreSQL 0036; rotas
+  `GET`/`PUT /projects/:projectId/board-preferences`). O navegador guarda só um cache
+  para abrir sem piscar; escolhas antigas só no navegador sobem para o servidor.
 - Com ordem por data, reordenar dentro da coluna de concluídas não grava posição.
 
 ## Capabilities
@@ -36,7 +39,10 @@ qualquer edição (tag, título, anexo) e por isso não serve para "concluída m
 
 ## Impact
 
-- Banco: coluna `items.completed_at` e triggers (SQLite 0060, PostgreSQL 0035), com backfill.
+- Banco: coluna `items.completed_at` e triggers (SQLite 0060, PostgreSQL 0035), com backfill;
+  tabela `user_project_preferences` (SQLite 0061, PostgreSQL 0036).
+- API: `IdentityPort.getProjectPreferences`/`mergeProjectPreferences` (SQLite e PG) e rota
+  `/projects/:projectId/board-preferences`.
 - Persistência: `ItemRecord.completedAt` nos adapters SQLite e PG.
 - Tool registry: `completedAt` em `PROJECTION_FIELDS`.
 - Domínio: `calendarWindowStart` (generaliza `updatedWithinStart`).

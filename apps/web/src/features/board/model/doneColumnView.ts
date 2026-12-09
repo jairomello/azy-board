@@ -2,35 +2,25 @@
 // data de conclusão (mais recentes no topo) e recorte por período. A preferência é
 // por projeto e vive no navegador; não altera filtros, contagens de progresso nem a
 // posição persistida dos cards.
-import { calendarWindowStart, type TaskStatus } from '@azy-board/domain'
+import { calendarWindowStart, type DoneColumnPeriod, type DoneColumnView, type TaskStatus } from '@azy-board/domain'
 import type { Column, ItemData } from './types'
 
-export type DoneColumnOrder = 'recent' | 'manual'
-export type DoneColumnPeriod = 'all' | '7d' | '14d' | '30d'
-
-export interface DoneColumnView {
-  order: DoneColumnOrder
-  period: DoneColumnPeriod
-}
-
-export const DONE_COLUMN_ORDERS: readonly DoneColumnOrder[] = ['recent', 'manual']
-export const DONE_COLUMN_PERIODS: readonly DoneColumnPeriod[] = ['all', '7d', '14d', '30d']
-export const DEFAULT_DONE_COLUMN_VIEW: DoneColumnView = { order: 'recent', period: 'all' }
+// Tipos e valores aceitos vêm do domínio (compartilhados com a validação da API).
+export {
+  DEFAULT_DONE_COLUMN_VIEW,
+  DONE_COLUMN_ORDERS,
+  DONE_COLUMN_PERIODS,
+  parseDoneColumnView,
+  type DoneColumnOrder,
+  type DoneColumnPeriod,
+  type DoneColumnView,
+} from '@azy-board/domain'
 
 const PERIOD_DAYS: Record<Exclude<DoneColumnPeriod, 'all'>, number> = { '7d': 7, '14d': 14, '30d': 30 }
 
 /** Coluna que recebe a visão de concluídas: a de status base DONE. */
 export function isDoneColumn(column: Pick<Column, 'baseStatus'>): boolean {
   return column.baseStatus === 'DONE'
-}
-
-/** Normaliza o valor salvo: campos inválidos voltam ao padrão sem descartar os válidos. */
-export function parseDoneColumnView(raw: unknown): DoneColumnView {
-  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof DoneColumnView, unknown>>
-  return {
-    order: (DONE_COLUMN_ORDERS as readonly unknown[]).includes(value.order) ? value.order as DoneColumnOrder : DEFAULT_DONE_COLUMN_VIEW.order,
-    period: (DONE_COLUMN_PERIODS as readonly unknown[]).includes(value.period) ? value.period as DoneColumnPeriod : DEFAULT_DONE_COLUMN_VIEW.period,
-  }
 }
 
 /**

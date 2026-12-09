@@ -147,7 +147,8 @@ describe('migration 0060 — backfill e triggers', () => {
     const pre = `/tmp/azyboard-migrations-${crypto.randomUUID()}`
     await mkdir(`${pre}/meta`, { recursive: true })
     const journal = JSON.parse(await Bun.file(`${migrationsFolder}/meta/_journal.json`).text()) as { entries: Array<{ tag: string }> }
-    const before = journal.entries.filter(entry => entry.tag !== '0060_item_completed_at')
+    // Para antes da 0060 (o migrator do drizzle só aplica o que vem depois da última aplicada).
+    const before = journal.entries.slice(0, journal.entries.findIndex(entry => entry.tag === '0060_item_completed_at'))
     for (const entry of before) await Bun.write(`${pre}/${entry.tag}.sql`, await Bun.file(`${migrationsFolder}/${entry.tag}.sql`).text())
     await Bun.write(`${pre}/meta/_journal.json`, JSON.stringify({ ...journal, entries: before }))
     migrate(database, { migrationsFolder: pre })

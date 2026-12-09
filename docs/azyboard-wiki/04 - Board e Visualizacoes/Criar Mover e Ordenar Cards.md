@@ -75,7 +75,7 @@ A coluna de status base **Concluída** é ordenada pela data de conclusão: o ca
 
 Com um período escolhido, o contador da coluna mostra visíveis/total (ex.: `18/205`) e o fim da coluna informa quantas concluídas ficaram fora do período, com o atalho **Mostrar todas**. O recorte vale só para a coluna: o **Progresso Geral**, os filtros e os demais contadores continuam considerando todos os cards.
 
-A escolha fica salva neste navegador, separada por projeto, e vale para as visualizações **Board** e **Unificado**.
+A escolha fica salva no seu perfil, separada por projeto: vale ao recarregar a página, em outro navegador ou computador, e nas visualizações **Board** e **Unificado**. Cada pessoa tem a própria escolha.
 
 Enquanto a ordem é **Mais recentes**, arrastar um card para cima ou para baixo dentro da coluna de concluídas não muda nada, porque a posição vem da data. Para organizar à mão, escolha **Ordem manual**.
 

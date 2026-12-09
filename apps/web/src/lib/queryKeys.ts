@@ -7,6 +7,9 @@ export const queryKeys = {
     ['auth', userId ?? 'anonymous', 'project', projectId ?? 'none', 'dashboard', qs] as const,
   tree: (userId: string | undefined, projectId: string | undefined) =>
     ['auth', userId ?? 'anonymous', 'project', projectId ?? 'none', 'tree'] as const,
+  // Preferências do Board do próprio usuário no projeto (change concluidas-recentes).
+  boardPreferences: (userId: string | undefined, projectId: string | undefined) =>
+    ['auth', userId ?? 'anonymous', 'project', projectId ?? 'none', 'boardPreferences'] as const,
   // Settings por seção (columns, members, squads, modules, versions, costCenters,
   // sprints, project). Sem seção, retorna o prefixo para invalidar todas.
   settings: (userId: string | undefined, projectId: string | undefined, section?: string) => {

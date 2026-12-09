@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import { z } from 'zod'
 import { isIconColor, isIconName, LIGHT_SHELL_THEMES } from '@azy-board/ui-contracts'
 import { passwordPolicyIssues } from './services/passwordPolicy'
+import { DONE_COLUMN_ORDERS, DONE_COLUMN_PERIODS, type DoneColumnOrder, type DoneColumnPeriod } from '@azy-board/domain'
 
 type Schema = z.ZodType
 
@@ -275,6 +276,11 @@ export const createUserSchema = z.object({ email: z.string().trim().email().max(
 })
 export const groupSchema = z.object({ globalGroup: z.enum(['TEAM_MEMBER', 'MANAGER', 'ADMIN', 'ROOT']) }).strict()
 export const preferencesSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), theme: z.enum(['light', 'dark']).optional(), lightShellTheme: z.enum(LIGHT_SHELL_THEMES).optional(), language: z.enum(['pt-BR', 'en', 'es']).optional(), autoThemeByTime: z.boolean().optional() }).strict()
+
+// change concluidas-recentes — preferências do Board do próprio usuário no projeto.
+export const boardPreferencesSchema = z.object({
+  doneColumnView: z.object({ order: z.enum(DONE_COLUMN_ORDERS as [DoneColumnOrder, ...DoneColumnOrder[]]), period: z.enum(DONE_COLUMN_PERIODS as [DoneColumnPeriod, ...DoneColumnPeriod[]]) }).strict(),
+}).strict()
 
 // change account-password-change — troca de senha do próprio usuário (login local).
 // Aplica a política compartilhada (passwordPolicyIssues) e exige composição:

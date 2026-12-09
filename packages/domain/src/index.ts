@@ -112,6 +112,7 @@ export function calendarWindowStart(days: number, reference: Date, timeZone = PR
 // por coluna e cálculo do avanço de um card. Reexportado para API, web e MCP.
 export * from './progress'
 export * from './statusMapping'
+export * from './boardPreferences'
 
 // Catálogo e contratos da exportação (bruta e com mapeamento dinâmico).
 export * from './export'
