@@ -366,6 +366,8 @@ export const items = pgTable('items', {
   // [TENANT] Lidas sempre dentro do tenant do item; validação ocorre no serviço.
   icon: text('icon'),
   color: text('color'),
+  // Quando o item entrou em DONE; mantido pelo trigger items_completed_at (migration 0035).
+  completedAt: text('completed_at'),
   createdAt: text('created_at').notNull().default(defaultNowIso()),
   updatedAt: text('updated_at').notNull().default(defaultNowIso()),
 }, (table) => ({

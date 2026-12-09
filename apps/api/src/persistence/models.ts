@@ -495,6 +495,8 @@ export interface ItemRecord {
   versionId: string | null
   icon: string | null
   color: string | null
+  /** Quando o item entrou em DONE (mantido por trigger no banco); null fora de DONE. */
+  completedAt?: string | null
   createdAt: string
   updatedAt: string
 }

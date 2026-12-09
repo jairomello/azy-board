@@ -268,6 +268,7 @@ function mapItem(row: PgRow): ItemRecord {
     versionId: row.version_id as string | null,
     icon: row.icon as string | null,
     color: row.color as string | null,
+    completedAt: (row.completed_at as string | null | undefined) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }

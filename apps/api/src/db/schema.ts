@@ -699,6 +699,10 @@ export const items = sqliteTable('items', {
   // [TENANT] Lidos sempre dentro do tenant do item; validação ocorre no serviço.
   icon: text('icon'),
   color: text('color'),
+  // Quando o item entrou em DONE (change concluidas-recentes). Mantido por trigger
+  // (migration 0060): grava ao entrar em DONE, limpa ao sair, preserva no arquivamento.
+  // [DB-SWAP] Em PostgreSQL o trigger equivalente está em postgres/migrations/0035.
+  completedAt: text('completed_at'),
   createdAt: text('created_at').notNull().default(defaultNowIso()),
   updatedAt: text('updated_at').notNull().default(defaultNowIso()),
 }, (table) => ({

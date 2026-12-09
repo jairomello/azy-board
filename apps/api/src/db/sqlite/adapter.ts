@@ -203,6 +203,7 @@ function mapItem(row: typeof items.$inferSelect): ItemRecord {
     externalSource: row.externalSource, externalRef: row.externalRef, assigneeLabel: row.assigneeLabel,
     actualStartDate: row.actualStartDate, actualDueDate: row.actualDueDate,
     authorId: row.authorId, versionId: row.versionId, icon: row.icon, color: row.color,
+    completedAt: row.completedAt ?? null,
     createdAt: row.createdAt, updatedAt: row.updatedAt,
   }
 }
