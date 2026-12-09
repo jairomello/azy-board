@@ -27,4 +27,4 @@ Board ref: a definir (pedido do Lincoln em 2026-12-09: concluídas mais recentes
 ## 4. Documentação e validação
 
 - [x] 4.1 Ajuda "Criar, Mover e Ordenar Cards".
-- [ ] 4.2 Validação local do Lincoln.
+- [x] 4.2 Validação local do Lincoln.
