@@ -111,7 +111,7 @@ O sistema SHALL exibir um toggle que alterna `storyDisplay` entre `lanes` e `car
 ---
 
 ### Requirement: Persistência de posição vertical de cards na coluna
-O sistema SHALL persistir a posição (ordem) dos cards dentro de uma coluna ao realizar drag-and-drop vertical via `PATCH /projects/:id/items/reorder`. Ao resolver o drop, SHALL aceitar o ID do card alvo ou um marcador de coluna compatível com o Board, SHALL enviar a ordem completa dos cards persistíveis da coluna e SHALL excluir cards virtuais ou itens não persistíveis.
+O sistema SHALL persistir a posição (ordem) dos cards dentro de uma coluna ao realizar drag-and-drop vertical via `PATCH /projects/:id/items/reorder`. Ao resolver o drop, SHALL aceitar o ID do card alvo ou um marcador de coluna compatível com o Board, SHALL enviar a ordem completa dos cards persistíveis da coluna e SHALL excluir cards virtuais ou itens não persistíveis. Exceção: na coluna `DONE` ordenada por **Mais recentes**, a reordenação interna NÃO SHALL gravar posição.
 
 #### Scenario: Reordenar cards na mesma coluna
 - **WHEN** usuário arrasta um card folha para outra posição na mesma coluna e solta sobre um card alvo válido
@@ -132,7 +132,10 @@ O sistema SHALL persistir a posição (ordem) dos cards dentro de uma coluna ao 
 - **THEN** cards voltam à ordem anterior (rollback visual)
 - **AND** mensagem de erro é exibida ao usuário
 
----
+#### Scenario: Coluna de concluídas ordenada por data não persiste reorder
+- **WHEN** o usuário arrasta um card dentro da coluna de status base `DONE` enquanto a ordem é **Mais recentes**
+- **THEN** nenhuma chamada de reorder é enviada e nenhuma posição é gravada
+- **AND** a exibição continua ordenada por `completedAt`, com o card recém-concluído no topo
 
 ### Requirement: Drag-and-drop de cards entre colunas
 O sistema SHALL persistir a mudança de coluna de um card ao soltar no destino via `PATCH /projects/:id/items/:id/move`. A posição vertical escolhida na coluna de destino SHALL ser persistida na mesma operação, via `PATCH /projects/:id/items/reorder` com a ordem dos cards móveis da coluna (sem filhos e não arquivados) já com o card movido na posição da vaga; sem uma âncora de card na coluna, o card entra no fim.
