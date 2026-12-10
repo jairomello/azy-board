@@ -56,14 +56,21 @@ describe('BoardCommandBar — três visualizações do board', () => {
   })
 })
 
-describe('BoardCommandBar — Opções em todas as visualizações', () => {
+describe('BoardCommandBar — Exibir em todas as visualizações', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('pt-BR')
   })
 
-  test('mantém o painel Opções disponível na árvore', async () => {
+  // P5: o botão "Opções" passou a se chamar "Exibir"; o painel continua na árvore.
+  test('mantém o painel Exibir disponível na árvore', async () => {
+    const user = userEvent.setup()
     renderBar(baseFilters, () => {}, 'tree')
-    expect(await screen.findByRole('button', { name: 'Opções' })).toBeInTheDocument()
+    const botao = await screen.findByRole('button', { name: 'Exibir' })
+    expect(screen.queryByRole('button', { name: 'Opções' })).toBeNull()
+
+    await user.click(botao)
+    expect(botao).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTestId('board-display-menu')).toBeInTheDocument()
   })
 })
 

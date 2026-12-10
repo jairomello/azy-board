@@ -3,6 +3,9 @@
 // abertura/fechamento dos popovers, squad duplicado na barra e as ações do
 // menu Opções e da barra (cronograma, exportar, expandir/recolher, densidade,
 // arquivados e menu Criar). Devem continuar passando após o redesenho.
+// P5: o menu "Opções" virou "Exibir" (BoardDisplayMenu): os testes abrem o
+// Exibir, os controles de exibição são switches (role="switch" + aria-checked)
+// ou controles segmentados, e a densidade saiu da barra para dentro do Exibir.
 // Inventário: A3-01, A3-02, A3-03, A3-12, A5-02, A5-03, A5-04, A5-08, A5-12,
 // A5-13, A5-14, A5-15.
 import { screen } from '../test/setup'
@@ -69,11 +72,15 @@ function renderBarra(overrides: Partial<BarProps> = {}) {
 }
 
 const botaoFiltros = () => screen.getByRole('button', { name: /^Filtros/ })
-const botaoOpcoes = () => screen.getByRole('button', { name: t('optionsMenu') })
+const botaoExibir = () => screen.getByRole('button', { name: t('displayMenu') })
 const botaoCriar = () => screen.getByRole('button', { name: t('create') })
 
-// O popover de Opções é renderizado dentro do contêiner do próprio botão.
-const popoverOpcoes = () => within(botaoOpcoes().parentElement as HTMLElement)
+// O popover do Exibir é renderizado dentro do contêiner do próprio botão.
+// P5 — o menu Exibir é desenhado num portal no <body>, fora do contêiner do botão.
+const popoverExibir = () => within(screen.getByTestId('board-display-menu'))
+// Controle segmentado do Exibir (role="group" com aria-label) e a opção dentro dele.
+const opcaoSegmentada = (grupo: string, opcao: string) =>
+  within(screen.getByRole('group', { name: grupo })).getByRole('button', { name: opcao })
 
 beforeEach(async () => {
   await i18n.changeLanguage('pt-BR')
@@ -90,7 +97,15 @@ describe('caracterização A3-01 — badge do botão Filtros', () => {
     expect(botaoFiltros().textContent).toBe(`${t('filtersMenu')}2`)
   })
 
-  test('ocultar histórias vazias só entra no badge com histórias em lanes', () => {
+  // P5: mudou de propósito — ocultar épicos/histórias vazios virou preferência do
+  // Exibir e não entra mais no badge (antes contava com histórias em lanes).
+  test('ocultar épicos e histórias vazios não entram no badge (lanes ou cards)', () => {
+    renderBarra({ filters: { ...baseFilters, hideEmptyEpics: true, hideEmptyStories: true, storyDisplay: 'lanes' } })
+    expect(botaoFiltros().textContent).toBe(t('filtersMenu'))
+    expect(screen.queryByRole('button', { name: t('clearAllFilters') })).toBeNull()
+  })
+
+  test('ocultar histórias vazias com histórias como cards também não entra no badge', () => {
     renderBarra({ filters: { ...baseFilters, hideEmptyStories: true, storyDisplay: 'cards' } })
     expect(botaoFiltros().textContent).toBe(t('filtersMenu'))
   })
@@ -117,28 +132,75 @@ describe('caracterização A3-03 — popover Filtros', () => {
     expect(screen.queryByRole('button', { name: t('hideSubtasks') })).toBeNull()
     expect(screen.queryByRole('button', { name: t('moduleViewTabs') })).toBeNull()
     expect(screen.queryByRole('button', { name: t('expandAll') })).toBeNull()
+    // P5: os controles de exibição agora são switches e só existem no Exibir.
+    expect(screen.queryByRole('switch')).toBeNull()
 
     await user.click(limparCabecalho)
     expect(ultima()?.priority).toBe('')
     expect(ultima()?.squadId).toBe('')
     expect(ultima()?.showSubtasks).toBe(true)
   })
+
+  // P5 — reforço do teste acima, que procura rótulos antigos (hideSubtasks,
+  // moduleViewTabs) que nem existem mais no Exibir. Aqui a busca é pelos
+  // controles atuais: switches e os segmentados de Módulos, Histórias e
+  // Densidade (role="group" com rótulo), além dos botões de exibição, antigos e novos.
+  const cenarios: Array<[string, Partial<BarProps>]> = [
+    ['Board + HIERARCHICAL', { view: 'kanban', boardMode: 'HIERARCHICAL' }],
+    ['Unificado + HIERARCHICAL', { view: 'unified', boardMode: 'HIERARCHICAL' }],
+    ['Árvore + HIERARCHICAL', { view: 'tree', boardMode: 'HIERARCHICAL' }],
+    ['Board + SIMPLE', { view: 'kanban', boardMode: 'SIMPLE' }],
+  ]
+  for (const [cenario, overrides] of cenarios) {
+    test(`não contém nenhum controle de exibição (${cenario})`, async () => {
+      const user = userEvent.setup()
+      renderBarra({
+        ...overrides,
+        filters: { ...baseFilters, status: 'DONE', showSubtasks: true, hideEmptyEpics: true, hideEmptyStories: true, storyDisplay: 'cards', moduleViewMode: 'tabs' },
+        onRecalculate: noop,
+        onToggleCriticalPath: noop,
+        criticalPathAvailable: true,
+      })
+      await user.click(botaoFiltros())
+      // O popover Filtros é renderizado dentro do contêiner do próprio botão.
+      const popover = within(botaoFiltros().parentElement as HTMLElement)
+      // Sanidade: o popover está aberto e com os filtros de conteúdo.
+      expect(popover.getByRole('combobox', { name: t('filterPriority') })).toBeInTheDocument()
+
+      expect(popover.queryAllByRole('switch')).toHaveLength(0)
+      expect(popover.queryByRole('group', { name: t('moduleModeLabel') })).toBeNull()
+      expect(popover.queryByRole('group', { name: t('displayStories') })).toBeNull()
+      expect(popover.queryByRole('group', { name: t('density') })).toBeNull()
+      expect(popover.queryByTestId('board-display-menu')).toBeNull()
+      for (const rotulo of [
+        'showSubtasks', 'hideSubtasks', 'showStoriesAsCards', 'showStoriesAsLanes', 'hideEmptyEpics', 'hideEmptyBranches',
+        'hideEmptyStories', 'moduleViewHierarchy', 'moduleViewTabs', 'displayModulesTabs', 'displayStoriesLanes',
+        'displayStoriesCards', 'comfortable', 'compact', 'expandAll', 'collapseAll', 'scheduleRecalculate',
+        'scheduleCriticalPath', 'displayRestoreDefaults',
+      ]) {
+        expect({ rotulo, achou: popover.queryByRole('button', { name: t(rotulo) }) !== null }).toEqual({ rotulo, achou: false })
+      }
+      // E o Exibir continua fechado: nada disso vazou da barra para cá.
+      expect(botaoExibir()).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryAllByRole('switch')).toHaveLength(0)
+    })
+  }
 })
 
-describe('caracterização A3-01/A5-01 — Filtros e Opções são mutuamente exclusivos', () => {
-  test('abrir Filtros fecha Opções e abrir Opções fecha Filtros', async () => {
+describe('caracterização A3-01/A5-01 — Filtros e Exibir são mutuamente exclusivos', () => {
+  test('abrir Filtros fecha Exibir e abrir Exibir fecha Filtros', async () => {
     const user = userEvent.setup()
     renderBarra()
 
-    await user.click(botaoOpcoes())
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'true')
+    await user.click(botaoExibir())
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'true')
 
     await user.click(botaoFiltros())
     expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'false')
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'false')
 
-    await user.click(botaoOpcoes())
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'true')
+    await user.click(botaoExibir())
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'true')
     expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -148,18 +210,18 @@ describe('caracterização A3-01/A5-01 — Filtros e Opções são mutuamente ex
     const user = userEvent.setup()
     renderBarra()
 
-    botaoOpcoes().focus()
+    botaoExibir().focus()
     await user.keyboard('{Enter}')
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'true')
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'true')
 
     botaoFiltros().focus()
     await user.keyboard('{Enter}')
     expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'false')
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'false')
 
-    botaoOpcoes().focus()
+    botaoExibir().focus()
     await user.keyboard('{Enter}')
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'true')
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'true')
     expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -186,14 +248,18 @@ describe('caracterização A3-02 — clique fora fecha os popovers', () => {
     expect(screen.queryByRole('combobox', { name: t('filterPriority') })).toBeNull()
   })
 
-  test('mousedown fora fecha Opções', async () => {
+  test('mousedown fora fecha Exibir', async () => {
     const user = userEvent.setup()
     renderBarra()
-    await user.click(botaoOpcoes())
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'true')
+    await user.click(botaoExibir())
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'true')
+    // mousedown dentro do menu Exibir o mantém aberto.
+    fireEvent.mouseDown(screen.getByTestId('board-display-menu'))
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'true')
 
     fireEvent.mouseDown(document.body)
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'false')
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('board-display-menu')).toBeNull()
   })
 
   test('mousedown fora fecha o menu Criar', async () => {
@@ -246,8 +312,9 @@ describe('caracterização A5-02 — Recalcular datas', () => {
     const user = userEvent.setup()
     let chamadas = 0
     renderBarra({ onRecalculate: () => { chamadas++ } })
-    await user.click(botaoOpcoes())
-    expect(screen.getByText(t('scheduleGroup'))).toBeInTheDocument()
+    await user.click(botaoExibir())
+    // P5: os grupos "Cronograma" e "Dados" viraram a seção "Cronograma e dados".
+    expect(screen.getByText(t('displayScheduleData'))).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: t('scheduleRecalculate') }))
     expect(chamadas).toBe(1)
@@ -256,7 +323,7 @@ describe('caracterização A5-02 — Recalcular datas', () => {
   test('durante o recálculo fica desabilitado e com spinner', async () => {
     const user = userEvent.setup()
     renderBarra({ onRecalculate: noop, recalculating: true })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
 
     const botao = screen.getByRole('button', { name: t('scheduleRecalculate') })
     expect(botao).toBeDisabled()
@@ -266,7 +333,7 @@ describe('caracterização A5-02 — Recalcular datas', () => {
   test('fora do recálculo fica habilitado e sem spinner', async () => {
     const user = userEvent.setup()
     renderBarra({ onRecalculate: noop, recalculating: false })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
 
     const botao = screen.getByRole('button', { name: t('scheduleRecalculate') })
     expect(botao).toBeEnabled()
@@ -276,8 +343,10 @@ describe('caracterização A5-02 — Recalcular datas', () => {
   test('sem ações de cronograma, o grupo Cronograma não aparece', async () => {
     const user = userEvent.setup()
     renderBarra()
-    await user.click(botaoOpcoes())
-    expect(screen.queryByText(t('scheduleGroup'))).toBeNull()
+    await user.click(botaoExibir())
+    // P5: com Cronograma e Dados numa seção só, ela some quando não há nenhuma das ações.
+    expect(screen.queryByText(t('displayScheduleData'))).toBeNull()
+    expect(screen.queryByRole('button', { name: t('scheduleRecalculate') })).toBeNull()
   })
 })
 
@@ -286,7 +355,7 @@ describe('caracterização A5-03 — Caminho crítico', () => {
     const user = userEvent.setup()
     let chamadas = 0
     renderBarra({ onToggleCriticalPath: () => { chamadas++ }, criticalPathAvailable: true, criticalPathActive: false })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
 
     const chave = screen.getByRole('switch', { name: t('scheduleCriticalPath') })
     expect(chave).toHaveAttribute('aria-checked', 'false')
@@ -298,7 +367,7 @@ describe('caracterização A5-03 — Caminho crítico', () => {
   test('ativo: aria-checked true', async () => {
     const user = userEvent.setup()
     renderBarra({ onToggleCriticalPath: noop, criticalPathAvailable: true, criticalPathActive: true })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
     expect(screen.getByRole('switch', { name: t('scheduleCriticalPath') })).toHaveAttribute('aria-checked', 'true')
   })
 
@@ -306,7 +375,7 @@ describe('caracterização A5-03 — Caminho crítico', () => {
     const user = userEvent.setup()
     let chamadas = 0
     renderBarra({ onToggleCriticalPath: () => { chamadas++ }, criticalPathAvailable: false, criticalPathActive: false })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
 
     const chave = screen.getByRole('switch', { name: t('scheduleCriticalPath') })
     expect(chave).toBeDisabled()
@@ -317,30 +386,31 @@ describe('caracterização A5-03 — Caminho crítico', () => {
   test('já ativo continua habilitado (para desligar) mesmo sem dependências disponíveis', async () => {
     const user = userEvent.setup()
     renderBarra({ onToggleCriticalPath: noop, criticalPathAvailable: false, criticalPathActive: true })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
     expect(screen.getByRole('switch', { name: t('scheduleCriticalPath') })).toBeEnabled()
   })
 
   test('sem o callback (como na árvore), o switch não aparece', async () => {
     const user = userEvent.setup()
     renderBarra({ view: 'tree', onRecalculate: noop })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
     expect(screen.queryByRole('switch', { name: t('scheduleCriticalPath') })).toBeNull()
     expect(screen.getByRole('button', { name: t('scheduleRecalculate') })).toBeInTheDocument()
   })
 })
 
 describe('caracterização A5-04 — Exportar dados', () => {
-  test('em Opções → Dados, exportar fecha o popover e chama onOpenExport', async () => {
+  test('em Exibir → Cronograma e dados, exportar fecha o popover e chama onOpenExport', async () => {
     const user = userEvent.setup()
     let chamadas = 0
     renderBarra({ onOpenExport: () => { chamadas++ } })
-    await user.click(botaoOpcoes())
-    expect(popoverOpcoes().getByText(t('dataGroup'))).toBeInTheDocument()
+    await user.click(botaoExibir())
+    expect(popoverExibir().getByText(t('displayScheduleData'))).toBeInTheDocument()
 
-    await user.click(popoverOpcoes().getByRole('button', { name: t('exportData') }))
+    await user.click(popoverExibir().getByRole('button', { name: t('exportData') }))
     expect(chamadas).toBe(1)
-    expect(botaoOpcoes()).toHaveAttribute('aria-expanded', 'false')
+    expect(botaoExibir()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('board-display-menu')).toBeNull()
   })
 
   test('o ícone de exportar na barra também chama onOpenExport', async () => {
@@ -351,22 +421,22 @@ describe('caracterização A5-04 — Exportar dados', () => {
     expect(chamadas).toBe(1)
   })
 
-  test('sem onOpenExport, não há exportar na barra nem em Opções', async () => {
+  test('sem onOpenExport, não há exportar na barra nem em Exibir', async () => {
     const user = userEvent.setup()
     renderBarra()
     expect(screen.queryByRole('button', { name: t('exportData') })).toBeNull()
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
     expect(screen.queryByRole('button', { name: t('exportData') })).toBeNull()
-    expect(screen.queryByText(t('dataGroup'))).toBeNull()
+    expect(screen.queryByText(t('displayScheduleData'))).toBeNull()
   })
 })
 
 describe('caracterização A5-08 — Expandir/Recolher tudo', () => {
-  test('em Opções (Board + HIERARCHICAL) chamam os callbacks correspondentes', async () => {
+  test('em Exibir (Board + HIERARCHICAL) chamam os callbacks correspondentes', async () => {
     const user = userEvent.setup()
     const chamadas: string[] = []
     renderBarra({ onExpandAll: () => chamadas.push('expandir'), onCollapseAll: () => chamadas.push('recolher') })
-    await user.click(botaoOpcoes())
+    await user.click(botaoExibir())
 
     await user.click(screen.getByRole('button', { name: t('collapseAll') }))
     await user.click(screen.getByRole('button', { name: t('expandAll') }))
@@ -378,76 +448,88 @@ describe('caracterização A5-08 — Expandir/Recolher tudo', () => {
     ['Árvore', { view: 'tree' }],
     ['projeto SIMPLE', { boardMode: 'SIMPLE' }],
   ] as Array<[string, Partial<BarProps>]>) {
-    test(`não aparecem em Opções no cenário ${cenario}`, async () => {
+    test(`não aparecem em Exibir no cenário ${cenario}`, async () => {
       const user = userEvent.setup()
       renderBarra(overrides)
-      await user.click(botaoOpcoes())
+      await user.click(botaoExibir())
       expect(screen.queryByRole('button', { name: t('expandAll') })).toBeNull()
       expect(screen.queryByRole('button', { name: t('collapseAll') })).toBeNull()
     })
   }
 })
 
-describe('caracterização A5-12 — controles de exibição em Opções dependem só de HIERARCHICAL', () => {
+describe('caracterização A5-12 — controles de exibição em Exibir dependem só de HIERARCHICAL', () => {
+  // P5: os botões de ícone viraram controles segmentados (Módulos: Hierarquia/Abas;
+  // Histórias: Raias/Cards) e switches com rótulo (role="switch" + aria-checked).
   test('Board + HIERARCHICAL: módulos como abas, histórias como cards e vazios', async () => {
     const user = userEvent.setup()
     renderBarra({ view: 'kanban', boardMode: 'HIERARCHICAL' })
-    await user.click(botaoOpcoes())
-    expect(screen.getByRole('button', { name: t('moduleViewTabs') })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('showStoriesAsCards') })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('hideEmptyEpics') })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('hideEmptyStories') })).toBeInTheDocument()
+    await user.click(botaoExibir())
+    expect(opcaoSegmentada(t('moduleModeLabel'), t('displayModulesTabs'))).toBeInTheDocument()
+    expect(opcaoSegmentada(t('displayStories'), t('displayStoriesCards'))).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: t('hideEmptyEpics') })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('switch', { name: t('hideEmptyStories') })).toHaveAttribute('aria-checked', 'false')
   })
 
   test('Unificado + HIERARCHICAL: mantém histórias como cards (fora do Board)', async () => {
     const user = userEvent.setup()
     renderBarra({ view: 'unified', boardMode: 'HIERARCHICAL' })
-    await user.click(botaoOpcoes())
-    expect(screen.getByRole('button', { name: t('showStoriesAsCards') })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('showSubtasks') })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: t('moduleViewTabs') })).toBeNull()
+    await user.click(botaoExibir())
+    expect(opcaoSegmentada(t('displayStories'), t('displayStoriesCards'))).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: t('showSubtasks') })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: t('moduleModeLabel') })).toBeNull()
   })
 
   test('Árvore + HIERARCHICAL: mostra ramos vazios e histórias vazias', async () => {
     const user = userEvent.setup()
     renderBarra({ view: 'tree', boardMode: 'HIERARCHICAL' })
-    await user.click(botaoOpcoes())
-    expect(screen.getByRole('button', { name: t('hideEmptyBranches') })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('hideEmptyStories') })).toBeInTheDocument()
+    await user.click(botaoExibir())
+    expect(screen.getByRole('switch', { name: t('hideEmptyBranches') })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: t('hideEmptyStories') })).toBeInTheDocument()
   })
 
   for (const view of ['kanban', 'unified', 'tree'] as const) {
     test(`projeto SIMPLE na visão ${view}: nenhum controle dependente de hierarquia`, async () => {
       const user = userEvent.setup()
       renderBarra({ view, boardMode: 'SIMPLE' })
-      await user.click(botaoOpcoes())
-      expect(screen.queryByRole('button', { name: t('moduleViewTabs') })).toBeNull()
-      expect(screen.queryByRole('button', { name: t('showStoriesAsCards') })).toBeNull()
-      expect(screen.queryByRole('button', { name: t('hideEmptyEpics') })).toBeNull()
-      expect(screen.queryByRole('button', { name: t('hideEmptyBranches') })).toBeNull()
-      expect(screen.queryByRole('button', { name: t('hideEmptyStories') })).toBeNull()
+      await user.click(botaoExibir())
+      expect(screen.queryByRole('group', { name: t('moduleModeLabel') })).toBeNull()
+      expect(screen.queryByRole('group', { name: t('displayStories') })).toBeNull()
+      expect(screen.queryByRole('switch', { name: t('hideEmptyEpics') })).toBeNull()
+      expect(screen.queryByRole('switch', { name: t('hideEmptyBranches') })).toBeNull()
+      expect(screen.queryByRole('switch', { name: t('hideEmptyStories') })).toBeNull()
     })
   }
 })
 
-describe('caracterização A5-13 — densidade na barra', () => {
-  test('confortável → pede compacta', async () => {
+describe('caracterização A5-13 — densidade', () => {
+  // P5: mudou de propósito — o botão de densidade (Gauge) saiu da barra; a
+  // densidade agora é o controle segmentado Confortável/Compacta dentro do Exibir.
+  test('a barra não tem mais o botão de alternar densidade', () => {
+    renderBarra({ density: 'comfortable' })
+    expect(screen.queryByRole('button', { name: t('toggleDensity') })).toBeNull()
+    expect(screen.queryByRole('group', { name: t('density') })).toBeNull()
+  })
+
+  test('confortável → pede compacta (pelo Exibir)', async () => {
     const user = userEvent.setup()
     const pedidos: string[] = []
     renderBarra({ density: 'comfortable', onDensityChange: d => pedidos.push(d) })
-    const botao = screen.getByRole('button', { name: t('toggleDensity') })
-    expect(botao).toHaveAttribute('title', `${t('density')}: ${t('comfortable')}`)
-    await user.click(botao)
+    await user.click(botaoExibir())
+    expect(opcaoSegmentada(t('density'), t('comfortable'))).toHaveAttribute('aria-pressed', 'true')
+    expect(opcaoSegmentada(t('density'), t('compact'))).toHaveAttribute('aria-pressed', 'false')
+    await user.click(opcaoSegmentada(t('density'), t('compact')))
     expect(pedidos).toEqual(['compact'])
   })
 
-  test('compacta → pede confortável', async () => {
+  test('compacta → pede confortável (pelo Exibir)', async () => {
     const user = userEvent.setup()
     const pedidos: string[] = []
     renderBarra({ density: 'compact', onDensityChange: d => pedidos.push(d) })
-    const botao = screen.getByRole('button', { name: t('toggleDensity') })
-    expect(botao).toHaveAttribute('title', `${t('density')}: ${t('compact')}`)
-    await user.click(botao)
+    await user.click(botaoExibir())
+    expect(opcaoSegmentada(t('density'), t('compact'))).toHaveAttribute('aria-pressed', 'true')
+    expect(opcaoSegmentada(t('density'), t('comfortable'))).toHaveAttribute('aria-pressed', 'false')
+    await user.click(opcaoSegmentada(t('density'), t('comfortable')))
     expect(pedidos).toEqual(['comfortable'])
   })
 

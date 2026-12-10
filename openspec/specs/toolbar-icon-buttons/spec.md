@@ -5,7 +5,7 @@ Definir a apresentação acessível e a organização dos controles compactos da
 ## Requirements
 
 ### Requirement: Botão ícone com tooltip na toolbar
-O sistema SHALL exibir controles compactos de visualização como ícones acompanhados de tooltip descritivo. Controles cujo objeto precisa permanecer explícito, como ocultação de épicos ou histórias vazias, MAY combinar ícone e label curta. O estado ativo/inativo dos toggles SHALL ser persistido no `localStorage` e restaurado entre sessões.
+O sistema SHALL exibir controles compactos da toolbar como ícones acompanhados de tooltip descritivo. Os controles de visualização do menu Exibir SHALL usar rótulo de texto visível: opções segmentadas com `aria-pressed` e interruptores com `role="switch"`, `aria-checked`, nome acessível igual ao rótulo e descrição acessível igual à dica, quando houver. O estado ativo/inativo dos toggles SHALL ser persistido no `localStorage` e restaurado entre sessões.
 
 #### Scenario: Tooltip aparece ao manter hover
 - **WHEN** o usuário posiciona o cursor sobre um botão ícone da toolbar por 500ms ou mais
@@ -17,7 +17,7 @@ O sistema SHALL exibir controles compactos de visualização como ícones acompa
 
 #### Scenario: Estado ativo visualmente distinguível
 - **WHEN** um toggle de ícone está ativo (ex.: "Mostrar subtasks" ligado)
-- **THEN** o botão exibe fundo `bg-primary/10`, borda `border-primary/30` e cor de ícone `text-primary`
+- **THEN** o botão exibe fundo `bg-primary/10`, borda `border-primary/30` e cor de ícone `text-primary`; no menu Exibir, o interruptor correspondente fica preenchido com a cor primária e `aria-checked=true`
 
 #### Scenario: Estado inativo
 - **WHEN** um toggle de ícone está inativo
@@ -33,16 +33,16 @@ O sistema SHALL exibir controles compactos de visualização como ícones acompa
 - **AND** o toggle "Mostrar subtasks" inicia no estado inativo (desligado)
 
 ### Requirement: Organização dos controles na command bar
-O sistema SHALL manter na command bar os comandos principais e agrupar filtros e controles secundários em um painel acessível pela ação **Filtros**.
+O sistema SHALL manter na command bar os comandos principais, agrupar filtros em um painel acessível pela ação **Filtros** e os controles de visualização no menu **Exibir**.
 
 #### Scenario: Abrir filtros e visualização
 - **WHEN** o usuário aciona **Filtros**
-- **THEN** o painel apresenta a zona **Exibição**, filtros por valores, tipos, tags e ação Limpar
+- **THEN** o painel apresenta filtros por valores, tipos, tags e ação Limpar, sem controles de visualização, que ficam no menu **Exibir**
 
 #### Scenario: Alternar o modo de histórias
 - **WHEN** `storyDisplay = lanes`
-- **THEN** o tooltip do controle oferece "Exibir histórias como cards"
+- **THEN** o menu Exibir mostra a opção **Raias** marcada e oferece **Cards**
 
 #### Scenario: Retornar ao modo de lanes
 - **WHEN** `storyDisplay = cards`
-- **THEN** o tooltip oferece "Exibir histórias como lanes"
+- **THEN** o menu Exibir mostra a opção **Cards** marcada e oferece **Raias**

@@ -81,11 +81,11 @@ export function normalizeActiveBoardFilters(filters: BoardFilterState, catalogs:
   for (const type of filters.types) add('types', type, labels.type, labels.typeValues[type] ?? shortId(type))
   for (const tagId of filters.tagIds) add('tagIds', tagId, labels.tag, catalogs.tags.find(tag => tag.id === tagId)?.name ?? shortId(tagId))
   add('updatedWithin', filters.updatedWithin, labels.updated, labels.updatedValues[filters.updatedWithin] ?? shortId(filters.updatedWithin))
-  if (filters.hideEmptyEpics) add('hideEmptyEpics', 'true', labels.hideEmptyEpics, labels.enabled)
-  if (filters.hideEmptyStories && filters.storyDisplay === 'lanes' && context.view !== 'tree') add('hideEmptyStories', 'true', labels.hideEmptyStories, labels.enabled)
-  if (filters.showSubtasks && context.view !== 'tree') add('showSubtasks', 'true', labels.showSubtasks, labels.enabled)
-  if (filters.storyDisplay === 'cards' && !context.isSimpleBoard && context.view !== 'tree') add('storyDisplay', 'cards', labels.storyDisplay, labels.storyDisplayCards)
-  if (filters.moduleViewMode === 'tabs' && !context.isSimpleBoard && context.view !== 'tree') add('moduleViewMode', 'tabs', labels.moduleViewMode, labels.moduleViewTabs)
+  // P5 / Q-5 — os chips mostram só filtros de conteúdo. Preferências de exibição
+  // (vazios, subtasks, histórias como cards, módulos em abas) ficam no menu
+  // Exibir, que oferece "Restaurar padrão"; assim chips, resumo compacto e o
+  // número do botão Filtros contam a mesma coisa.
+  void context
   return result
 }
 
