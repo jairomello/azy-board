@@ -183,6 +183,10 @@ Nas visões Board e Unificado, cada valor, rápido e linha "Campo › Valor" SHA
 - **WHEN** há texto na busca do cabeçalho do board
 - **THEN** a contagem considera só os cards que a busca deixa
 
+#### Scenario: Período da coluna de concluídas
+- **WHEN** a coluna de concluídas está recortada por período (por exemplo, últimos 7 dias) e há concluídas mais antigas
+- **THEN** a contagem desconta as concluídas que o período esconde, e escolher o valor deixa na tela exatamente o número mostrado
+
 #### Scenario: Valor sem cards
 - **WHEN** um valor traria zero cards
 - **THEN** a linha aparece esmaecida e continua podendo ser marcada

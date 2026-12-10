@@ -39,3 +39,13 @@ Refutação do P6 (testes de componente e navegador real). Cada item tem teste q
 - [x] 5.7 Resumo compacto em portal no `<body>` com posição fixa (`popoverBelow`, agora em `popoverPosition.ts`), dentro da tela em 768 e 1024 px.
 - [x] 5.8 Lacunas de teste fechadas: paridade de rótulo + valor de todo campo contra o painel congelado (M02), contagem com recorte fixado (M04), Desfazer do "Limpar tudo" só com campos de conteúdo (M05), × do campo aberto fecha o popover (M10), resumo compacto fecha ao editar (M11) e conta campos (M12), Esc não vaza para modal atrás (M06).
 - [x] 5.9 Verificação: `bun run check` (2741 testes), `openspec:validate`, `check:i18n`, `check:frontend-tests`, `check:docs` verdes; arquivos tocados com `--randomize --seed=111` e `--seed=112`. O teste de paridade ganhou limite de 20 s (como as ligações do BoardScreen): sob carga alta da máquina, os laços exaustivos passavam dos 5 s padrão.
+
+## 6. Reencaixe sobre a main com Exibir (#41) e coluna de concluídas (#39)
+
+Refutação da rodada 3, sobre a main f984bff. Cada item tem teste que reprova sem a correção (mutação de prova).
+
+- [x] 6.1 Teste do P5 "dois status" passa a exigir um chip por campo: chip, resumo compacto e contador = 1.
+- [x] 6.2 Botão Filtros no celular: rótulo `sr-only` (leitor de tela lê "Filtros" e o contador) e tooltip; antes ficava sem nome acessível abaixo de `sm`.
+- [x] 6.3 D1 — contagem por valor desconta as concluídas que o período da coluna de concluídas esconde (`withoutCardsOutsideDonePeriod`, mesma regra de `applyDoneColumnView`). Decisão Q-7: a contagem segue a tela; delta MODIFIED em `done-column-recency` registra a exceção.
+- [x] 6.4 D2 — sair do board (desmontar a tela) descarta os toasts de "Desfazer" e um clique atrasado não grava nada.
+

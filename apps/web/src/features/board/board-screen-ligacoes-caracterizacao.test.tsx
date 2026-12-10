@@ -139,13 +139,15 @@ interface Cenario {
   sprints: Array<{ id: string; name: string; status: 'PROPOSED' | 'OPEN' | 'CLOSED' }>
   versoes: Array<{ id: string; name: string; status: 'PLANNED' | 'IN_DEV' | 'RELEASED' | 'CANCELLED' }>
   caminhoCritico: { criticalPath: string[]; dependencyCount: number }
+  /** Colunas do board; sem valor, as duas colunas padrão (sem coluna de concluídas). */
+  colunas?: Column[]
 }
 const cenarioPadrao = (): Cenario => ({ itens: ITENS, sprints: [], versoes: [], caminhoCritico: { criticalPath: ['task-1'], dependencyCount: 0 } })
 let cenario = cenarioPadrao()
 
 mockModule('./hooks/useBoardData', () => ({
   useBoardData: () => {
-    const [columns, setColumns] = useState<Column[]>(COLUNAS)
+    const [columns, setColumns] = useState<Column[]>(cenario.colunas ?? COLUNAS)
     const [allItems, setAllItems] = useState<ItemData[]>(cenario.itens)
     const [modules, setModules] = useState<Module[]>(MODULOS)
     const [projectTags, setProjectTags] = useState([])
@@ -643,6 +645,61 @@ describe('BoardScreen — filtros em dois níveis e chips por campo (P6)', () =>
 
   // Refutação no navegador (P6): a contagem por valor é o que a TELA mostra.
   const cardsNaTela = () => new Set(Array.from(document.querySelectorAll('.kanban-card[data-card-id]')).map(card => card.getAttribute('data-card-id'))).size
+
+  // Refutação do P6, rodada 3 (D2) — sair do board desmonta a tela: o Desfazer
+  // pendente é descartado e um clique atrasado não grava nada.
+  test('D2: sair do board (ex.: para o Dashboard) descarta o Desfazer; clicar depois não grava e voltar não traz o campo', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ priority: 'MEDIUM' }))
+    renderBoard()
+    await boardMontado()
+    clicar(chips().getByRole('button', { name: `${t('removeFilter')}: ${t('filterPriority')} ${t('priorityMedium')}` }))
+    await waitFor(() => expect(gravados().priority).toBe(''))
+    const idDoToast = toasts.length - 1
+    const desfazer = ultimo(acoesDosToasts)!
+
+    act(() => navegar!('/projects/p1/dashboard'))
+    await waitFor(() => expect(cardPorId('task-1')).toBeNull())
+    expect(toastsDescartados).toContain(idDoToast)
+    act(() => desfazer.onClick())
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)))
+    expect(gravados().priority).toBe('')
+
+    act(() => navegar!('/projects/p1/board'))
+    await boardMontado()
+    expect(gravados().priority).toBe('')
+    expect(linhaDeChips()).toBeNull()
+  })
+
+  // Decisão Q-7 (2026-12-10): com período na coluna de concluídas, a contagem por
+  // valor segue a tela e desconta as concluídas que o período esconde.
+  test('Q-7: com período de 7 dias na coluna de concluídas, a contagem desconta as concluídas antigas (Board e Unificado)', async () => {
+    const agora = new Date().toISOString()
+    cenario.colunas = [...COLUNAS, { id: 'done', name: 'Concluído', baseStatus: 'DONE', position: 2 } as Column]
+    const concluida = (id: string, completedAt: string) => base({
+      id, title: id, status: 'DONE', columnId: 'done', priority: 'HIGH', parentId: 'story-1', completedAt, updatedAt: completedAt,
+      ancestryPath: caminho(['epic-1', 'EPIC', 'Épico Um'], ['story-1', 'STORY', 'História Um']),
+    } as Partial<ItemData>)
+    cenario.itens = [...ITENS, concluida('done-antiga', '2020-01-15T12:00:00.000Z'), concluida('done-hoje', agora)]
+    localStorage.setItem('board-done-view:u1:p1', JSON.stringify({ order: 'recent', period: '7d' }))
+    renderBoard()
+    await boardMontado()
+    await waitFor(() => expect(cardPorId('done-hoje')).not.toBeNull())
+    expect(cardPorId('done-antiga')).toBeNull()
+    for (const visao of [t('viewBoard'), t('viewUnified')]) {
+      fireEvent.click(botaoDaBarra(visao))
+      await waitFor(() => expect(cardPorId('done-hoje')).not.toBeNull())
+      fireEvent.click(botaoFiltros())
+      fireEvent.click(linha(t('filterPriority')))
+      expect(linha(t('priorityHigh'))).toHaveAccessibleName(`${t('priorityHigh')}, ${contagem(1)}`)
+      fireEvent.keyDown(noPopover().getByRole('listbox'), { key: 'Escape' })
+    }
+    // Prova: escolher Alta deixa na tela exatamente o número mostrado.
+    fireEvent.click(botaoFiltros())
+    fireEvent.click(linha(t('filterPriority')))
+    fireEvent.click(linha(t('priorityHigh')))
+    await waitFor(() => expect(cardPorId('task-1')).toBeNull())
+    expect(cardsNaTela()).toBe(1)
+  })
 
   test('Exibir › Módulos em abas: a contagem considera só a aba de módulo ativa', async () => {
     localStorage.setItem('board-filters:p1', JSON.stringify({ moduleViewMode: 'tabs' }))

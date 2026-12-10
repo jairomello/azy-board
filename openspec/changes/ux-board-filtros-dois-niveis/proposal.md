@@ -53,6 +53,10 @@ passo P6 do redesenho de UX do board (protótipo aprovado em 2026-11-24).
   o × remove o campo inteiro com "Desfazer"; "+ Filtro" e "Limpar tudo" na linha.
 - `toolbar-icon-buttons`: a ação **Filtros** apresenta os filtros em dois níveis
   (campos e valores).
+- `done-column-recency`: o recorte por período continua sem mexer em filtros,
+  progresso e contadores existentes, com uma exceção: a contagem por valor do
+  popover Filtros segue a tela e desconta as concluídas fora do período
+  (decisão Q-7, 2026-12-10, depois que a coluna de concluídas entrou na main).
 
 ## Impact
 

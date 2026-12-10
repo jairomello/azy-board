@@ -67,7 +67,7 @@ Clicar num chip SHALL abrir o popover Filtros diretamente no nível 2 do campo d
 - **THEN** o resumo fecha e o popover Filtros abre no nível 2 daquele campo
 
 ### Requirement: Remover o campo pelo chip com Desfazer
-Cada chip SHALL ter um botão × acessível que remove o campo inteiro (todos os valores dele), sem tocar nos demais campos nem nas preferências de exibição, tanto na linha quanto no resumo compacto. Após a remoção, o sistema SHALL mostrar um toast com "Desfazer", que devolve só aquele campo ao valor anterior, por cima do estado atual. O "Desfazer" SHALL valer só no projeto de origem: ao trocar de projeto o toast é descartado e o "Desfazer" não grava nada em nenhum projeto.
+Cada chip SHALL ter um botão × acessível que remove o campo inteiro (todos os valores dele), sem tocar nos demais campos nem nas preferências de exibição, tanto na linha quanto no resumo compacto. Após a remoção, o sistema SHALL mostrar um toast com "Desfazer", que devolve só aquele campo ao valor anterior, por cima do estado atual. O "Desfazer" SHALL valer só no projeto de origem e enquanto o board dele estiver aberto: ao trocar de projeto ou sair do board (por exemplo, para o Dashboard) o toast é descartado e o "Desfazer" não grava nada em nenhum projeto.
 
 #### Scenario: Remover um campo
 - **WHEN** o usuário aciona o × do chip de Status com dois status marcados
@@ -80,6 +80,10 @@ Cada chip SHALL ter um botão × acessível que remove o campo inteiro (todos os
 #### Scenario: Desfazer restrito ao projeto de origem
 - **WHEN** o usuário remove um campo no projeto A, vai para o projeto B e aciona o "Desfazer" (ou ele chega atrasado)
 - **THEN** o toast do projeto A é descartado na troca, e nada é gravado no projeto B nem no A
+
+#### Scenario: Desfazer descartado ao sair do board
+- **WHEN** o usuário remove um campo, sai do board (por exemplo, para o Dashboard) e aciona o "Desfazer" (ou volta ao board)
+- **THEN** o toast é descartado ao sair, nada é gravado e o campo continua removido ao voltar
 
 #### Scenario: Remover último filtro
 - **WHEN** o usuário remove o último chip

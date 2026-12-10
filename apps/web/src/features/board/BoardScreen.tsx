@@ -66,7 +66,7 @@ import { useBoardAgentSession } from './hooks/useBoardAgentSession'
 import { useBoardFilterValidation } from './hooks/useBoardFilterValidation'
 import { BoardDragAnimationProvider, useBoardDragAnimation } from './hooks/useBoardDragAnimation'
 import { DoneColumnViewContext, useDoneColumnView } from './hooks/useDoneColumnView'
-import { isDoneColumn } from './model/doneColumnView'
+import { isDoneColumn, withoutCardsOutsideDonePeriod } from './model/doneColumnView'
 import {
   CARD_REORDER_TRANSITION,
   DRAG_OVERLAY_SETTLING_CLASS,
@@ -218,13 +218,28 @@ export default function BoardPage() {
       return false
     })
   }, [projectId, dismissToast])
+  // Refutação do P6, rodada 3 — sair do board (ir ao Dashboard, às Configurações
+  // etc.) desmonta a tela: o "Desfazer" pendente apontaria para um setFilters
+  // morto e seguiria visível em outra página sem efeito. Ao desmontar, os toasts
+  // de Desfazer são descartados, e um clique que chegue depois não faz nada.
+  const boardMountedRef = useRef(true)
+  const dismissToastRef = useRef(dismissToast)
+  dismissToastRef.current = dismissToast
+  useEffect(() => {
+    boardMountedRef.current = true
+    return () => {
+      boardMountedRef.current = false
+      for (const entry of filterUndoToasts.current) dismissToastRef.current?.(entry.toastId)
+      filterUndoToasts.current = []
+    }
+  }, [])
   const offerFilterUndo = (message: string, restore: (current: BoardFilterState) => BoardFilterState) => {
     const origin = projectId
     const toastId = toast(message, 'success', {
       durationMs: 7000,
       action: {
         label: tBoard('undo'),
-        onClick: () => { if (currentProjectRef.current === origin) setFilters(restore) },
+        onClick: () => { if (boardMountedRef.current && currentProjectRef.current === origin) setFilters(restore) },
       },
     })
     // Dublês de teste antigos do toast não devolvem id.
@@ -446,10 +461,12 @@ export default function BoardPage() {
   // composição do render (histórias como card, aba de módulo ativa, Unificado),
   // só trocando o estado de filtros. O popover conta cada valor com isto. Na
   // Árvore não há contagem: as linhas dela (pais, subtasks) são outra população.
-  const countCardsForFilters = useCallback((next: BoardFilterState) => selectVisibleBoardCards({
+  // Decisão Q-7 (2026-12-10): a contagem segue a tela, então desconta as concluídas
+  // que o período da coluna de concluídas esconde (mesma regra de BoardColumns).
+  const countCardsForFilters = useCallback((next: BoardFilterState) => withoutCardsOutsideDonePeriod(selectVisibleBoardCards({
     allItems: scopedAllItems, filters: next, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery,
     view: view === 'unified' ? 'unified' : 'kanban', modules, hideModules, activeModuleId,
-  }).length, [scopedAllItems, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery, view, modules, hideModules, activeModuleId])
+  }), columns, doneColumnView).length, [scopedAllItems, columns, epics, stories, storyIdSet, squadMembersMap, isSimpleBoard, activeSprintId, searchQuery, view, modules, hideModules, activeModuleId, doneColumnView])
 
   // B19 — população de progresso: folhas de qualquer tipo, com os mesmos filtros dos cards.
   // Alimenta cabeçalho, módulos e lanes para baterem com a árvore e o dashboard.
