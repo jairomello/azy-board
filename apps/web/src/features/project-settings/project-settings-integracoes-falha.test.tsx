@@ -173,9 +173,22 @@ describe('R8-A — chunk de Integrações que não carrega', () => {
     const telaDePe = screen.queryByRole('navigation', { name: 'Seções de configuração' }) !== null
     const alerta = screen.queryAllByRole('alert').map((a: HTMLElement) => a.textContent?.slice(0, 80))
     const card = screen.getByRole('region', { name: 'Integrações' })
-    expect({ telaDePe, alerta, tentarDeNovo: within(card).queryByRole('button', { name: 'Tentar novamente' }) !== null })
-      .toEqual({ telaDePe: true, alerta: ['Não foi possível carregar as integrações.Tentar novamente'], tentarDeNovo: true })
+    expect({ telaDePe, alerta, recarregar: within(card).queryByRole('button', { name: 'Recarregar a página' }) !== null })
+      .toEqual({ telaDePe: true, alerta: ['Não foi possível carregar as integrações. Recarregue a página para tentar de novo.Recarregar a página'.slice(0, 80)], recarregar: true })
     await user.click(linkDoGrupo('Fluxo de trabalho'))
     expect((screen.getByPlaceholderText('Nome da coluna') as HTMLInputElement).value).toBe('Homologação')
+  })
+  test('"Recarregar a página" recarrega (o navegador guarda a falha do import; só a recarga tenta de novo)', async () => {
+    const user = userEvent.setup()
+    const recargas: number[] = []
+    const original = globalThis.location.reload
+    Object.defineProperty(globalThis.location, 'reload', { configurable: true, value: () => { recargas.push(1) } })
+    try {
+      renderTela('/projects/p-1/settings#integracoes')
+      await user.click(await within(await screen.findByRole('region', { name: 'Integrações' })).findByRole('button', { name: 'Recarregar a página' }))
+      expect(recargas).toHaveLength(1)
+    } finally {
+      Object.defineProperty(globalThis.location, 'reload', { configurable: true, value: original })
+    }
   })
 })

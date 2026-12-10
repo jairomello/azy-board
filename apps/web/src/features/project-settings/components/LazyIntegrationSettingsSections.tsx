@@ -1,47 +1,47 @@
-import { Component, Suspense, lazy, useMemo, useState, type ComponentProps, type ErrorInfo, type ReactNode } from 'react'
+import { Component, Suspense, lazy, type ComponentProps, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SettingsSection } from './SettingsSection'
+import { isStaleBuildError } from '../../../lib/staleBuild'
 
-// Integrações (Teams e MCP) carregam sob demanda. Se o código não carregar (rede, versão
-// nova publicada), só o card da seção mostra o erro: a tela e os rascunhos dos outros
-// grupos continuam. "Tentar novamente" cria um novo carregamento (o anterior falhou e
-// fica guardado pelo `lazy`).
-const load = () => import('./IntegrationSettingsSections').then(module => ({ default: module.IntegrationSettingsSections }))
+// Integrações (Teams e MCP) carregam sob demanda. Falha ao carregar o código segue a
+// recuperação de versão nova do app (`vite:preloadError` → uma recarga, como nas outras
+// partes sob demanda); se a recarga já foi tentada, só o card da seção mostra o erro, com
+// "Recarregar a página" (o navegador guarda a falha do import), e a tela e os rascunhos dos
+// outros grupos continuam. Qualquer outro erro sobe para o AppErrorBoundary, que relata.
+const IntegrationSettingsSections = lazy(() => import('./IntegrationSettingsSections').then(module => ({ default: module.IntegrationSettingsSections })))
 
-type Props = ComponentProps<Awaited<ReturnType<typeof load>>['default']>
+class LoadBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { error: unknown }> {
+  state = { error: null as unknown }
 
-class LoadBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true }
+  static getDerivedStateFromError(error: unknown): { error: unknown } {
+    return { error }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Falha ao carregar as integrações do projeto', error, info.componentStack)
+    if (isStaleBuildError(error)) console.error('Falha ao carregar as integrações do projeto', error, info.componentStack)
   }
 
   render() {
-    return this.state.failed ? this.props.fallback : this.props.children
+    if (this.state.error === null) return this.props.children
+    // Não é carregamento: sobe para o AppErrorBoundary (relato e referência para suporte).
+    if (!isStaleBuildError(this.state.error)) throw this.state.error
+    return this.props.fallback
   }
 }
 
-export function LazyIntegrationSettingsSections(props: Props) {
+export function LazyIntegrationSettingsSections(props: ComponentProps<typeof IntegrationSettingsSections>) {
   const { t } = useTranslation('settings')
-  const [attempt, setAttempt] = useState(0)
-  // Cada tentativa (attempt) cria um novo carregamento.
-  const Sections = useMemo(() => lazy(load), [attempt])
   const fallback = (
     <SettingsSection id="integrations" title={t('integrations')} isOpen onToggle={() => {}}>
       <div role="alert" className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
         <span>{t('integrationsLoadError')}</span>
-        <button type="button" className="font-semibold text-primary underline" onClick={() => setAttempt(value => value + 1)}>{t('integrationsLoadRetry')}</button>
+        <button type="button" className="font-semibold text-primary underline" onClick={() => globalThis.location.reload()}>{t('integrationsLoadRetry')}</button>
       </div>
     </SettingsSection>
   )
   return (
-    <LoadBoundary key={attempt} fallback={fallback}>
-      <Suspense fallback={null}><Sections {...props} /></Suspense>
+    <LoadBoundary fallback={fallback}>
+      <Suspense fallback={null}><IntegrationSettingsSections {...props} /></Suspense>
     </LoadBoundary>
   )
 }
