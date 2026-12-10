@@ -13,7 +13,7 @@ setDefaultTimeout(20000)
 
 // P9 — Integrações sob demanda: se o código da seção não carrega (rede, versão nova
 // publicada), só o card de Integrações mostra o erro; a tela e os rascunhos continuam.
-// Caso provado na oitava rodada de refutação.
+// Caso provado na oitava rodada de refutação (import rejeitado, como em dev).
 // Hook de dados REAL (useProjectSettingsData com react-query); API simulada com o formato
 // DO SERVIDOR DE VERDADE (apps/api/src/routes/projects.ts):
 // - GET /projects/:id devolve { ...projeto, modules, manager } (manager resolvido);

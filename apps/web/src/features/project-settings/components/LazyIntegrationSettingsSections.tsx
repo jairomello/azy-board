@@ -8,7 +8,12 @@ import { isStaleBuildError } from '../../../lib/staleBuild'
 // partes sob demanda); se a recarga já foi tentada, só o card da seção mostra o erro, com
 // "Recarregar a página" (o navegador guarda a falha do import), e a tela e os rascunhos dos
 // outros grupos continuam. Qualquer outro erro sobe para o AppErrorBoundary, que relata.
-const IntegrationSettingsSections = lazy(() => import('./IntegrationSettingsSections').then(module => ({ default: module.IntegrationSettingsSections })))
+// No build, a recuperação de versão nova cancela o `vite:preloadError` e o import resolve
+// sem o módulo (mesmo quando a trava impede a recarga): isso também é falha de carregamento.
+const IntegrationSettingsSections = lazy(() => import('./IntegrationSettingsSections').then(module => {
+  if (!module?.IntegrationSettingsSections) throw new Error('Failed to fetch dynamically imported module: IntegrationSettingsSections')
+  return { default: module.IntegrationSettingsSections }
+}))
 
 class LoadBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { error: unknown }> {
   state = { error: null as unknown }
