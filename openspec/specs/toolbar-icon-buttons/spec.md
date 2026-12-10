@@ -33,11 +33,11 @@ O sistema SHALL exibir controles compactos da toolbar como ícones acompanhados 
 - **AND** o toggle "Mostrar subtasks" inicia no estado inativo (desligado)
 
 ### Requirement: Organização dos controles na command bar
-O sistema SHALL manter na command bar os comandos principais, agrupar filtros em um painel acessível pela ação **Filtros** e os controles de visualização no menu **Exibir**.
+O sistema SHALL manter na command bar os comandos principais, agrupar filtros num popover em dois níveis (campos e valores) acessível pela ação **Filtros** e os controles de visualização no menu **Exibir**.
 
 #### Scenario: Abrir filtros e visualização
 - **WHEN** o usuário aciona **Filtros**
-- **THEN** o painel apresenta filtros por valores, tipos, tags e ação Limpar, sem controles de visualização, que ficam no menu **Exibir**
+- **THEN** o popover apresenta os campos (e, ao escolher um campo, os valores, tipos ou tags dele) e a ação Limpar, sem controles de visualização, que ficam no menu **Exibir**
 
 #### Scenario: Alternar o modo de histórias
 - **WHEN** `storyDisplay = lanes`

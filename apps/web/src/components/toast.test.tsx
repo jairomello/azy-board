@@ -1,6 +1,6 @@
 import { screen } from '../test/setup'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider, useToast } from './Toast'
 
@@ -62,5 +62,42 @@ describe('Toast — ação de desfazer', () => {
     await user.click(screen.getByRole('button', { name: 'curto' }))
     await screen.findByText('Some rápido')
     await waitFor(() => expect(screen.queryByText('Some rápido')).not.toBeInTheDocument(), { timeout: 4000 })
+  })
+})
+
+// Refutação do P6 (D2): quem mostra um toast com ação pode descartá-lo quando a
+// ação deixa de valer (ex.: o "Desfazer" dos filtros ao trocar de projeto).
+describe('Toast — descartar pelo id', () => {
+  test('toast devolve o id e dismiss(id) fecha só aquele toast, com a ação junto', async () => {
+    let ids: number[] = []
+    let descartar: (id: number) => void = () => {}
+    function Dois() {
+      const { toast, dismiss } = useToast()
+      descartar = dismiss
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            ids = [
+              toast('Filtro removido', 'success', { durationMs: 7000, action: { label: 'Desfazer', onClick: () => {} } }),
+              toast('Outro aviso', 'success', { durationMs: 7000 }),
+            ]
+          }}
+        >
+          mostrar
+        </button>
+      )
+    }
+    const user = userEvent.setup()
+    render(<ToastProvider><Dois /></ToastProvider>)
+    await user.click(screen.getByRole('button', { name: 'mostrar' }))
+    await screen.findByText('Filtro removido')
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).not.toBe(ids[1])
+
+    act(() => descartar(ids[0]!))
+    await waitFor(() => expect(screen.queryByText('Filtro removido')).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).not.toBeInTheDocument()
+    expect(screen.getByText('Outro aviso')).toBeInTheDocument()
   })
 })

@@ -1,9 +1,20 @@
+// P6: mudou de propósito — o componente `BoardFilters` (selects, caixas e
+// botões, com as seções "filters"/"options") foi substituído pelo popover em
+// dois níveis da BoardCommandBar. Os testes de filtro foram trazidos para o
+// novo caminho com as mesmas asserções de efeito. Os da seção "options" (abas
+// de módulo, controles por visão na Árvore e no Unificado, seção de opções sem
+// filtros) já tinham equivalente no menu Exibir desde o P5 e saíram daqui:
+// ver `board-display-menu.test.tsx` (Módulos: segmentado Hierarquia/Abas;
+// A5-12 por visão) e `board-command-bar-caracterizacao.test.tsx` (A3-03: o
+// popover Filtros não tem nenhum controle de exibição).
 import { screen } from '../test/setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { render, within } from '@testing-library/react'
+import { fireEvent, render, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState, type ComponentProps } from 'react'
 import i18n from '../i18n'
-import { BoardFilters, type BoardFilterState } from './BoardFilters'
+import type { BoardFilterState } from './BoardFilters'
+import { BoardCommandBar } from './BoardCommandBar'
 import { EMPTY_FILTER_VALUE } from '../features/board/model/types'
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'board', ...options })
@@ -14,9 +25,14 @@ const baseFilters: BoardFilterState = {
   storyDisplay: 'lanes', moduleViewMode: 'hierarchy',
 }
 
-function renderFilters(overrides: Partial<BoardFilterState> = {}, onChange: (f: BoardFilterState) => void = () => {}) {
-  render(
-    <BoardFilters
+type BarProps = ComponentProps<typeof BoardCommandBar>
+const noop = () => {}
+
+function Barra({ inicial, mudancas, extra }: { inicial: BoardFilterState; mudancas: BoardFilterState[]; extra: Partial<BarProps> }) {
+  const [filters, setFilters] = useState(inicial)
+  return (
+    <BoardCommandBar
+      view="kanban" onViewChange={noop} density="comfortable" onDensityChange={noop} boardMode="HIERARCHICAL"
       modules={[{ id: 'module-1', name: 'Pagamentos' }]}
       sprints={[{ id: 'sprint-1', name: 'Sprint 1', status: 'OPEN' }]}
       members={[{ userId: 'user-1', name: 'Ana' }]}
@@ -24,205 +40,129 @@ function renderFilters(overrides: Partial<BoardFilterState> = {}, onChange: (f: 
       versions={[{ id: 'version-1', name: 'v1' }]}
       costCenters={[{ id: 'cc-1', code: 'CC1', description: null, sortOrder: 0 }]}
       squads={[{ id: 'squad-1', name: 'Squad A' }]}
-      filters={{ ...baseFilters, ...overrides }}
-      onChange={onChange}
-      showSubtasks={overrides.showSubtasks ?? false}
-      onToggleSubtasks={() => {}}
-      storiesAsCards={false}
-      onToggleStoryDisplay={() => {}}
-      showExpandCollapse
-      onExpandAll={() => {}}
-      onCollapseAll={() => {}}
-    />,
+      onExpandAll={noop} onCollapseAll={noop} onOpenArchived={noop} onCreate={noop}
+      {...extra}
+      filters={filters}
+      onFiltersChange={next => { mudancas.push(next); setFilters(next) }}
+    />
   )
 }
 
-describe('BoardFilters (DOM por papel/rótulo)', () => {
+function renderFilters(overrides: Partial<BoardFilterState> = {}, extra: Partial<BarProps> = {}) {
+  const mudancas: BoardFilterState[] = []
+  render(<Barra inicial={{ ...baseFilters, ...overrides }} mudancas={mudancas} extra={extra} />)
+  fireEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+  return { mudancas, ultima: () => mudancas[mudancas.length - 1] }
+}
+
+const popover = () => within(screen.getByTestId('board-filter-popover'))
+const abrirCampo = (campo: string) => fireEvent.click(popover().getAllByRole('option').find(option => option.getAttribute('data-field') === campo)!)
+const valor = (rotulo: string) => popover().getByRole('option', { name: (nome: string) => nome === rotulo || nome.startsWith(`${rotulo}, `) })
+
+describe('Filtros do board (popover em dois níveis, DOM por papel/rótulo)', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('pt-BR')
   })
 
-  test('filtra por módulo usando o combobox rotulado', async () => {
+  test('filtra por módulo pelo campo Módulo', async () => {
     const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({}, f => mudancas.push(f))
-
-    await user.selectOptions(screen.getByRole('combobox', { name: t('filterModule') }), 'module-1')
-
-    expect(mudancas[mudancas.length - 1]?.moduleId).toBe('module-1')
+    const { ultima } = renderFilters()
+    abrirCampo('moduleId')
+    await user.click(valor('Pagamentos'))
+    expect(ultima()?.moduleId).toBe('module-1')
   })
 
   test('filtra por sprint vazia pelo valor sentinela', async () => {
     const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({}, f => mudancas.push(f))
-
-    await user.selectOptions(screen.getByRole('combobox', { name: t('filterSprint') }), EMPTY_FILTER_VALUE)
-
-    expect(mudancas[mudancas.length - 1]?.sprintId).toBe(EMPTY_FILTER_VALUE)
+    const { ultima } = renderFilters()
+    abrirCampo('sprintId')
+    await user.click(valor(t('noSprint')))
+    expect(ultima()?.sprintId).toBe(EMPTY_FILTER_VALUE)
   })
 
-  test('alterna filtro de tipo por botão acessível', async () => {
+  test('alterna filtro de tipo por opção acessível', async () => {
     const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({}, f => mudancas.push(f))
-
-    await user.click(screen.getByRole('button', { name: t('typeTask') }))
-
-    expect(mudancas[mudancas.length - 1]?.types).toEqual(['TASK'])
+    const { ultima } = renderFilters()
+    abrirCampo('types')
+    await user.click(valor(t('typeTask')))
+    expect(ultima()?.types).toEqual(['TASK'])
   })
 
-  test('alterna status por checkbox e permite múltiplos valores', async () => {
+  test('alterna status por caixa e permite múltiplos valores', async () => {
     const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({ status: 'IN_PROGRESS' }, f => mudancas.push(f))
+    const { ultima } = renderFilters({ status: 'IN_PROGRESS' })
+    abrirCampo('status')
 
-    expect(screen.getByRole('checkbox', { name: t('statusInProgress') })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: t('statusDone') })).not.toBeChecked()
+    expect(valor(t('statusInProgress'))).toHaveAttribute('aria-selected', 'true')
+    expect(valor(t('statusDone'))).toHaveAttribute('aria-selected', 'false')
 
-    await user.click(screen.getByRole('checkbox', { name: t('statusDone') }))
+    await user.click(valor(t('statusDone')))
 
-    expect(mudancas[mudancas.length - 1]?.status).toBe('IN_PROGRESS,DONE')
+    expect(ultima()?.status).toBe('IN_PROGRESS,DONE')
   })
 
   test('desmarca apenas o status clicado', async () => {
     const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({ status: 'IN_PROGRESS,DONE' }, f => mudancas.push(f))
+    const { ultima } = renderFilters({ status: 'IN_PROGRESS,DONE' })
+    abrirCampo('status')
 
-    await user.click(screen.getByRole('checkbox', { name: t('statusDone') }))
+    await user.click(valor(t('statusDone')))
 
-    expect(mudancas[mudancas.length - 1]?.status).toBe('IN_PROGRESS')
+    expect(ultima()?.status).toBe('IN_PROGRESS')
   })
 
-  test('opções de status quebram linha dentro do próprio grupo, alinhadas sob a primeira opção', () => {
+  // P6: mudou de propósito — antes as caixas de status quebravam linha dentro
+  // do próprio grupo; agora são as linhas de uma lista (vários valores), na
+  // ordem do fluxo, todas na mesma lista.
+  test('as opções de status ficam juntas, na ordem do fluxo, numa lista de vários valores', () => {
     renderFilters()
-
-    const group = screen.getByRole('group', { name: t('filterStatus') })
-    const options = within(group).getAllByRole('checkbox')
-    const linhaDeOpcoes = options[0]?.closest('label')?.parentElement
-
-    expect(linhaDeOpcoes).not.toBeNull()
-    expect(linhaDeOpcoes).not.toBe(group)
-    expect(linhaDeOpcoes?.className).toContain('flex-wrap')
-    for (const option of options) {
-      expect(option.closest('label')?.parentElement).toBe(linhaDeOpcoes)
-    }
-  })
-
-  test('alterna a visão de módulo para abas', async () => {
-    const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({}, f => mudancas.push(f))
-
-    await user.click(screen.getByRole('button', { name: t('moduleViewTabs') }))
-
-    expect(mudancas[mudancas.length - 1]?.moduleViewMode).toBe('tabs')
-  })
-
-  test('na árvore exibe apenas os controles de vazio aplicáveis', () => {
-    render(
-      <BoardFilters
-        modules={[]} sprints={[]} members={[]} tags={[]}
-        filters={baseFilters}
-        onChange={() => {}}
-        showSubtasks={false} onToggleSubtasks={() => {}}
-        storiesAsCards={false} onToggleStoryDisplay={() => {}}
-        showModuleViewMode
-        showExpandCollapse
-        view="tree"
-        section="options"
-      />,
-    )
-
-    expect(screen.getByRole('button', { name: t('hideEmptyBranches') })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('hideEmptyStories') })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: t('moduleViewTabs') })).toBeNull()
-    expect(screen.queryByRole('button', { name: t('expandAll') })).toBeNull()
-    expect(screen.queryByRole('button', { name: t('showSubtasks') })).toBeNull()
-    expect(screen.queryByRole('button', { name: t('showStoriesAsCards') })).toBeNull()
-  })
-
-  test('no unificado mantém subtasks e histórias como cards, sem os controles de lane', () => {
-    render(
-      <BoardFilters
-        modules={[]} sprints={[]} members={[]} tags={[]}
-        filters={baseFilters}
-        onChange={() => {}}
-        showSubtasks={false} onToggleSubtasks={() => {}}
-        storiesAsCards={false} onToggleStoryDisplay={() => {}}
-        showModuleViewMode
-        showExpandCollapse
-        view="unified"
-        section="options"
-      />,
-    )
-
-    expect(screen.getByRole('button', { name: t('showSubtasks') })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('showStoriesAsCards') })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: t('hideEmptyEpics') })).toBeNull()
-    expect(screen.queryByRole('button', { name: t('hideEmptyStories') })).toBeNull()
-    expect(screen.queryByRole('button', { name: t('moduleViewTabs') })).toBeNull()
-    expect(screen.queryByRole('button', { name: t('expandAll') })).toBeNull()
+    abrirCampo('status')
+    const lista = popover().getByRole('listbox')
+    expect(lista).toHaveAttribute('aria-multiselectable', 'true')
+    expect(within(lista).getAllByRole('option').map(option => option.getAttribute('data-value')))
+      .toEqual(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED'])
   })
 
   test('filtra por janela de última alteração', async () => {
     const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({}, f => mudancas.push(f))
-
-    await user.selectOptions(screen.getByRole('combobox', { name: t('filterUpdated') }), '3d')
-
-    expect(mudancas[mudancas.length - 1]?.updatedWithin).toBe('3d')
+    const { ultima } = renderFilters()
+    abrirCampo('updatedWithin')
+    await user.click(valor(t('recent3d')))
+    expect(ultima()?.updatedWithin).toBe('3d')
   })
 
   test('limpa os filtros de dados preservando subtasks, visão e modo de módulo', async () => {
     const user = userEvent.setup()
-    const mudancas: BoardFilterState[] = []
-    renderFilters({ moduleId: 'module-1', showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' }, f => mudancas.push(f))
+    const { ultima } = renderFilters({ moduleId: 'module-1', showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' })
 
-    await user.click(screen.getByRole('button', { name: new RegExp(t('clear')) }))
+    await user.click(popover().getByRole('button', { name: t('filterClearAll') }))
 
-    expect(mudancas[mudancas.length - 1]).toMatchObject({ moduleId: '', showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' })
+    expect(ultima()).toMatchObject({ moduleId: '', showSubtasks: true, storyDisplay: 'cards', moduleViewMode: 'tabs' })
   })
 
   test('não oferece limpar quando não há filtro ativo', () => {
     renderFilters()
 
-    expect(screen.queryByRole('button', { name: new RegExp(t('clear')) })).toBeNull()
+    expect(popover().queryByRole('button', { name: t('filterClearAll') })).toBeNull()
+    abrirCampo('priority')
+    expect(popover().queryByRole('button', { name: t('clear') })).toBeNull()
   })
 
-  test('oculta filtros de dados na seção de opções', () => {
-    render(
-      <BoardFilters
-        modules={[{ id: 'module-1', name: 'Pagamentos' }]} sprints={[]} members={[]} tags={[]} filters={baseFilters}
-        onChange={() => {}} showSubtasks={false} onToggleSubtasks={() => {}} storiesAsCards={false} onToggleStoryDisplay={() => {}}
-        section="options"
-      />,
-    )
-
-    expect(screen.queryByRole('combobox', { name: t('filterModule') })).toBeNull()
-    expect(screen.getByRole('button', { name: t('hideEmptyEpics') })).toBeInTheDocument()
-  })
-
-  test('todos os controles têm nome acessível', () => {
+  test('todos os controles têm nome acessível, nos dois níveis', () => {
     renderFilters({ moduleId: 'module-1' })
 
-    const controls = Array.from(document.querySelectorAll('button, select, input, [role="button"]'))
-    expect(controls.length).toBeGreaterThan(0)
-    for (const control of controls) {
-      expect(control).toHaveAccessibleName()
+    const verificar = () => {
+      const controls = Array.from(screen.getByTestId('board-filter-popover').querySelectorAll('button, select, input, [role="button"], [role="option"]'))
+      expect(controls.length).toBeGreaterThan(0)
+      for (const control of controls) expect(control).toHaveAccessibleName()
     }
+    verificar()
+    abrirCampo('moduleId')
+    verificar()
   })
 
   test('T61 — sem módulos disponíveis (nível oculto) o filtro de módulo não é exibido', () => {
-    render(
-      <BoardFilters
-        modules={[]} sprints={[]} members={[]} tags={[]} versions={[]} costCenters={[]} squads={[]}
-        filters={baseFilters} onChange={() => {}} showSubtasks={false} onToggleSubtasks={() => {}}
-        storiesAsCards={false} onToggleStoryDisplay={() => {}} showExpandCollapse onExpandAll={() => {}} onCollapseAll={() => {}}
-      />,
-    )
-    expect(screen.queryByRole('combobox', { name: t('filterModule') })).not.toBeInTheDocument()
+    renderFilters({}, { modules: [], sprints: [], members: [], tags: [], versions: [], costCenters: [], squads: [] })
+    expect(popover().getAllByRole('option').some(option => option.getAttribute('data-field') === 'moduleId')).toBe(false)
   })
 })

@@ -3,13 +3,20 @@
 // regra de contagem do badge. Devem continuar passando após o redesenho.
 // Inventário: A3-04 (selects no DOM), A3-07 (tags múltiplas), A3-10 (contagem),
 // A3-11 (limpar).
+// P6: mudou de propósito — o painel de selects e botões (BoardFilters) virou o
+// popover em dois níveis da BoardCommandBar: escolher o campo e marcar o valor.
+// As asserções de efeito (campo gravado, sentinelas de vazio, outros campos
+// intocados, campos ausentes sem catálogo, tags acumulando) são as mesmas; o
+// "voltar ao neutro" do select (opção "") virou desmarcar o valor escolhido.
+// A3-10 e A3-11 (regras puras) não mudaram.
 import { screen } from '../test/setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { render } from '@testing-library/react'
+import { fireEvent, render, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import i18n from '../i18n'
-import { BoardFilters, clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
+import { clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
+import { BoardCommandBar } from './BoardCommandBar'
 import { EMPTY_FILTER_VALUE } from '../features/board/model/types'
 
 const t = (key: string) => i18n.t(key, { ns: 'board' })
@@ -20,38 +27,55 @@ const baseFilters: BoardFilterState = {
   showSubtasks: false, storyDisplay: 'lanes', moduleViewMode: 'hierarchy',
 }
 
+type BarProps = ComponentProps<typeof BoardCommandBar>
+const noop = () => {}
+
+const CATALOGOS = {
+  modules: [{ id: 'module-1', name: 'Pagamentos' }],
+  sprints: [{ id: 'sprint-1', name: 'Sprint 1', status: 'OPEN' as const }],
+  members: [{ userId: 'user-1', name: 'Ana' }, { userId: 'user-2', name: 'Bruno' }],
+  tags: [
+    { id: 'tag-1', name: 'Urgente', color: '#f00' },
+    { id: 'tag-2', name: 'Débito técnico', color: '#00f' },
+  ],
+  versions: [{ id: 'version-1', name: 'v1' }],
+  costCenters: [{ id: 'cc-1', code: 'CC1', description: 'Operações', sortOrder: 0 }],
+  squads: [{ id: 'squad-1', name: 'Squad A' }, { id: 'squad-2', name: 'Squad B' }],
+}
+
 // Wrapper com estado: o componente é controlado, então guardamos o estado e
 // registramos cada mudança para inspecionar o último valor emitido.
-function FiltrosComEstado({ inicial, mudancas }: { inicial: BoardFilterState; mudancas: BoardFilterState[] }) {
+function FiltrosComEstado({ inicial, mudancas, catalogos }: { inicial: BoardFilterState; mudancas: BoardFilterState[]; catalogos: Partial<BarProps> }) {
   const [filters, setFilters] = useState(inicial)
   return (
-    <BoardFilters
-      modules={[{ id: 'module-1', name: 'Pagamentos' }]}
-      sprints={[{ id: 'sprint-1', name: 'Sprint 1', status: 'OPEN' }]}
-      members={[{ userId: 'user-1', name: 'Ana' }, { userId: 'user-2', name: 'Bruno' }]}
-      tags={[
-        { id: 'tag-1', name: 'Urgente', color: '#f00' },
-        { id: 'tag-2', name: 'Débito técnico', color: '#00f' },
-      ]}
-      versions={[{ id: 'version-1', name: 'v1' }]}
-      costCenters={[{ id: 'cc-1', code: 'CC1', description: 'Operações', sortOrder: 0 }]}
-      squads={[{ id: 'squad-1', name: 'Squad A' }, { id: 'squad-2', name: 'Squad B' }]}
+    <BoardCommandBar
+      view="kanban" onViewChange={noop} density="comfortable" onDensityChange={noop} boardMode="HIERARCHICAL"
+      {...CATALOGOS} {...catalogos}
       filters={filters}
-      onChange={next => { mudancas.push(next); setFilters(next) }}
-      showSubtasks={filters.showSubtasks}
-      onToggleSubtasks={() => {}}
-      storiesAsCards={false}
-      onToggleStoryDisplay={() => {}}
-      section="filters"
+      onFiltersChange={next => { mudancas.push(next); setFilters(next) }}
+      onExpandAll={noop} onCollapseAll={noop} onOpenArchived={noop} onCreate={noop}
     />
   )
 }
 
-function renderFiltros(inicial: Partial<BoardFilterState> = {}) {
+function renderFiltros(inicial: Partial<BoardFilterState> = {}, catalogos: Partial<BarProps> = {}) {
   const mudancas: BoardFilterState[] = []
-  render(<FiltrosComEstado inicial={{ ...baseFilters, ...inicial }} mudancas={mudancas} />)
+  render(<FiltrosComEstado inicial={{ ...baseFilters, ...inicial }} mudancas={mudancas} catalogos={catalogos} />)
   return { mudancas, ultima: () => mudancas[mudancas.length - 1] }
 }
+
+const popover = () => within(screen.getByTestId('board-filter-popover'))
+const camposOferecidos = () => popover().getAllByRole('option').map(option => option.getAttribute('data-field')).filter(Boolean)
+
+// Abre o popover (se preciso) no nível 2 do campo.
+function abrirCampo(campo: string) {
+  if (!screen.queryByTestId('board-filter-popover')) fireEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+  const voltar = popover().queryByRole('button', { name: t('filterBack') })
+  if (voltar) fireEvent.click(voltar)
+  fireEvent.click(popover().getAllByRole('option').find(option => option.getAttribute('data-field') === campo)!)
+}
+// Linha do valor pelo rótulo visível (a contagem, quando há, vem depois de ", ").
+const valor = (rotulo: string) => popover().getByRole('option', { name: (nome: string) => nome === rotulo || nome.startsWith(`${rotulo}, `) })
 
 describe('caracterização A3-04 — selects de filtro alteram o campo esperado', () => {
   beforeEach(async () => {
@@ -61,12 +85,12 @@ describe('caracterização A3-04 — selects de filtro alteram o campo esperado'
   test('responsável: escolhe um membro e depois o sentinela "não atribuído"', async () => {
     const user = userEvent.setup()
     const { ultima } = renderFiltros()
-    const select = screen.getByRole('combobox', { name: t('filterAssignee') })
+    abrirCampo('assigneeId')
 
-    await user.selectOptions(select, 'user-2')
+    await user.click(valor('Bruno'))
     expect(ultima()?.assigneeId).toBe('user-2')
 
-    await user.selectOptions(select, screen.getByRole('option', { name: t('unassigned') }))
+    await user.click(valor(t('unassigned')))
     expect(ultima()?.assigneeId).toBe(EMPTY_FILTER_VALUE)
     // Nenhum outro campo de população é tocado.
     expect(ultima()?.authorId).toBe('')
@@ -75,82 +99,76 @@ describe('caracterização A3-04 — selects de filtro alteram o campo esperado'
   test('versão: escolhe uma versão e depois o sentinela "Sem versão"', async () => {
     const user = userEvent.setup()
     const { ultima } = renderFiltros()
-    const select = screen.getByRole('combobox', { name: t('filterVersion') })
+    abrirCampo('versionId')
 
-    await user.selectOptions(select, 'version-1')
+    await user.click(valor('v1'))
     expect(ultima()?.versionId).toBe('version-1')
 
-    await user.selectOptions(select, screen.getByRole('option', { name: t('noVersion') }))
+    await user.click(valor(t('noVersion')))
     expect(ultima()?.versionId).toBe(EMPTY_FILTER_VALUE)
   })
 
   test('prioridade: grava o código da prioridade escolhida', async () => {
     const user = userEvent.setup()
     const { ultima } = renderFiltros()
-    const select = screen.getByRole('combobox', { name: t('filterPriority') })
+    abrirCampo('priority')
 
-    await user.selectOptions(select, screen.getByRole('option', { name: t('priorityHigh') }))
+    await user.click(valor(t('priorityHigh')))
     expect(ultima()?.priority).toBe('HIGH')
 
-    await user.selectOptions(select, 'CRITICAL')
+    await user.click(valor(t('priorityCritical')))
     expect(ultima()?.priority).toBe('CRITICAL')
   })
 
   test('autor: escolhe um membro e depois o sentinela "Sem autor"', async () => {
     const user = userEvent.setup()
     const { ultima } = renderFiltros()
-    const select = screen.getByRole('combobox', { name: t('filterAuthor') })
+    abrirCampo('authorId')
 
-    await user.selectOptions(select, 'user-1')
+    await user.click(valor('Ana'))
     expect(ultima()?.authorId).toBe('user-1')
     expect(ultima()?.assigneeId).toBe('')
 
-    await user.selectOptions(select, screen.getByRole('option', { name: t('noAuthor') }))
+    await user.click(valor(t('noAuthor')))
     expect(ultima()?.authorId).toBe(EMPTY_FILTER_VALUE)
   })
 
   test('centro de custo: escolhe um centro (código - descrição) e depois "Sem centro de custo"', async () => {
     const user = userEvent.setup()
     const { ultima } = renderFiltros()
-    const select = screen.getByRole('combobox', { name: t('filterCostCenter') })
+    abrirCampo('costCenterId')
 
-    await user.selectOptions(select, screen.getByRole('option', { name: 'CC1 - Operações' }))
+    await user.click(valor('CC1 - Operações'))
     expect(ultima()?.costCenterId).toBe('cc-1')
 
-    await user.selectOptions(select, screen.getByRole('option', { name: t('noCostCenter') }))
+    await user.click(valor(t('noCostCenter')))
     expect(ultima()?.costCenterId).toBe(EMPTY_FILTER_VALUE)
   })
 
   test('squad: escolhe um squad e volta para "todos" (valor vazio)', async () => {
     const user = userEvent.setup()
     const { ultima } = renderFiltros()
-    const select = screen.getByRole('combobox', { name: t('filterSquad') })
+    abrirCampo('squadId')
 
-    await user.selectOptions(select, 'squad-2')
+    await user.click(valor('Squad B'))
     expect(ultima()?.squadId).toBe('squad-2')
 
-    await user.selectOptions(select, '')
+    // P6: voltar ao neutro = desmarcar o valor escolhido (antes, a opção "" do select).
+    await user.click(valor('Squad B'))
     expect(ultima()?.squadId).toBe('')
   })
 
   test('sem membros, os selects de responsável e autor não são oferecidos; sem squads, o de squad também não', () => {
-    render(
-      <BoardFilters
-        modules={[]} sprints={[]} members={[]} tags={[]} squads={[]}
-        filters={baseFilters}
-        onChange={() => {}}
-        showSubtasks={false} onToggleSubtasks={() => {}}
-        storiesAsCards={false} onToggleStoryDisplay={() => {}}
-        section="filters"
-      />,
-    )
-    expect(screen.queryByRole('combobox', { name: t('filterAssignee') })).toBeNull()
-    expect(screen.queryByRole('combobox', { name: t('filterAuthor') })).toBeNull()
-    expect(screen.queryByRole('combobox', { name: t('filterSquad') })).toBeNull()
+    renderFiltros({}, { modules: [], sprints: [], members: [], tags: [], squads: [] })
+    fireEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+    const campos = camposOferecidos()
+    expect(campos).not.toContain('assigneeId')
+    expect(campos).not.toContain('authorId')
+    expect(campos).not.toContain('squadId')
     // Versão, prioridade e centro de custo existem mesmo sem dados do projeto.
-    expect(screen.getByRole('combobox', { name: t('filterVersion') })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: t('filterPriority') })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: t('filterCostCenter') })).toBeInTheDocument()
+    expect(campos).toContain('versionId')
+    expect(campos).toContain('priority')
+    expect(campos).toContain('costCenterId')
   })
 })
 
@@ -162,34 +180,27 @@ describe('caracterização A3-07 — tags múltiplas', () => {
   test('marca duas tags (acumula) e desmarca só a clicada', async () => {
     const user = userEvent.setup()
     const { ultima } = renderFiltros()
+    abrirCampo('tagIds')
 
-    const urgente = screen.getByRole('button', { name: 'Urgente' })
-    const debito = screen.getByRole('button', { name: 'Débito técnico' })
-    expect(urgente).toHaveAttribute('aria-pressed', 'false')
+    // P6: o estado marcado é aria-selected na linha (antes, aria-pressed no botão).
+    expect(valor('Urgente')).toHaveAttribute('aria-selected', 'false')
 
-    await user.click(urgente)
+    await user.click(valor('Urgente'))
     expect(ultima()?.tagIds).toEqual(['tag-1'])
-    expect(screen.getByRole('button', { name: 'Urgente' })).toHaveAttribute('aria-pressed', 'true')
+    expect(valor('Urgente')).toHaveAttribute('aria-selected', 'true')
 
-    await user.click(debito)
+    await user.click(valor('Débito técnico'))
     expect(ultima()?.tagIds).toEqual(['tag-1', 'tag-2'])
 
-    await user.click(screen.getByRole('button', { name: 'Urgente' }))
+    await user.click(valor('Urgente'))
     expect(ultima()?.tagIds).toEqual(['tag-2'])
-    expect(screen.getByRole('button', { name: 'Urgente' })).toHaveAttribute('aria-pressed', 'false')
+    expect(valor('Urgente')).toHaveAttribute('aria-selected', 'false')
   })
 
   test('sem tags no projeto, o grupo de tags não aparece', () => {
-    render(
-      <BoardFilters
-        modules={[]} sprints={[]} members={[]} tags={[]}
-        filters={baseFilters}
-        onChange={() => {}}
-        showSubtasks={false} onToggleSubtasks={() => {}}
-        storiesAsCards={false} onToggleStoryDisplay={() => {}}
-        section="filters"
-      />,
-    )
+    renderFiltros({}, { modules: [], sprints: [], members: [], tags: [] })
+    fireEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+    expect(camposOferecidos()).not.toContain('tagIds')
     expect(screen.queryByText(t('filterTags'))).toBeNull()
   })
 })

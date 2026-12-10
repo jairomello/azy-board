@@ -74,3 +74,18 @@ export function applyDoneColumnView(items: ItemData[], view: DoneColumnView, ref
     : inPeriod
   return { visible, total: items.length }
 }
+
+/**
+ * Tira da lista os cards que a coluna de concluídas esconde pelo período, com a
+ * mesma regra de `applyDoneColumnView` (o recorte depende só do card, não do
+ * agrupamento). Usado pela contagem por valor do popover Filtros, que segue a tela
+ * (decisão Q-7 do redesenho do board, 2026-12-10).
+ */
+export function withoutCardsOutsideDonePeriod(cards: ItemData[], columns: Array<Pick<Column, 'id' | 'baseStatus'>>, view: DoneColumnView, reference = new Date()): ItemData[] {
+  if (view.period === 'all') return cards
+  const doneColumnIds = new Set(columns.filter(isDoneColumn).map(column => column.id))
+  if (doneColumnIds.size === 0) return cards
+  const boundary = calendarWindowStart(PERIOD_DAYS[view.period], reference)
+  const nowIso = reference.toISOString()
+  return cards.filter(card => !card.columnId || !doneColumnIds.has(card.columnId) || completionMoment(card, nowIso) >= boundary)
+}

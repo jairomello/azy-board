@@ -15,7 +15,8 @@ import { BoardDisplayMenu, DISPLAY_DEFAULTS, isDisplayAtDefaults } from './Board
 import { BoardCommandBar } from './BoardCommandBar'
 import type { BoardFilterState } from './BoardFilters'
 import { CompactFilterSummary } from './CompactFilterSummary'
-import { ActiveFilterChips, removeActiveBoardFilter, type ActiveFilterCatalogs, type ActiveFilterKey, type ActiveFilterLabels } from './ActiveFilterChips'
+import { ActiveFilterChips, type ActiveFilterCatalogs } from './ActiveFilterChips'
+import { clearFilterField, type FilterFieldKey } from './boardFilterFields'
 import type { BoardView } from '../features/board/model/types'
 
 const t = (key: string) => i18n.t(key, { ns: 'board' })
@@ -422,12 +423,14 @@ describe('P5 — ocultar vazios é preferência do Exibir, não filtro', () => {
     expect(screen.getByRole('switch', { name: t('hideEmptyStories') })).toHaveAttribute('aria-checked', 'true')
   })
 
-  test('"Limpar N" do popover Filtros também preserva os vazios', async () => {
+  // P6: mudou de propósito — o "Limpar N" do cabeçalho do popover virou
+  // "Limpar tudo" no rodapé do nível 1; a preservação dos vazios é a mesma.
+  test('"Limpar tudo" do popover Filtros também preserva os vazios', async () => {
     const user = userEvent.setup()
     const mudancas: BoardFilterState[] = []
     render(<BarraComEstado inicial={{ ...baseFilters, priority: 'HIGH', hideEmptyEpics: true }} mudancas={mudancas} />)
     await user.click(screen.getByRole('button', { name: /^Filtros/ }))
-    await user.click(screen.getByRole('button', { name: `${t('clear')} 1` }))
+    await user.click(within(screen.getByTestId('board-filter-popover')).getByRole('button', { name: t('filterClearAll') }))
     expect(mudancas[mudancas.length - 1]?.priority).toBe('')
     expect(mudancas[mudancas.length - 1]?.hideEmptyEpics).toBe(true)
   })
@@ -617,25 +620,12 @@ describe('P5 — módulos ocultos no projeto (hideModules)', () => {
 // CompactFilterSummary no modo compacto e a linha de ActiveFilterChips no
 // confortável, todos com os mesmos filtros, rótulos e contexto visual.
 describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto contam a mesma coisa', () => {
-  function rotulosDosChips(view: BoardView): ActiveFilterLabels {
-    return {
-      filterLabel: t('activeFilters'), module: t('filterModule'), sprint: t('filterSprint'), version: t('filterVersion'),
-      squad: t('filterSquad'), assignee: t('filterAssignee'), author: t('filterAuthor'), costCenter: t('filterCostCenter'),
-      sprintEmpty: t('noSprint'), versionEmpty: t('noVersion'), assigneeEmpty: t('unassigned'), authorEmpty: t('noAuthor'), costCenterEmpty: t('noCostCenter'),
-      priority: t('filterPriority'), status: t('filterStatus'), type: t('filterType'), tag: t('filterTag'),
-      updated: t('filterUpdated'), updatedValues: {},
-      hideEmptyEpics: view === 'tree' ? t('hideEmptyBranches') : t('hideEmptyEpics'), hideEmptyStories: t('hideEmptyStories'), showSubtasks: t('showSubtasks'),
-      storyDisplay: t('storyDisplay'), moduleViewMode: t('moduleViewMode'), typeValues: { TASK: t('typeTask'), BUG: t('typeBug') },
-      priorityValues: {}, statusValues: { DONE: t('statusDone'), NOT_STARTED: t('statusNotStarted') },
-      storyDisplayCards: t('storyDisplayCards'), moduleViewTabs: t('moduleViewTabs'), enabled: t('enabled'), remove: t('removeFilter'),
-    }
-  }
-
+  // P6: os chips passaram a ler os rótulos do i18n (antes recebiam um objeto
+  // de rótulos montado por visão) e a remover o campo inteiro.
   function BarraMontada({ inicial, view, boardMode, density }: { inicial: BoardFilterState; view: BoardView; boardMode: BoardMode; density: Density }) {
     const [filters, setFilters] = useState(inicial)
     const catalogos: ActiveFilterCatalogs = { modules: [], sprints: [], versions: [], squads: [], members: [], tags: [], costCenters: [] }
-    const contexto = { isSimpleBoard: boardMode === 'SIMPLE', view: view === 'tree' ? 'tree' as const : 'kanban' as const }
-    const remover = (key: ActiveFilterKey, value?: string) => setFilters(anterior => removeActiveBoardFilter(anterior, key, value))
+    const remover = (key: FilterFieldKey) => setFilters(anterior => clearFilterField(anterior, key))
     return (
       <div>
         <BoardCommandBar
@@ -644,11 +634,11 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
           filters={filters} onFiltersChange={setFilters}
           onExpandAll={noop} onCollapseAll={noop} onOpenArchived={noop} onCreate={noop}
           compactFilters={density === 'compact' ? (
-            <CompactFilterSummary filters={filters} catalogs={catalogos} labels={rotulosDosChips(view)} visualContext={contexto} onRemove={remover} />
+            <CompactFilterSummary filters={filters} catalogs={catalogos} onRemove={remover} />
           ) : undefined}
         />
         {density !== 'compact' && (
-          <ActiveFilterChips filters={filters} catalogs={catalogos} labels={rotulosDosChips(view)} visualContext={contexto} onRemove={remover} />
+          <ActiveFilterChips filters={filters} catalogs={catalogos} onRemove={remover} />
         )}
       </div>
     )
@@ -718,19 +708,20 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
     }
   })
 
-  // Cenário "Campo com vários valores" (spec): comportamento herdado da main, mantido
-  // até a change ux-board-filtros-dois-niveis (um chip por campo). Quem mudar a
-  // contagem tem de mudar este teste e a spec juntos.
-  test('2 status marcados: chips e resumo contam por valor, badge conta o campo uma vez', () => {
+  // Cenário "Contagens coerentes" com campo de vários valores (P6, um chip por campo):
+  // até o P5 os chips contavam por valor e o contador por campo; agora as três batem.
+  test('2 status marcados: 1 chip de Status, resumo 1 e badge 1', () => {
     const inicial = { ...baseFilters, status: 'DONE,NOT_STARTED', hideEmptyEpics: true }
     const confortavel = render(<BarraMontada inicial={inicial} view="kanban" boardMode="HIERARCHICAL" density="comfortable" />)
     expect(badge()).toBe('1')
-    expect(within(linhaDeChips()!).getAllByRole('listitem')).toHaveLength(2)
+    const chips = within(linhaDeChips()!).getAllByRole('listitem')
+    expect(chips).toHaveLength(1)
+    expect(chips[0]!.textContent).toContain(t('statusDone'))
     confortavel.unmount()
 
     render(<BarraMontada inicial={inicial} view="kanban" boardMode="HIERARCHICAL" density="compact" />)
     expect(badge()).toBe('1')
-    expect(resumoCompacto()!.textContent).toBe('2')
+    expect(resumoCompacto()!.textContent).toBe('1')
   })
 
   // No celular (< sm) o rótulo visível some com display: none; o nome acessível e o
@@ -740,5 +731,16 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
     const exibir = screen.getByRole('button', { name: t('displayMenu') })
     expect(exibir.getAttribute('aria-label')).toBe(t('displayMenu'))
     expect(exibir.getAttribute('title')).toBe(t('displayMenu'))
+  })
+
+  // Mesmo problema no botão Filtros: o rótulo precisa ficar no leitor de tela abaixo de
+  // `sm` (sr-only, não `hidden`), junto com o contador, e o botão ganha tooltip.
+  test('botão Filtros mantém o rótulo para leitor de tela no celular e tem tooltip', () => {
+    render(<BarraMontada inicial={{ ...baseFilters, status: 'DONE' }} view="kanban" boardMode="HIERARCHICAL" density="comfortable" />)
+    const filtros = botaoFiltros()
+    expect(filtros.getAttribute('title')).toBe(t('filtersMenu'))
+    const rotulo = within(filtros).getByText(t('filtersMenu'))
+    expect(rotulo.className.split(/\s+/)).toContain('sr-only')
+    expect(rotulo.className.split(/\s+/)).not.toContain('hidden')
   })
 })

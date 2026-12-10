@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -21,13 +21,24 @@ import {
 import type { BoardMode, ItemType } from '@azy-board/domain'
 import type { BoardView } from '../features/board/model/types'
 import type { Tag } from './TagSelector'
-import { BoardFilters, clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
+import { clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
 import { BoardDisplayMenu } from './BoardDisplayMenu'
+import { BoardFilterPopover } from './BoardFilterPopover'
+import { buildFilterFields, describeFilterField, type FilterFieldKey } from './boardFilterFields'
+import { useBoardFilterLabels } from './useBoardFilterLabels'
+import { popoverBelow } from './popoverPosition'
 
 interface Option { id: string; name: string }
 interface Member { userId: string; name: string }
 interface Sprint extends Option { status: 'PROPOSED' | 'OPEN' | 'CLOSED' }
 interface CostCenter { id: string; code: string; description?: string | null; sortOrder: number }
+
+/**
+ * P6 — estado do popover Filtros: `null` fechado; `{ field: null }` no nível 1;
+ * `{ field }` no nível 2 daquele campo. O BoardScreen controla este estado para
+ * que os chips abram o popover direto no campo.
+ */
+export type FilterMenuState = { field: FilterFieldKey | null } | null
 
 interface Props {
   view: BoardView
@@ -60,6 +71,14 @@ interface Props {
   onToggleCriticalPath?: () => void
   criticalPathActive?: boolean
   criticalPathAvailable?: boolean
+  // P6 — popover Filtros em dois níveis.
+  /** Usuário logado: habilita o rápido "Atribuídos a mim". */
+  currentUserId?: string | null
+  /** Quantos cards o board mostraria com estes filtros (mesma população do board). */
+  countCardsForFilters?: (filters: BoardFilterState) => number
+  /** Estado controlado do popover Filtros (sem ele, a barra guarda o próprio). */
+  filterMenu?: FilterMenuState
+  onFilterMenuChange?: (menu: FilterMenuState) => void
 }
 
 export function BoardCommandBar({
@@ -91,23 +110,63 @@ export function BoardCommandBar({
   onToggleCriticalPath,
   criticalPathActive = false,
   criticalPathAvailable = false,
+  currentUserId = null,
+  countCardsForFilters,
+  filterMenu,
+  onFilterMenuChange,
 }: Props) {
   const { t } = useTranslation('board')
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [internalFilterMenu, setInternalFilterMenu] = useState<FilterMenuState>(null)
+  const menu = filterMenu !== undefined ? filterMenu : internalFilterMenu
+  const filtersOpen = menu !== null
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const filtersRef = useRef<HTMLDivElement>(null)
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+  const filterPopoverRef = useRef<HTMLDivElement>(null)
+  const [filterPopoverStyle, setFilterPopoverStyle] = useState<CSSProperties>({})
   const optionsRef = useRef<HTMLDivElement>(null)
   const displayMenuRef = useRef<HTMLDivElement>(null)
   const [displayMenuStyle, setDisplayMenuStyle] = useState<CSSProperties>({})
   const createRef = useRef<HTMLDivElement>(null)
 
   const activeCount = countActiveBoardFilters(filters)
+  const filterLabels = useBoardFilterLabels()
+  const filterFields = useMemo(() => buildFilterFields({
+    modules: hideModules ? [] : modules, sprints, versions, squads, members, tags, costCenters,
+  }, filterLabels), [hideModules, modules, sprints, versions, squads, members, tags, costCenters, filterLabels])
+  // D3 (refutação do P6) — campo com valor fora da lista oferecida (ex.: Módulo
+  // com os módulos ocultos e `moduleId` gravado pelo Azy Agent): o chip dele abre
+  // o nível 2, descrito com o catálogo completo para mostrar o nome do valor.
+  const describeHiddenField = useCallback((key: FilterFieldKey) => describeFilterField(key, {
+    modules, sprints, versions, squads, members, tags, costCenters,
+  }, filterLabels), [modules, sprints, versions, squads, members, tags, costCenters, filterLabels])
+
+  const setMenu = useCallback((next: FilterMenuState) => {
+    if (filterMenu === undefined) setInternalFilterMenu(next)
+    onFilterMenuChange?.(next)
+  }, [filterMenu, onFilterMenuChange])
+  // O "clique fora" é registrado uma vez; lê o estado e o setter mais recentes.
+  const latestMenu = useRef({ open: filtersOpen, setMenu })
+  latestMenu.current = { open: filtersOpen, setMenu }
+
+  // Filtros e Exibir são mutuamente exclusivos também quando os Filtros abrem
+  // por fora (chip), inclusive pelo teclado, sem mousedown.
+  useEffect(() => {
+    if (filtersOpen) setOptionsOpen(false)
+  }, [filtersOpen])
 
   useEffect(() => {
     function closeMenus(event: MouseEvent) {
       const target = event.target as Node
-      if (filtersRef.current && !filtersRef.current.contains(target)) setFiltersOpen(false)
+      // P6 — o popover Filtros vive num portal: clique dentro dele não é "fora".
+      // Chips e "+ Filtro" (data-board-filter-trigger) também não: eles mesmos
+      // abrem/trocam/fecham o popover no clique.
+      const onFilterTrigger = target instanceof Element && target.closest('[data-board-filter-trigger]') !== null
+      if (latestMenu.current.open && filtersRef.current && !filtersRef.current.contains(target)
+        && !filterPopoverRef.current?.contains(target) && !onFilterTrigger) {
+        latestMenu.current.setMenu(null)
+      }
       if (optionsRef.current && !optionsRef.current.contains(target) && !displayMenuRef.current?.contains(target)) setOptionsOpen(false)
       if (createRef.current && !createRef.current.contains(target)) setCreateOpen(false)
     }
@@ -120,22 +179,30 @@ export function BoardCommandBar({
   // empilhamento dela (z-20 + backdrop-blur), atrás das faixas "+" da Árvore e
   // do botão do Azy Agent, e o `fixed` virava relativo à barra.
   const placeDisplayMenu = useCallback(() => {
-    const anchor = optionsRef.current
-    if (!anchor) return
-    const rect = anchor.getBoundingClientRect()
-    const gutter = 16
-    const viewportWidth = window.innerWidth
-    const viewportHeight = window.innerHeight
-    const top = Math.round(rect.bottom + 8)
-    const maxHeight = Math.max(160, viewportHeight - top - gutter)
-    if (viewportWidth < 640) {
-      setDisplayMenuStyle({ position: 'fixed', top, left: gutter, right: gutter, maxHeight, zIndex: 60 })
-      return
-    }
-    const width = 380
-    const left = Math.round(Math.min(Math.max(rect.left, gutter), viewportWidth - width - gutter))
-    setDisplayMenuStyle({ position: 'fixed', top, left, width, maxHeight, zIndex: 60 })
+    if (optionsRef.current) setDisplayMenuStyle(popoverBelow(optionsRef.current, 380))
   }, [])
+
+  // P6 — o popover Filtros usa o mesmo padrão do Exibir: portal no <body> com
+  // posição fixa calculada a partir do botão, sempre dentro da tela.
+  const placeFilterPopover = useCallback(() => {
+    if (filtersRef.current) setFilterPopoverStyle(popoverBelow(filtersRef.current, 360))
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!filtersOpen) return
+    placeFilterPopover()
+    window.addEventListener('resize', placeFilterPopover)
+    window.addEventListener('scroll', placeFilterPopover, true)
+    return () => {
+      window.removeEventListener('resize', placeFilterPopover)
+      window.removeEventListener('scroll', placeFilterPopover, true)
+    }
+  }, [filtersOpen, placeFilterPopover])
+
+  function closeFilters() {
+    setMenu(null)
+    filterButtonRef.current?.focus()
+  }
 
   useLayoutEffect(() => {
     if (!optionsOpen) return
@@ -188,59 +255,42 @@ export function BoardCommandBar({
 
       <div ref={filtersRef} className="relative flex-shrink-0">
         <button
-           onClick={() => { setFiltersOpen(open => !open); setOptionsOpen(false) }}
+          ref={filterButtonRef}
+          onClick={() => { setMenu(filtersOpen ? null : { field: null }); setOptionsOpen(false) }}
           aria-expanded={filtersOpen}
+          aria-haspopup="dialog"
+          title={t('filtersMenu')}
           className={`${controlClass} flex items-center gap-2 ${activeCount ? 'border-primary/40 text-primary' : ''}`}
         >
-          <Filter className="w-3.5 h-3.5" />
-             <span className="hidden sm:inline">{t('filtersMenu')}</span>
+          <Filter className="w-3.5 h-3.5" aria-hidden />
+          {/* Abaixo de `sm` o rótulo só some da tela (sr-only): o leitor de tela continua
+              lendo "Filtros" e o contador. Com `hidden` o botão ficava sem nome no celular. */}
+          <span className="sr-only sm:not-sr-only">{t('filtersMenu')}</span>
           {activeCount > 0 && (
             <span className="min-w-5 h-5 px-1 rounded-full bg-primary text-primary-foreground inline-flex items-center justify-center text-[10px]">
               {activeCount}
             </span>
           )}
         </button>
-        {filtersOpen && (
-          <div className="absolute left-0 top-full mt-2 z-40 w-[min(720px,calc(100vw-2rem))] rounded-xl border border-border bg-popover shadow-2xl p-4">
-             <div className="flex items-center justify-between mb-3">
-              <div>
-                <p className="text-sm font-semibold text-foreground">{t('filtersMenu')}</p>
-                 <p className="text-xs text-muted-foreground">{t('refineDescription')}</p>
-              </div>
-              {activeCount > 0 && (
-                <button
-                  onClick={() => onFiltersChange(clearBoardFilters(filters))}
-                  className="text-xs font-medium text-primary hover:underline"
-                >
-                   {t('clear')} {activeCount}
-                </button>
-              )}
-            </div>
-            <BoardFilters
-              modules={hideModules ? [] : modules}
-              sprints={sprints}
-              members={members}
-              squads={squads}
-               tags={tags}
-               versions={versions}
-               costCenters={costCenters}
-              filters={filters}
-              onChange={onFiltersChange}
-              showSubtasks={filters.showSubtasks}
-              onToggleSubtasks={() => quickUpdate({ showSubtasks: !filters.showSubtasks })}
-              storiesAsCards={filters.storyDisplay === 'cards'}
-              onToggleStoryDisplay={() => quickUpdate({
-                storyDisplay: filters.storyDisplay === 'cards' ? 'lanes' : 'cards',
-              })}
-               showExpandCollapse={view === 'kanban' && boardMode === 'HIERARCHICAL'}
-               showModuleViewMode={view === 'kanban' && boardMode === 'HIERARCHICAL'}
-              onExpandAll={onExpandAll}
-               onCollapseAll={onCollapseAll}
-               section="filters"
-             />
-           </div>
-         )}
-       </div>
+        {filtersOpen && createPortal(
+          <BoardFilterPopover
+            // Nível novo = estado novo (busca, linha ativa e contagem memoizada).
+            key={menu.field ?? 'nivel-1'}
+            containerRef={filterPopoverRef}
+            style={filterPopoverStyle}
+            fields={filterFields}
+            describeField={describeHiddenField}
+            filters={filters}
+            onFiltersChange={onFiltersChange}
+            field={menu.field}
+            onFieldChange={field => setMenu({ field })}
+            onClose={closeFilters}
+            currentUserId={currentUserId}
+            countCardsForFilters={countCardsForFilters}
+          />,
+          document.body,
+        )}
+      </div>
 
        {activeCount > 0 && (
          <button
@@ -262,7 +312,7 @@ export function BoardCommandBar({
 
        <div ref={optionsRef} className="relative flex-shrink-0">
            <button
-             onClick={() => { setOptionsOpen(open => !open); setFiltersOpen(false) }}
+             onClick={() => { setOptionsOpen(open => !open); if (filtersOpen) setMenu(null) }}
              aria-expanded={optionsOpen}
              // Abaixo de `sm` o rótulo some (display: none) e o botão ficaria sem
              // nome acessível; o aria-label e o tooltip mantêm "Exibir" no celular.

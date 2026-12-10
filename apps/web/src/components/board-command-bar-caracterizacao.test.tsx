@@ -6,6 +6,11 @@
 // P5: o menu "Opções" virou "Exibir" (BoardDisplayMenu): os testes abrem o
 // Exibir, os controles de exibição são switches (role="switch" + aria-checked)
 // ou controles segmentados, e a densidade saiu da barra para dentro do Exibir.
+// P6: o popover Filtros virou dois níveis (campos → valores) num portal no
+// <body>: os testes abrem o campo e marcam o valor (antes: selects e botões no
+// próprio contêiner do botão) e o "Limpar N" do cabeçalho virou "Limpar tudo"
+// no rodapé. As asserções de efeito (campo gravado, preferências preservadas,
+// exclusão mútua, clique dentro/fora) são as mesmas.
 // Inventário: A3-01, A3-02, A3-03, A3-12, A5-02, A5-03, A5-04, A5-08, A5-12,
 // A5-13, A5-14, A5-15.
 import { screen } from '../test/setup'
@@ -75,6 +80,17 @@ const botaoFiltros = () => screen.getByRole('button', { name: /^Filtros/ })
 const botaoExibir = () => screen.getByRole('button', { name: t('displayMenu') })
 const botaoCriar = () => screen.getByRole('button', { name: t('create') })
 
+// P6 — o popover Filtros também é desenhado num portal no <body>.
+const popoverFiltros = () => within(screen.getByTestId('board-filter-popover'))
+// Abre (se preciso) o popover Filtros no nível 2 do campo e devolve a linha do valor.
+function linhaDoValor(campo: string, valor: string) {
+  if (!screen.queryByTestId('board-filter-popover')) fireEvent.click(botaoFiltros())
+  const voltar = popoverFiltros().queryByRole('button', { name: t('filterBack') })
+  if (voltar) fireEvent.click(voltar)
+  fireEvent.click(popoverFiltros().getAllByRole('option').find(option => option.getAttribute('data-field') === campo)!)
+  return popoverFiltros().getAllByRole('option').find(option => option.getAttribute('data-value') === valor)!
+}
+
 // O popover do Exibir é renderizado dentro do contêiner do próprio botão.
 // P5 — o menu Exibir é desenhado num portal no <body>, fora do contêiner do botão.
 const popoverExibir = () => within(screen.getByTestId('board-display-menu'))
@@ -110,26 +126,33 @@ describe('caracterização A3-01 — badge do botão Filtros', () => {
     expect(botaoFiltros().textContent).toBe(t('filtersMenu'))
   })
 
+  // P6: mudou de propósito — a prioridade e o tipo são marcados no nível 2 do
+  // popover (antes: select e botão de tipo no painel).
   test('o badge acompanha a mudança feita dentro do popover', async () => {
     const user = userEvent.setup()
     renderBarra()
     await user.click(botaoFiltros())
-    await user.selectOptions(screen.getByRole('combobox', { name: t('filterPriority') }), 'HIGH')
-    await user.click(screen.getByRole('button', { name: t('typeBug') }))
+    await user.click(linhaDoValor('priority', 'HIGH'))
+    await user.click(linhaDoValor('types', 'BUG'))
     expect(botaoFiltros().textContent).toBe(`${t('filtersMenu')}2`)
   })
 })
 
 describe('caracterização A3-03 — popover Filtros', () => {
-  test('mostra "Limpar N" no cabeçalho e não traz os controles de exibição', async () => {
+  // P6: mudou de propósito — o "Limpar N" do cabeçalho virou "Limpar tudo" no
+  // rodapé do nível 1 (o número continua no badge do botão).
+  test('mostra "Limpar tudo" no rodapé e não traz os controles de exibição', async () => {
     const user = userEvent.setup()
     const { ultima } = renderBarra({ filters: { ...baseFilters, priority: 'HIGH', squadId: 'squad-1', showSubtasks: true } })
 
     await user.click(botaoFiltros())
     expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    expect(botaoFiltros().textContent).toBe(`${t('filtersMenu')}2`)
 
-    const limparCabecalho = screen.getByRole('button', { name: `${t('clear')} 2` })
-    expect(screen.queryByRole('button', { name: t('hideSubtasks') })).toBeNull()
+    const limparCabecalho = popoverFiltros().getByRole('button', { name: t('filterClearAll') })
+    // P6: o rótulo antigo "Ocultar subtasks" saiu do i18n junto com o painel que
+    // o usava; a ausência é verificada pelo rótulo atual do switch de subtasks.
+    expect(screen.queryByRole('button', { name: t('showSubtasks') })).toBeNull()
     expect(screen.queryByRole('button', { name: t('moduleViewTabs') })).toBeNull()
     expect(screen.queryByRole('button', { name: t('expandAll') })).toBeNull()
     // P5: os controles de exibição agora são switches e só existem no Exibir.
@@ -162,24 +185,32 @@ describe('caracterização A3-03 — popover Filtros', () => {
         criticalPathAvailable: true,
       })
       await user.click(botaoFiltros())
-      // O popover Filtros é renderizado dentro do contêiner do próprio botão.
-      const popover = within(botaoFiltros().parentElement as HTMLElement)
+      // P6: o popover Filtros é desenhado num portal no <body> (antes, dentro do
+      // contêiner do botão); a busca é por todo o popover, nos dois níveis.
+      const popover = popoverFiltros()
       // Sanidade: o popover está aberto e com os filtros de conteúdo.
-      expect(popover.getByRole('combobox', { name: t('filterPriority') })).toBeInTheDocument()
+      expect(popover.getAllByRole('option').some(option => option.getAttribute('data-field') === 'priority')).toBe(true)
 
       expect(popover.queryAllByRole('switch')).toHaveLength(0)
       expect(popover.queryByRole('group', { name: t('moduleModeLabel') })).toBeNull()
       expect(popover.queryByRole('group', { name: t('displayStories') })).toBeNull()
       expect(popover.queryByRole('group', { name: t('density') })).toBeNull()
       expect(popover.queryByTestId('board-display-menu')).toBeNull()
+      // P6: 'hideSubtasks', 'showStoriesAsCards' e 'showStoriesAsLanes' saíram da
+      // lista porque os rótulos foram removidos do i18n com o painel antigo
+      // (t() devolveria a própria chave e a ausência seria trivial).
       for (const rotulo of [
-        'showSubtasks', 'hideSubtasks', 'showStoriesAsCards', 'showStoriesAsLanes', 'hideEmptyEpics', 'hideEmptyBranches',
+        'showSubtasks', 'hideEmptyEpics', 'hideEmptyBranches',
         'hideEmptyStories', 'moduleViewHierarchy', 'moduleViewTabs', 'displayModulesTabs', 'displayStoriesLanes',
         'displayStoriesCards', 'comfortable', 'compact', 'expandAll', 'collapseAll', 'scheduleRecalculate',
         'scheduleCriticalPath', 'displayRestoreDefaults',
       ]) {
         expect({ rotulo, achou: popover.queryByRole('button', { name: t(rotulo) }) !== null }).toEqual({ rotulo, achou: false })
       }
+      // P6 — e no nível 2 (campo Status) também não há controle de exibição.
+      fireEvent.click(popover.getAllByRole('option').find(option => option.getAttribute('data-field') === 'status')!)
+      expect(popoverFiltros().queryAllByRole('switch')).toHaveLength(0)
+      expect(popoverFiltros().queryByTestId('board-display-menu')).toBeNull()
       // E o Exibir continua fechado: nada disso vazou da barra para cá.
       expect(botaoExibir()).toHaveAttribute('aria-expanded', 'false')
       expect(screen.queryAllByRole('switch')).toHaveLength(0)
@@ -235,17 +266,21 @@ describe('caracterização A3-01/A5-01 — Filtros e Exibir são mutuamente excl
 })
 
 describe('caracterização A3-02 — clique fora fecha os popovers', () => {
+  // P6: o alvo do mousedown "dentro" passou a ser a linha do campo Prioridade
+  // no popover em portal (antes, o select de prioridade).
   test('mousedown fora fecha Filtros; mousedown dentro do popover o mantém aberto', async () => {
     const user = userEvent.setup()
     renderBarra()
     await user.click(botaoFiltros())
 
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: t('filterPriority') }))
+    fireEvent.mouseDown(popoverFiltros().getAllByRole('option').find(option => option.getAttribute('data-field') === 'priority')!)
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.mouseDown(popoverFiltros().getByRole('searchbox'))
     expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
 
     fireEvent.mouseDown(document.body)
     expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('combobox', { name: t('filterPriority') })).toBeNull()
+    expect(screen.queryByTestId('board-filter-popover')).toBeNull()
   })
 
   test('mousedown fora fecha Exibir', async () => {
@@ -290,15 +325,18 @@ describe('caracterização A3-12 — squad da barra e do popover são o mesmo ca
     expect(ultima()?.squadId).toBe('squad-1')
     expect(botaoFiltros().textContent).toBe(`${t('filtersMenu')}1`)
 
+    // P6: mudou de propósito — no popover o squad é o campo Squad do nível 2
+    // (rádio), não mais um segundo select; continua sendo o mesmo `squadId`.
     await user.click(botaoFiltros())
-    const selects = screen.getAllByRole('combobox', { name: t('filterSquad') })
-    expect(selects).toHaveLength(2)
-    const doPopover = selects.find((select: HTMLElement) => select !== daBarra) as HTMLSelectElement
-    expect(doPopover.value).toBe('squad-1')
+    expect(screen.getAllByRole('combobox', { name: t('filterSquad') })).toHaveLength(1)
+    expect(linhaDoValor('squadId', 'squad-1')).toHaveAttribute('aria-selected', 'true')
+    expect(linhaDoValor('squadId', 'squad-2')).toHaveAttribute('aria-selected', 'false')
 
-    await user.selectOptions(doPopover, 'squad-2')
+    await user.click(linhaDoValor('squadId', 'squad-2'))
     expect(ultima()?.squadId).toBe('squad-2')
     expect((daBarra as HTMLSelectElement).value).toBe('squad-2')
+    expect(linhaDoValor('squadId', 'squad-2')).toHaveAttribute('aria-selected', 'true')
+    expect(linhaDoValor('squadId', 'squad-1')).toHaveAttribute('aria-selected', 'false')
   })
 
   test('sem squads no projeto, a barra não mostra o select de squad', () => {

@@ -268,3 +268,38 @@ export function selectUnifiedCards(cards: ItemData[], columns: Array<{ id: strin
   if (!firstColumnId) return cards
   return cards.map(card => (card.columnId ? card : { ...card, columnId: firstColumnId }))
 }
+
+export interface VisibleBoardCardsInput extends BoardPopulationInput {
+  /** A Árvore tem população própria (pais e subtasks); aqui só Board e Unificado. */
+  view: 'kanban' | 'unified'
+  modules: Module[]
+  hideModules: boolean
+  /** Aba de módulo ativa quando Exibir › Módulos = Abas. */
+  activeModuleId: string | null
+}
+
+/**
+ * Cards que a tela do board mostra com estes filtros — a mesma composição do
+ * render: cards do recorte (`selectBoardCards`) + histórias como card
+ * (`selectStoryVirtualCards`); no Unificado, todos; no Board em lanes, os órfãos
+ * e os cards dos épicos dos módulos visíveis — só a aba ativa com Módulos = Abas
+ * (fora da busca), seguindo para a primeira aba quando a ativa deixa de existir,
+ * como o BoardScreen faz. Lanes recolhidas contam: os cards continuam no board.
+ * Refutação do P6: a contagem por valor do popover Filtros usa isto.
+ */
+export function selectVisibleBoardCards(input: VisibleBoardCardsInput): ItemData[] {
+  const cards = selectBoardCards(input)
+  const searchQuery = input.searchQuery ?? ''
+  const displayed = [...cards, ...selectStoryVirtualCards(input.stories, input.filters, input.columns, searchQuery)]
+  if (input.view === 'unified') return displayed
+  if (input.isSimpleBoard) return cards
+  const searchActive = searchQuery.trim().length > 0
+  const epicGroups = buildEpicGroups({ epics: input.epics, stories: input.stories, allDisplayed: displayed, filters: input.filters, noStoryLabel: '', searchActive })
+  const moduleGroups = groupEpicsByModule({ epicGroups, modules: input.modules, isSimpleBoard: false, noModuleLabel: '' })
+  let visibleGroups = moduleGroups
+  if (!searchActive && input.filters.moduleViewMode === 'tabs' && !input.hideModules) {
+    const activeId = moduleGroups.some(group => group.module.id === input.activeModuleId) ? input.activeModuleId : moduleGroups[0]?.module.id
+    visibleGroups = moduleGroups.filter(group => group.module.id === activeId)
+  }
+  return [...selectOrphanCards(displayed), ...visibleGroups.flatMap(group => group.epics.flatMap(epic => epic.tasks))]
+}
