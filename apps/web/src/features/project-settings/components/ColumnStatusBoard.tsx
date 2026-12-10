@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { AlertTriangle, Check, GripVertical, Loader2, Pencil, Plus, Star, Trash2, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -8,11 +8,11 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { columnStatuses, diagnoseMapping, orderMappableColumns, statusCategory, type ColumnBaseStatus, type StatusCategory } from '@azy-board/domain'
+import { diagnoseMapping, orderMappableColumns, statusCategory, type ColumnBaseStatus, type StatusCategory } from '@azy-board/domain'
 import { STATUS_CATEGORY_CHIP, STATUS_CATEGORY_DOT } from '../../../lib/statusCategory'
 import type { Column } from '../model/types'
 import {
-  UNMAPPED_CONTAINER, containerOf, draftFrom, draftSignature, makeDefault, moveStatus, reconcileDraft, sameDraft, unmappedStatuses,
+  UNMAPPED_CONTAINER, containerOf, makeDefault, moveStatus, sameDraft, unmappedStatuses,
   type MappingDraft,
 } from '../model/statusMappingDraft'
 import { mappingIssueText, type StatusMappingEntry } from './statusMappingText'
@@ -123,29 +123,15 @@ function StatusContainer({ id, statuses, editable, highlighted, t, onMakeDefault
 export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, onCreateColumn, onRenameColumn, onRequestDeleteColumn, onUpdateColumnWeight, session }: Props) {
   const { t } = useTranslation(['settings', 'common'])
   const ordered = useMemo(() => orderMappableColumns(columns), [columns])
-  const server = useMemo(() => draftFrom(ordered.map(column => ({ id: column.id, statuses: columnStatuses(column) }))), [ordered])
-  const serverKey = draftSignature(server)
-  const localSession = useColumnStatusSession()
+  // A sessão acompanha o servidor (sem gravação pendente, a tela adota; com gravação
+  // pendente, concilia) e continua montada quando o editor sai da tela.
+  const localSession = useColumnStatusSession(columns)
   const s = session ?? localSession
-  const { baseRef, saving, undo, error, notice, editing, setEditing, newName, setNewName } = s
-  // Sessão nova (ou reiniciada): a tela parte do servidor.
-  const draft = s.draft ?? server
-  // Preenchido a cada render: dentro do editor nunca é nulo.
-  const draftRef = s.draftRef as MutableRefObject<MappingDraft>
+  const { baseRef, draftRef, draft, saving, undo, error, notice, editing, setEditing, newName, setNewName } = s
   draftRef.current = draft
   const snapshotRef = useRef<MappingDraft | null>(null)
   const [active, setActive] = useState<ColumnBaseStatus | null>(null)
   const [overContainer, setOverContainer] = useState<string | null>(null)
-
-  // Colunas mudaram no servidor: sem gravação pendente, a tela acompanha; com gravação
-  // pendente, concilia (coluna excluída libera os status, coluna nova entra). Roda
-  // também ao montar, para o editor que volta à tela alcançar o que mudou fora dela.
-  useEffect(() => {
-    const base = baseRef.current
-    s.setDraft(current => current === null || base === null || sameDraft(current, base) ? server : reconcileDraft(current, server))
-    baseRef.current = server
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverKey])
 
   const editable = isAdmin
   const draftColumns = ordered.map(column => ({ ...column, statuses: draft[column.id] ?? [], baseStatus: draft[column.id]?.[0] ?? column.baseStatus }))
@@ -181,7 +167,7 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, on
       } catch (caught) {
         if (!current()) return
         s.setError(caught instanceof Error ? caught.message : t('settings:statusMappingSaveError'))
-        change(baseRef.current ?? server)
+        change(baseRef.current)
       } finally {
         if (current()) {
           s.pendingRef.current -= 1

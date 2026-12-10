@@ -49,3 +49,9 @@
 - [x] 6.3 Trocar de projeto remonta as seções (`key` do projeto): rascunhos e diálogos de um projeto não passam para outro.
 - [x] 6.4 `useSettingsViewLeave` devolve `markView`; a confirmação de excluir módulo, que só abre depois da checagem na API, não abre se o grupo mudou.
 - [x] 6.5 Testes de tela (`project-settings-grupos-sessao.test.tsx`) para cada derrubada, com prova de mutação: as seis mutações reprovam.
+
+## 7. Terceira refutação (sessão acompanha o servidor)
+
+- [x] 7.1 `useColumnStatusSession` recebe as colunas e concilia o mapeamento com o servidor mesmo com o editor fora da tela; a tela nunca fica sem mapeamento e o `reset` volta ao servidor atual (o carregamento LEGACY → MAPPED não quebra "Tornar padrão" nem faz a fila desfazer gravações).
+- [x] 7.2 Trocar de projeto descarta, antes de desenhar o novo, as confirmações abertas (formato do board, recolher módulos/épicos) e os erros do projeto anterior.
+- [x] 7.3 Testes de tela (`project-settings-grupos-servidor.test.tsx`) para cada derrubada, com controles; prova de mutação: as mutações das seções 6 e 7 reprovam.

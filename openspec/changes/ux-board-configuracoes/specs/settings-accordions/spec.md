@@ -129,7 +129,11 @@ Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avan
 
 #### Scenario: Trocar de projeto ou de modo de colunas
 - **WHEN** o usuário troca de projeto na tela de configurações, ou o projeto converte para "Colunas e status" ou volta ao modo clássico
-- **THEN** rascunhos de coluna (nome da coluna nova, coluna em edição) do projeto ou do modo anterior não reaparecem, e gravações antigas que ainda chegarem não mostram aviso
+- **THEN** rascunhos de coluna (nome da coluna nova, coluna em edição) e confirmações abertas do projeto ou do modo anterior não reaparecem nem gravam no novo, e gravações antigas que ainda chegarem não mostram aviso
+
+#### Scenario: Servidor muda com o editor fora da tela
+- **WHEN** no modo mapeado o mapeamento muda no servidor (gravação concluída ou outra pessoa) enquanto o usuário está em outro grupo
+- **THEN** ao voltar a Fluxo de trabalho o editor mostra o mapeamento do servidor, e a próxima gravação parte dele, sem desfazer a mudança
 
 ### Requirement: Navegação em tela estreita
 Em larguras abaixo de 768 px, a navegação de grupos SHALL ficar acima do conteúdo como uma faixa horizontal rolável, com a busca ocupando a largura disponível, e nenhum elemento da página SHALL ultrapassar a largura da tela. Ao abrir a página e ao trocar de grupo, a faixa SHALL rolar o mínimo necessário para mostrar o grupo ativo inteiro. Os links de seção sob o grupo ativo SHALL aparecer só na navegação lateral (768 px ou mais).

@@ -63,7 +63,7 @@ export function OrganizationSettingsSections(props: Props) {
   const [reverting, setReverting] = useState(false)
   // Sessão do editor mapeado (gravação em andamento, avisos, rascunhos) fica aqui, como
   // os rascunhos da lista clássica, para sobreviver à troca de grupo.
-  const columnSession = useColumnStatusSession()
+  const columnSession = useColumnStatusSession(props.columns)
   // O modo mudou (converter ou voltar ao clássico): os rascunhos de coluna do modo
   // anterior não valem mais e não reabrem depois, com o foco, quando o modo voltar.
   const resetColumnSession = columnSession.reset

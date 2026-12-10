@@ -38,6 +38,14 @@ export default function ProjectSettingsScreen() {
   const [pendingCollapse, setPendingCollapse] = useState<'hideModules' | 'hideEpics' | null>(null)
   const [savingCollapse, setSavingCollapse] = useState(false); const [collapseError, setCollapseError] = useState('')
   const [savingBoardMode, setSavingBoardMode] = useState(false); const [boardModeError, setBoardModeError] = useState(''); const [savingVisibility, setSavingVisibility] = useState(false); const [visibilityError, setVisibilityError] = useState(''); const [savingAdvancedChecklists, setSavingAdvancedChecklists] = useState(false); const [advancedChecklistsError, setAdvancedChecklistsError] = useState(''); const [savingPlanning, setSavingPlanning] = useState(false); const [planningError, setPlanningError] = useState('');   const [savingManager, setSavingManager] = useState(false); const [savingAppearance, setSavingAppearance] = useState(false); const [appearanceError, setAppearanceError] = useState('')
+  // Trocar de projeto (a tela não desmonta) descarta as confirmações abertas e os erros do
+  // projeto anterior antes de desenhar o novo: um "Confirmar" não pode gravar no outro projeto.
+  const [shownProjectId, setShownProjectId] = useState(projectId)
+  if (shownProjectId !== projectId) {
+    setShownProjectId(projectId)
+    setPendingBoardMode(null); setPendingCollapse(null)
+    setBoardModeError(''); setCollapseError(''); setVisibilityError(''); setAdvancedChecklistsError(''); setPlanningError(''); setAppearanceError('')
+  }
 
   // Eventos do projeto invalidam a consulta da seção de Settings afetada.
   // Seções fora de Settings (ex.: tags) são ignoradas aqui — o board cuida delas.
