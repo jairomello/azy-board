@@ -137,11 +137,19 @@ Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avan
 
 #### Scenario: Projeto ainda carregando
 - **WHEN** as configurações de um projeto abrem e os dados do projeto ainda não chegaram (ou a consulta falhou)
-- **THEN** os campos não mostram valores de outro projeto, passar por um campo ou acionar um controle do projeto não grava nada, e o admin continua editando as seções com dados próprios (colunas, membros) sem ser informado de que só administradores alteram
+- **THEN** os campos não mostram valores de outro projeto, os campos e controles do formulário do projeto (formato, aparência, visibilidade, checklists, planejamento, gerente) ficam desabilitados até os dados chegarem, nada grava a partir deles, e o admin continua editando as seções com dados próprios (colunas, membros) sem ser informado de que só administradores alteram
 
 #### Scenario: Gravação termina depois de sair e voltar ao projeto
 - **WHEN** o usuário muda o formato do board no projeto 1, vai ao projeto 2 e volta ao projeto 1 antes de a gravação terminar
-- **THEN** ao terminar, o projeto 1 mostra o valor gravado no servidor
+- **THEN** ao terminar, o projeto 1 mostra o valor gravado no servidor, menos nos campos que o usuário já mexeu na tela nova
+
+#### Scenario: Gravação do formulário do projeto
+- **WHEN** o usuário grava um campo do formulário do projeto (formato, visibilidade, planejamento, gerente, aparência)
+- **THEN** os demais campos continuam como estavam (o gerente não some da tela nem do servidor), uma consulta do projeto lida antes da gravação e entregue depois não desfaz a gravação, e, se a gravação falhar, o campo volta ao valor que o servidor tem e o erro aparece
+
+#### Scenario: Outra pessoa muda o projeto com a tela aberta
+- **WHEN** outra pessoa altera um campo do formulário do projeto enquanto as configurações estão abertas
+- **THEN** a tela não acompanha a mudança enquanto aberta (como antes do redesenho); ela aparece ao recarregar a página
 
 #### Scenario: Servidor muda com o editor fora da tela
 - **WHEN** no modo mapeado o mapeamento muda no servidor (gravação concluída ou outra pessoa) enquanto o usuário está em outro grupo

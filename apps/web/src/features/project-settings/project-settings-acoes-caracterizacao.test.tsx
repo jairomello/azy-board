@@ -69,7 +69,7 @@ mockModule('./hooks/useProjectSettingsData', () => ({
       setBoardMode: setter('boardMode'), setIsRestricted: setter('isRestricted'), setIsHidden: setter('isHidden'),
       setAdvancedChecklists: setter('advancedChecklists'), setHideModules: setter('hideModules'), setHideEpics: setter('hideEpics'),
       setStartDate: setter('startDate'), setPlannedEndDate: setter('plannedEndDate'), setPlannedPoints: setter('plannedPoints'),
-      setPlannedHours: setter('plannedHours'), setScope: setter('scope'), setManagerUserId: setter('managerUserId'),
+      setPlannedHours: setter('plannedHours'), setScope: setter('scope'), setManagerUserId: setter('managerUserId'), setManager: setter('manager'),
       invalidate: (...secoes: string[]) => { dados.invalidacoes.push(secoes); return Promise.resolve([]) },
       invalidateAll: () => { dados.invalidarTudo += 1; return Promise.resolve() },
       applyProject: (projeto: unknown) => { dados.aplicados.push(projeto) },

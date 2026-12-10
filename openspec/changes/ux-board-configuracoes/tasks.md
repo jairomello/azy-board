@@ -66,5 +66,15 @@
 
 - [x] 9.1 `isAdmin` volta a ser só a permissão: se a consulta do projeto falha ou demora, o admin continua editando colunas, membros e demais seções, e não lê "Somente administradores".
 - [x] 9.2 `useProjectSettingsData` expõe `formReady`; as gravações que partem do formulário do projeto (formato, visibilidade, checklists, recolher, planejamento, gerente, aparência) só saem com ele pronto.
-- [x] 9.3 O formulário acompanha o servidor nos campos não editados localmente (resposta de gravação de uma tela já desmontada, mudança de outra pessoa); os editados ficam.
+- [x] 9.3 ~~O formulário acompanha o servidor nos campos não editados localmente~~ — retirado na seção 10 (abriu as derrubadas da sexta refutação).
 - [x] 9.4 Testes com o hook de dados real (`project-settings-carregamento.test.tsx`), com controles; prova de mutação: as quatro mutações reprovam.
+
+## 10. Sexta refutação (formulário do projeto e servidor)
+
+- [x] 10.1 O formulário do projeto é semeado uma vez por projeto e não acompanha consultas refeitas; mudança de outra pessoa aparece ao recarregar, como antes do redesenho.
+- [x] 10.2 A resposta do PATCH do projeto é somada ao cache, sem substituí-lo: o gerente (que o PATCH não devolve resolvido) continua, e um gerente novo é resolvido pela lista de membros; o cartão do gerente troca ao salvar.
+- [x] 10.3 Consulta do projeto em voo durante uma gravação é refeita depois dela (a resposta velha não vira o cache).
+- [x] 10.4 Gravação que falha volta o campo ao valor do servidor (cache), não ao de antes do clique.
+- [x] 10.5 Sem os dados do projeto, os campos e controles do formulário do projeto ficam desabilitados (sem o aviso de "somente administradores"); o escopo só abre o editor com os dados.
+- [x] 10.6 Gravação de uma tela anterior do mesmo projeto que termina depois de 1 → 2 → 1 entra na tela nova só nos campos que ela mandou e que não foram mexidos ali.
+- [x] 10.7 Testes com o hook de dados real (`project-settings-formulario-servidor.test.tsx`, `project-settings-carregamento.test.tsx`), com controles; prova de mutação: as dez mutações reprovam.

@@ -13,7 +13,7 @@ setDefaultTimeout(20000)
 
 // P9 — carregamento do projeto e remontagem por projeto: a consulta do projeto falhando
 // ou demorando não tira do admin a edição das outras seções nem o rotula como não-admin,
-// e o formulário acompanha o servidor (gravação que termina depois de 1 → 2 → 1). Nasceu
+// e uma gravação que termina depois de 1 → 2 → 1 aparece na tela nova do projeto. Nasceu
 // da quinta rodada de refutação do P9. Usa o hook de dados
 // DE VERDADE (useProjectSettingsData, com react-query); só a API, a autenticação e a casca
 // são simuladas (mesmo cabeçalho de project-settings-troca-projeto.test.tsx).
@@ -214,6 +214,40 @@ describe('R5-3 — formato gravado no projeto 1 aparece ao voltar a ele antes da
     await esperar()
     expect({ servidor: PROJETOS['p-1']!.boardMode, hierarquicoMarcado: radio('HIERARCHICAL').checked, simplesMarcado: radio('SIMPLE').checked })
       .toEqual({ servidor: 'HIERARCHICAL', hierarquicoMarcado: true, simplesMarcado: false })
+  })
+  const pontos = () => document.getElementById('planned-points') as HTMLInputElement
+  async function gravarPontosESairEVoltar(user: ReturnType<typeof userEvent.setup>) {
+    renderTela('/projects/p-1/settings#entrega')
+    await nomeDoProjeto('Projeto Um')
+    await waitFor(() => expect(pontos().value).toBe('100'))
+    segurar.add('PATCH /projects/p-1')
+    await user.clear(pontos())
+    await user.type(pontos(), '42')
+    await user.tab()
+    await waitFor(() => expect(seguras.has('PATCH /projects/p-1')).toBe(true))
+    await act(async () => { navegarSemFoco('/projects/p-2/settings#entrega') })
+    await nomeDoProjeto('Projeto Dois')
+    await act(async () => { navegarSemFoco('/projects/p-1/settings#entrega') })
+    await nomeDoProjeto('Projeto Um')
+    await waitFor(() => expect(pontos().value).toBe('100'))
+  }
+  test('controle: pontos gravados na tela anterior aparecem quando a resposta chega', async () => {
+    const user = userEvent.setup()
+    await gravarPontosESairEVoltar(user)
+    PROJETOS['p-1'] = { ...PROJETOS['p-1'], plannedPoints: 42 }
+    await act(async () => { seguras.get('PATCH /projects/p-1')!.resolve({ ...PROJETOS['p-1'] }) })
+    await esperar()
+    expect(pontos().value).toBe('42')
+  })
+  test('o que foi digitado na tela nova não é trocado pela resposta da gravação da tela anterior', async () => {
+    const user = userEvent.setup()
+    await gravarPontosESairEVoltar(user)
+    await user.clear(pontos())
+    await user.type(pontos(), '55')
+    PROJETOS['p-1'] = { ...PROJETOS['p-1'], plannedPoints: 42 }
+    await act(async () => { seguras.get('PATCH /projects/p-1')!.resolve({ ...PROJETOS['p-1'] }) })
+    await esperar()
+    expect(pontos().value).toBe('55')
   })
 })
 

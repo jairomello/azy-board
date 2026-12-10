@@ -64,6 +64,8 @@ export interface ProjectSettingsData {
 export interface SettingsProject {
   name: string
   manager?: Manager | null
+  /** O PATCH devolve só o id do gerente; o GET devolve `manager` resolvido. */
+  managerUserId?: string | null
   boardMode?: BoardMode
   isRestricted?: boolean
   isHidden?: boolean
