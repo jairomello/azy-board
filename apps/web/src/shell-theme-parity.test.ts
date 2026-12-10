@@ -112,3 +112,19 @@ describe('variantes escuras dos presets', () => {
     expect(amethyst).toContain('--shell-accent: #c6a0f5')
   })
 })
+
+// Contraste de controles nativos: sem `color-scheme`, o navegador pinta o popup de
+// `<select>` (e o calendário de `type=date`) com o esquema claro mesmo no tema escuro,
+// enquanto o texto segue o token escuro — foi o que deixou os seletores da coluna de
+// concluídas ilegíveis. Os testes abaixo travam a declaração nos dois modos.
+describe('esquema de cores dos controles nativos', () => {
+  test('o modo claro declara color-scheme light na raiz', () => {
+    const block = darkBlock(':root')
+    expect(block).toContain('color-scheme: light')
+  })
+
+  test('o modo escuro declara color-scheme dark na raiz escura', () => {
+    const block = darkBlock(':root.dark')
+    expect(block).toContain('color-scheme: dark')
+  })
+})

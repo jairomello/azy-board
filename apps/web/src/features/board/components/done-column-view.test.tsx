@@ -84,4 +84,18 @@ describe('coluna de concluídas — mais recentes no topo e período', () => {
     render(<Harness withContext={false} />)
     expect(document.querySelector('.board-done-toolbar')).toBeNull()
   })
+
+  // Regressão de contraste: o popup nativo do <select> usa o fundo do próprio
+  // controle. Com `bg-transparent` o navegador caía no branco e, no tema escuro, o
+  // texto claro ficava ilegível (ratio ~2:1). `bg-surface` mantém o controle fechado
+  // igual ao cabeçalho e dá ao popup o fundo do tema.
+  test('os seletores usam o fundo do tema para o popup nativo não cair no branco', () => {
+    render(<Harness />)
+    const selects = document.querySelectorAll<HTMLSelectElement>('.board-done-toolbar select')
+    expect(selects).toHaveLength(2)
+    for (const select of selects) {
+      expect(select.className).toContain('bg-surface')
+      expect(select.className).not.toContain('bg-transparent')
+    }
+  })
 })

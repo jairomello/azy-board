@@ -13,7 +13,11 @@ export function DoneColumnToolbar({ view, onChange }: { view: DoneColumnView; on
     '14d': t('donePeriod14d'),
     '30d': t('donePeriod30d'),
   }
-  const selectClass = 'min-w-0 bg-transparent text-[11px] text-muted-foreground hover:text-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary rounded cursor-pointer'
+  // `bg-surface` (e não `bg-transparent`): o popup nativo do <select> usa o fundo do
+  // próprio controle. Transparente fazia o navegador cair no branco padrão, e no tema
+  // escuro o texto claro ficava ilegível sobre branco. A cor é a mesma do cabeçalho,
+  // então o controle fechado continua sem fundo visível.
+  const selectClass = 'min-w-0 bg-surface text-[11px] text-muted-foreground hover:text-foreground outline-none focus-visible:ring-1 focus-visible:ring-primary rounded cursor-pointer'
   return (
     <div className="board-done-toolbar flex items-center gap-3 px-3 py-1.5 border-b border-border/70 bg-surface" data-done-order={view.order} data-done-period={view.period}>
       <label className="flex min-w-0 items-center gap-1">

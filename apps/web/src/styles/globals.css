@@ -4,6 +4,10 @@
 
 @layer base {
   :root {
+    /* Base do esquema nativo: os controles do navegador (popup de <select>,
+       calendário de <input type=date>) acompanham o tema claro por padrão e o
+       escuro em `:root.dark`. */
+    color-scheme: light;
     --background: 214 24% 95%;
     --foreground: 222 37% 15%;
     --card: 0 0% 100%;
@@ -182,6 +186,10 @@
      As cores semânticas de status e dos gráficos ficam só aqui: elas não variam
      por preset, apenas se ajustam ao fundo escuro (ver design.md, D5). */
   :root.dark {
+    /* Controles nativos (popup de <select>, calendário de <input type=date>,
+       checkboxes) acompanham o esquema do tema. Sem isto o navegador pinta o popup
+       claro enquanto o texto segue o token escuro — ilegível (ver done-column-recency). */
+    color-scheme: dark;
     --background: 187 16% 8%;
     --foreground: 190 16% 95%;
     --card: 187 14% 14%;
