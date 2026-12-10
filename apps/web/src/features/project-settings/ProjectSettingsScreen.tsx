@@ -29,7 +29,17 @@ function isSettingsSection(section: string): section is SettingsSectionName {
 // renderizados isoladamente, fora da tela.
 const SECTIONS_ALWAYS_OPEN = { openSections: new Set<string>(), onToggleSection: () => {} }
 
+/**
+ * Trocar de projeto sem sair da tela (voltar/avançar entre as configurações de dois
+ * projetos) remonta tudo: formulário, confirmações, erros e rascunhos são do projeto, e
+ * a resposta de uma gravação do projeto anterior não escreve no novo.
+ */
 export default function ProjectSettingsScreen() {
+  const { projectId } = useParams<{ projectId: string }>()
+  return <ProjectSettingsContent key={projectId} />
+}
+
+function ProjectSettingsContent() {
   const { projectId } = useParams<{ projectId: string }>(); const { t } = useTranslation(['settings', 'common'])
   const { user, ...data } = useProjectSettingsData(projectId)
   const { toast } = useToast()
@@ -38,14 +48,6 @@ export default function ProjectSettingsScreen() {
   const [pendingCollapse, setPendingCollapse] = useState<'hideModules' | 'hideEpics' | null>(null)
   const [savingCollapse, setSavingCollapse] = useState(false); const [collapseError, setCollapseError] = useState('')
   const [savingBoardMode, setSavingBoardMode] = useState(false); const [boardModeError, setBoardModeError] = useState(''); const [savingVisibility, setSavingVisibility] = useState(false); const [visibilityError, setVisibilityError] = useState(''); const [savingAdvancedChecklists, setSavingAdvancedChecklists] = useState(false); const [advancedChecklistsError, setAdvancedChecklistsError] = useState(''); const [savingPlanning, setSavingPlanning] = useState(false); const [planningError, setPlanningError] = useState('');   const [savingManager, setSavingManager] = useState(false); const [savingAppearance, setSavingAppearance] = useState(false); const [appearanceError, setAppearanceError] = useState('')
-  // Trocar de projeto (a tela não desmonta) descarta as confirmações abertas e os erros do
-  // projeto anterior antes de desenhar o novo: um "Confirmar" não pode gravar no outro projeto.
-  const [shownProjectId, setShownProjectId] = useState(projectId)
-  if (shownProjectId !== projectId) {
-    setShownProjectId(projectId)
-    setPendingBoardMode(null); setPendingCollapse(null)
-    setBoardModeError(''); setCollapseError(''); setVisibilityError(''); setAdvancedChecklistsError(''); setPlanningError(''); setAppearanceError('')
-  }
 
   // Eventos do projeto invalidam a consulta da seção de Settings afetada.
   // Seções fora de Settings (ex.: tags) são ignoradas aqui — o board cuida delas.
@@ -108,7 +110,7 @@ export default function ProjectSettingsScreen() {
   const saveVersion = async (version: ProjectVersion, changes: Partial<ProjectVersion>) => { await api.patch(`/projects/${projectId}/versions/${version.id}`, changes); await data.invalidate('versions') }
 
   if (user?.globalGroup === 'TEAM_MEMBER') return <AppShell projectId={projectId} sectionLabel={t('settings:settings')} contextLabel={t('settings:accessDenied')}><div className="max-w-xl mx-auto py-12"><div role="alert" className="rounded-xl border border-border bg-card p-6 text-center"><h2 className="text-lg font-semibold text-foreground">{t('settings:accessDenied')}</h2><p className="text-sm text-muted-foreground mt-2">{t('settings:teamMemberSettingsDenied')}</p></div></div></AppShell>
-  return <AppShell projectId={projectId} projectName={projectName} projectIcon={icon} projectColor={color} sectionLabel={t('settings:settings')} contextLabel={t('settings:projectStructure')} contentClassName="overflow-y-auto"><div className="max-w-6xl mx-auto py-6 sm:py-8"><div className="mb-7"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{projectName}</p><h2 className="text-2xl font-bold text-foreground mt-1">{t('settings:settings')}</h2><p className="text-sm text-muted-foreground mt-1">{t('settings:projectSettingsDescription')}</p></div>{/* Trocar de projeto remonta as seções: rascunhos e diálogos de um projeto não passam para outro. */}<SettingsNavigationLayout key={projectId} boardMode={boardMode} statusMappingMode={data.statusMappingMode}>
+  return <AppShell projectId={projectId} projectName={projectName} projectIcon={icon} projectColor={color} sectionLabel={t('settings:settings')} contextLabel={t('settings:projectStructure')} contentClassName="overflow-y-auto"><div className="max-w-6xl mx-auto py-6 sm:py-8"><div className="mb-7"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{projectName}</p><h2 className="text-2xl font-bold text-foreground mt-1">{t('settings:settings')}</h2><p className="text-sm text-muted-foreground mt-1">{t('settings:projectSettingsDescription')}</p></div><SettingsNavigationLayout boardMode={boardMode} statusMappingMode={data.statusMappingMode}>
     <GeneralSettingsSections boardMode={boardMode} isRestricted={isRestricted} isHidden={isHidden} advancedChecklists={advancedChecklists} startDate={startDate} plannedEndDate={plannedEndDate} plannedPoints={plannedPoints} plannedHours={plannedHours} scope={scope} icon={icon} color={color} onAppearanceChange={next => void saveAppearance(next)} savingAppearance={savingAppearance} appearanceError={appearanceError} manager={manager} managerUserId={managerUserId} members={members} isAdmin={isAdmin} {...SECTIONS_ALWAYS_OPEN} onBoardModeChange={mode => mode === 'SIMPLE' ? setPendingBoardMode(mode) : void saveBoardMode(mode)} onVisibilityChange={(field, value) => void saveVisibility(field, value)} onAdvancedChecklistsChange={value => void saveAdvancedChecklists(value)} onPlanningChange={(field, value) => void savePlanning(field, value)} onPlanningFieldChange={(field, value) => ({ startDate: data.setStartDate, plannedEndDate: data.setPlannedEndDate, plannedPoints: data.setPlannedPoints, plannedHours: data.setPlannedHours }[field])(value)} onManagerChange={data.setManagerUserId} onScopeChange={data.setScope} pendingBoardMode={pendingBoardMode} savingBoardMode={savingBoardMode} boardModeError={boardModeError} savingVisibility={savingVisibility} visibilityError={visibilityError} savingAdvancedChecklists={savingAdvancedChecklists} advancedChecklistsError={advancedChecklistsError} savingPlanning={savingPlanning} planningError={planningError} savingManager={savingManager} onConfirmBoardMode={() => void saveBoardMode('SIMPLE')} onCancelBoardMode={() => setPendingBoardMode(null)} onSaveManager={() => void saveManager()} hideModules={hideModules} hideEpics={hideEpics} onCollapseChange={requestCollapse} pendingCollapse={pendingCollapse} savingCollapse={savingCollapse} collapseError={collapseError} onConfirmCollapse={() => void confirmCollapse()} onCancelCollapse={() => setPendingCollapse(null)} />
     <OrganizationSettingsSections projectId={projectId} columns={columns} members={members} squads={squads} costCenters={costCenters} manager={manager} isAdmin={isAdmin} currentUserId={user?.id} {...SECTIONS_ALWAYS_OPEN} onCreateColumn={createColumn} onRenameColumn={renameColumn} onDeleteColumn={deleteColumn} onUpdateColumnWeight={updateColumnWeight} onUpdateColumnStatus={updateColumnStatus} statusMappingMode={data.statusMappingMode} onSaveStatusMapping={saveStatusMapping} onLoadStatusMappingConversion={loadStatusMappingConversion} onConvertStatusMapping={convertStatusMapping} onRevertStatusMapping={revertStatusMapping} onCreateSquad={createSquad} onRenameSquad={renameSquad} onDeleteSquad={deleteSquad} onAddMembers={addMembers} onEditMember={editMember} onRemoveMember={removeMember} onCreateCostCenter={createCostCenter} onEditCostCenter={editCostCenter} onDeleteCostCenter={deleteCostCenter} />    <IntegrationSettingsSections projectId={projectId} modules={modules} isAdmin={isAdmin} {...SECTIONS_ALWAYS_OPEN} />
     <DeliverySettingsSections projectId={projectId} boardMode={boardMode} modules={modules} sprints={sprints} versions={versions} isAdmin={isAdmin} {...SECTIONS_ALWAYS_OPEN} onCreateModule={createModule} onRenameModule={renameModule} onCheckDeleteModule={checkDeleteModule} onDeleteModule={deleteModule} onSaveSprint={saveSprint} onTransitionSprint={transitionSprint} onCreateVersion={createVersion} onDeleteVersion={deleteVersion} onSaveVersion={saveVersion} />

@@ -131,6 +131,14 @@ Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avan
 - **WHEN** o usuário troca de projeto na tela de configurações, ou o projeto converte para "Colunas e status" ou volta ao modo clássico
 - **THEN** rascunhos de coluna (nome da coluna nova, coluna em edição) e confirmações abertas do projeto ou do modo anterior não reaparecem nem gravam no novo, e gravações antigas que ainda chegarem não mostram aviso
 
+#### Scenario: Gravação do projeto anterior termina depois de trocar de projeto
+- **WHEN** o usuário altera o formato do board ou a visibilidade no projeto 1 e, antes de a gravação terminar, vai para as configurações do projeto 2 (por exemplo, voltar do navegador)
+- **THEN** o projeto 2 continua mostrando os próprios valores, sem o resultado nem o erro da gravação do projeto 1
+
+#### Scenario: Projeto ainda carregando
+- **WHEN** as configurações de um projeto abrem e os dados do projeto ainda não chegaram
+- **THEN** os campos não mostram valores de outro projeto e não são editáveis, e passar por um campo não grava nada
+
 #### Scenario: Servidor muda com o editor fora da tela
 - **WHEN** no modo mapeado o mapeamento muda no servidor (gravação concluída ou outra pessoa) enquanto o usuário está em outro grupo
 - **THEN** ao voltar a Fluxo de trabalho o editor mostra o mapeamento do servidor, e a próxima gravação parte dele, sem desfazer a mudança

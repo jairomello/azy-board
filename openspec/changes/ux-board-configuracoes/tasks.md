@@ -46,12 +46,18 @@
 
 - [x] 6.1 A sessão do editor "Colunas e status" (mapeamento na tela, fila de gravações, aviso de salvo, desfazer, erro e rascunhos) sai do editor para `useColumnStatusSession`, mantida por `OrganizationSettingsSections`: a gravação em andamento e o erro sobrevivem a sair do grupo e voltar.
 - [x] 6.2 A sessão e a coluna clássica em edição zeram quando o modo de colunas muda (converter ou voltar ao clássico); gravações da sessão anterior que ainda chegarem são descartadas.
-- [x] 6.3 Trocar de projeto remonta as seções (`key` do projeto): rascunhos e diálogos de um projeto não passam para outro.
+- [x] 6.3 Trocar de projeto remonta as seções: rascunhos e diálogos de um projeto não passam para outro (a partir da seção 8, a tela inteira remonta).
 - [x] 6.4 `useSettingsViewLeave` devolve `markView`; a confirmação de excluir módulo, que só abre depois da checagem na API, não abre se o grupo mudou.
 - [x] 6.5 Testes de tela (`project-settings-grupos-sessao.test.tsx`) para cada derrubada, com prova de mutação: as seis mutações reprovam.
 
 ## 7. Terceira refutação (sessão acompanha o servidor)
 
 - [x] 7.1 `useColumnStatusSession` recebe as colunas e concilia o mapeamento com o servidor mesmo com o editor fora da tela; a tela nunca fica sem mapeamento e o `reset` volta ao servidor atual (o carregamento LEGACY → MAPPED não quebra "Tornar padrão" nem faz a fila desfazer gravações).
-- [x] 7.2 Trocar de projeto descarta, antes de desenhar o novo, as confirmações abertas (formato do board, recolher módulos/épicos) e os erros do projeto anterior.
+- [x] 7.2 Trocar de projeto descarta as confirmações abertas (formato do board, recolher módulos/épicos) e os erros do projeto anterior (depois coberto pela remontagem da seção 8).
 - [x] 7.3 Testes de tela (`project-settings-grupos-servidor.test.tsx`) para cada derrubada, com controles; prova de mutação: as mutações das seções 6 e 7 reprovam.
+
+## 8. Quarta refutação (troca de projeto sem sair da tela)
+
+- [x] 8.1 A tela de configurações remonta por projeto (`key` do projeto em volta do conteúdo): formulário, confirmações, erros, rascunhos e sessão do editor são do projeto, e gravações do projeto anterior não escrevem no novo (substitui o `key` no layout e a limpeza durante o render da seção 6/7).
+- [x] 8.2 `useProjectSettingsData` só concede edição depois de semear o formulário com os dados do projeto: enquanto carrega, nada é editável nem gravado ao perder o foco.
+- [x] 8.3 Testes de tela com o hook de dados real (`project-settings-troca-projeto.test.tsx`), com controles; prova de mutação: as duas mutações reprovam.

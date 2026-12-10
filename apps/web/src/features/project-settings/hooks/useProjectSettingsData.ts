@@ -55,7 +55,7 @@ export function useProjectSettingsData(projectId: string | undefined) {
 
   // Quem administra o projeto é quem pode ver a grade de adição de membros.
   const currentMember = (membersQuery.data ?? []).find(member => member.userId === user?.id)
-  const isAdmin = canAccessProjectSettings(user?.globalGroup) && (currentMember?.role === 'ADMIN' || ['MANAGER', 'ADMIN', 'ROOT'].includes(user?.globalGroup ?? ''))
+  const canAdminister = canAccessProjectSettings(user?.globalGroup) && (currentMember?.role === 'ADMIN' || ['MANAGER', 'ADMIN', 'ROOT'].includes(user?.globalGroup ?? ''))
 
   const columns = columnsQuery.data ?? []
   const members = membersQuery.data ?? []
@@ -69,10 +69,12 @@ export function useProjectSettingsData(projectId: string | undefined) {
   // partir da consulta `project` (o estado remoto permanece no cache).
   const [data, setData] = useState<ProjectSettingsData>(EMPTY_PROJECT)
   const seededForProject = useRef<string | null>(null)
+  const [seededFor, setSeededFor] = useState<string | null>(null)
   useEffect(() => {
     const project = projectQuery.data
     if (!project || !projectId || seededForProject.current === projectId) return
     seededForProject.current = projectId
+    setSeededFor(projectId)
     setData({
       projectName: project.name,
       manager: project.manager ?? null,
@@ -92,6 +94,9 @@ export function useProjectSettingsData(projectId: string | undefined) {
       color: project.color ?? null,
     })
   }, [projectQuery.data, projectId])
+  // Só edita depois de o formulário ter os dados deste projeto: enquanto carrega, os
+  // campos estão vazios e um campo que grava ao perder o foco gravaria vazio.
+  const isAdmin = canAdminister && seededFor === projectId
 
   // Padrão reconciliado: mutações pedem a invalidação da(s) seção(ões) afetada(s)
   // após o sucesso; o cache nunca é editado antes da resposta.
