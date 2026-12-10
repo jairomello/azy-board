@@ -90,6 +90,8 @@ A data de conclusão é gravada quando o card entra no status **Concluída**, po
 
 Épicos e itens com filhos não podem ser arrastados.
 
+Esses cards não arrastáveis aparecem **atenuados** no quadro: o card inteiro — título, chips e barras — fica com 70% de opacidade, o que dá o aspecto de texto cinza. É só uma indicação visual de que aquele card não é operacional (o status dele vem dos filhos); clicar continua abrindo a janela do item normalmente. Cards **cancelados** aparecem ainda mais discretos (60%), e os **arquivados**, na relação de arquivados, a 40%.
+
 ## Mover histórias folha no modo de cards
 
 Histórias sem tasks podem participar diretamente do fluxo quando a exibição está em **Histórias como cards**. Quando ainda não possuem coluna, são exibidas na primeira coluna. O primeiro movimento explícito salva sua coluna e seu status. Na visualização **Board**, histórias funcionam como agrupadores e não são arrastadas entre colunas.
@@ -150,5 +152,9 @@ Na mesma coluna, a sequência visível é convertida em posições numéricas. C
 ### Data de conclusão
 
 O campo `completedAt` do item é mantido por trigger no banco (SQLite e PostgreSQL), não pelo código de cada rota, para que toda escrita de status o atualize. A API o devolve nos itens e aceita `completedAt` na projeção `fields` de `list_tasks`. A coluna de concluídas ordena e recorta no navegador; a posição salva dos cards não muda.
+
+### Atenuação de card não arrastável
+
+O card raiz recebe `opacity-70` quando `isLeaf` é falso; `isLeaf` é derivado de `parentId` (um item é folha se nenhum outro item aponta para ele como pai). Cancelado e arquivado somam `opacity-60` e `opacity-40` pela mesma classe de status. Não existe atenuação por status de fluxo (`NOT_STARTED`, `IN_PROGRESS` etc.) nem por sprint.
 
 </details>
