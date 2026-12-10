@@ -28,3 +28,10 @@
 - [x] 3.6 Contagem da busca com plural do i18n (`settingsSearchCount_one`/`_other`) em pt-BR, en e es.
 - [x] 3.7 `project-settings-navegacao.test.tsx` com `setDefaultTimeout(20000)` e `asyncUtilTimeout` de 5 s, como os outros testes de tela inteira.
 - [x] 3.8 Testes novos para cada correção, reprovando antes da correção, e prova de mutação com todas as mutações reprovadas; roteiros no navegador real (voltar/avançar com campo focado, diálogo aberto, foco ao voltar ao grupo, faixa em 390 px).
+
+## 4. Encaixe com o mapeamento de status (#35/#36)
+
+- [x] 4.1 No modo mapeado, a seção de colunas aparece como "Colunas e status" na navegação, no card e na busca, com descrição própria; palavras-chave "mapeamento", "clássico" e "conversão" em pt-BR, en e es.
+- [x] 4.2 O editor "Colunas e status" (`ColumnStatusBoard`) carrega sob demanda, fora do chunk `SettingsPage`, que volta a caber no teto de 17,09 KB sem subir o limite.
+- [x] 4.3 Testes do modo mapeado e do clássico esperam o editor carregado (não dependem da ordem de execução).
+

@@ -5,11 +5,12 @@ import { SettingsSection, useSettingsViewLeave } from './SettingsSection'
 import type { Column, CostCenter, Manager, Member, MemberBatchEntry, MemberBatchResult, Squad } from '../model/types'
 import { columnStatuses, resolveColumnProgressWeights, type ColumnBaseStatus, type StatusMappingMode } from '@azy-board/domain'
 import { ColumnWeightControl } from './ColumnWeightControl'
-import { ColumnStatusBoard } from './ColumnStatusBoard'
 import { LegacyMappingNotice } from './LegacyMappingNotice'
 import type { StatusMappingConversion, StatusMappingEntry } from './statusMappingText'
 
 // Conversão do modo clássico só abre por clique do admin: fica fora do chunk SettingsPage.
+// Editor do modo mapeado: só carrega quando o projeto usa o mapeamento de status.
+const ColumnStatusBoard = lazy(async () => ({ default: (await import('./ColumnStatusBoard')).ColumnStatusBoard }))
 const LegacyConversionDialog = lazy(async () => ({ default: (await import('./LegacyConversionDialog')).LegacyConversionDialog }))
 
 // Diálogo de membro só abre por clique (Adicionar/Editar): fica fora do chunk
@@ -64,7 +65,7 @@ export function OrganizationSettingsSections(props: Props) {
   return <>
     <SettingsSection id="columns" title={mapped ? t('settings:columnsAndStatuses') : t('settings:columns')} {...section('columns')}>
       {mapped ? (<>
-        <ColumnStatusBoard
+        <Suspense fallback={<div data-column-status-board-loading className="h-24 animate-pulse rounded-lg bg-muted" aria-hidden />}><ColumnStatusBoard
           columns={props.columns}
           isAdmin={props.isAdmin}
           derivedWeights={derivedWeights}
@@ -73,7 +74,7 @@ export function OrganizationSettingsSections(props: Props) {
           onRenameColumn={props.onRenameColumn}
           onRequestDeleteColumn={column => { setDeleteColumn(column); setMoveTo(props.columns.find(item => item.id !== column.id)?.id ?? '') }}
           onUpdateColumnWeight={props.onUpdateColumnWeight}
-        />
+        /></Suspense>
         {props.isAdmin && props.onRevertStatusMapping && (
           <div className="mt-3 flex justify-end">
             <button type="button" data-status-mapping-revert onClick={() => setReverting(true)} className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{t('settings:statusMappingRevert')}</button>

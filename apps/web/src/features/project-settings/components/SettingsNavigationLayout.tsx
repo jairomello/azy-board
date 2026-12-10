@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { CalendarRange, Plug, Search, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
-import type { BoardMode } from '@azy-board/domain'
+import type { BoardMode, StatusMappingMode } from '@azy-board/domain'
 import { SettingsSectionSlotsContext, SettingsViewLeaveContext, type SettingsViewLeaveSubscribe } from './SettingsSection'
 import {
   SETTINGS_GROUPS,
@@ -75,6 +75,8 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 
 interface Props {
   boardMode: BoardMode
+  /** Modo mapeado (#35): a seção de colunas vira o editor "Colunas e status". */
+  statusMappingMode?: StatusMappingMode
   /** Blocos de seções (`*SettingsSections`): o conteúdo vai por portal para os cards. */
   children: ReactNode
 }
@@ -84,7 +86,7 @@ interface Props {
  * horizontal rolável abaixo de `md`), busca, grupo ativo no hash da URL e seções
  * abertas em cards. Não conhece ações nem dados das seções.
  */
-export function SettingsNavigationLayout({ boardMode, children }: Props) {
+export function SettingsNavigationLayout({ boardMode, statusMappingMode, children }: Props) {
   const { t } = useTranslation(['settings', 'common'])
   const location = useLocation()
   const activeGroup = settingsGroupFromHash(location.hash)
@@ -136,7 +138,9 @@ export function SettingsNavigationLayout({ boardMode, children }: Props) {
     visibility: { title: t('settings:projectVisibility'), description: t('settings:settingsSectionVisibilityDescription'), keywords: t('settings:settingsSectionVisibilityKeywords') },
     manager: { title: t('settings:projectManager'), description: t('settings:settingsSectionManagerDescription'), keywords: t('settings:settingsSectionManagerKeywords') },
     'members-squads': { title: t('settings:membersAndSquads'), description: t('settings:settingsSectionMembersDescription'), keywords: t('settings:settingsSectionMembersKeywords') },
-    columns: { title: t('settings:columns'), description: t('settings:settingsSectionColumnsDescription'), keywords: t('settings:settingsSectionColumnsKeywords') },
+    columns: statusMappingMode === 'MAPPED'
+      ? { title: t('settings:columnsAndStatuses'), description: t('settings:settingsSectionColumnsMappedDescription'), keywords: t('settings:settingsSectionColumnsKeywords') }
+      : { title: t('settings:columns'), description: t('settings:settingsSectionColumnsDescription'), keywords: t('settings:settingsSectionColumnsKeywords') },
     checklists: { title: t('settings:advancedChecklists'), description: t('settings:settingsSectionChecklistsDescription'), keywords: t('settings:settingsSectionChecklistsKeywords') },
     planning: { title: t('settings:planning'), description: t('settings:settingsSectionPlanningDescription'), keywords: t('settings:settingsSectionPlanningKeywords') },
     modules: { title: t('settings:modules'), description: t('settings:settingsSectionModulesDescription'), keywords: t('settings:settingsSectionModulesKeywords') },

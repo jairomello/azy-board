@@ -31,6 +31,11 @@ A página de configurações do projeto SHALL ter uma navegação com cinco grup
 - **WHEN** o projeto está em modo `HIERARCHICAL` com a opção de não exibir módulos ligada
 - **THEN** a seção Módulos continua no grupo Planejamento e entrega, logo após Planejamento
 
+#### Scenario: Seção de colunas no modo mapeado
+- **WHEN** o projeto usa o mapeamento de status por coluna (modo mapeado)
+- **THEN** a seção do grupo Fluxo de trabalho se chama "Colunas e status", na navegação, no card e na busca, com a descrição do mapeamento, e traz o editor de colunas e status
+- **AND** a busca por "mapeamento" ou "conversão" encontra essa seção nos dois modos
+
 ### Requirement: Seções abertas do grupo escolhido
 O grupo escolhido SHALL ser exibido com título e descrição, e cada seção dele SHALL aparecer aberta, como card com título e descrição, sem controle de expandir ou recolher. Sob o grupo ativo, a navegação SHALL oferecer um link para cada seção do grupo, que rola até a seção e põe o foco nela sem trocar de grupo.
 

@@ -704,3 +704,37 @@ describe('Configurações do projeto — faixa de grupos mostra o grupo ativo (P
     ])
   })
 })
+
+describe('Configurações do projeto — seção de colunas com o mapeamento de status (P9 sobre #35/#36)', () => {
+  test('no modo mapeado a seção se chama "Colunas e status", com descrição do mapeamento, e traz o editor', async () => {
+    renderTela({ statusMappingMode: 'MAPPED', columns: [{ id: 'c1', name: 'A Fazer', baseStatus: 'NOT_STARTED', position: 0, progressWeight: 0, progressWeightOverride: null, statuses: [] }] }, '/projects/p-1/settings#fluxo')
+    expect(secoesVisiveis()).toEqual(['Colunas e status', 'Checklists detalhados'])
+    const regiao = screen.getByRole('region', { name: 'Colunas e status' })
+    expect(within(regiao).getByText('Etapas do board, status que cada uma recebe e peso no progresso.')).toBeInTheDocument()
+    expect(await within(regiao).findByText('A Fazer')).toBeInTheDocument()
+    expect(within(navegacao()).getByRole('button', { name: 'Colunas e status' })).toBeInTheDocument()
+  })
+
+  test('no modo clássico a seção continua "Colunas", com a descrição do status base', () => {
+    renderTela({ statusMappingMode: 'LEGACY' }, '/projects/p-1/settings#fluxo')
+    expect(secoesVisiveis()).toEqual(['Colunas', 'Checklists detalhados'])
+    expect(within(screen.getByRole('region', { name: 'Colunas' })).getByText(DESCRICOES['Colunas']!)).toBeInTheDocument()
+  })
+
+  test('a busca acha a seção por "mapeamento" e por "conversão" nos dois modos', async () => {
+    const user = userEvent.setup()
+    renderTela({ statusMappingMode: 'LEGACY' })
+    await user.type(busca(), 'mapeamento')
+    expect(secoesVisiveis()).toEqual(['Colunas'])
+    await user.clear(busca())
+    await user.type(busca(), 'conversao')
+    expect(secoesVisiveis()).toEqual(['Colunas'])
+  })
+
+  test('a busca no modo mapeado devolve "Colunas e status"', async () => {
+    const user = userEvent.setup()
+    renderTela({ statusMappingMode: 'MAPPED', columns: [{ id: 'c1', name: 'A Fazer', baseStatus: 'NOT_STARTED', position: 0, progressWeight: 0, progressWeightOverride: null, statuses: [] }] })
+    await user.type(busca(), 'mapeamento')
+    expect(secoesVisiveis()).toEqual(['Colunas e status'])
+  })
+})
