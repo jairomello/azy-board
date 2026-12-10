@@ -59,5 +59,12 @@
 ## 8. Quarta refutação (troca de projeto sem sair da tela)
 
 - [x] 8.1 A tela de configurações remonta por projeto (`key` do projeto em volta do conteúdo): formulário, confirmações, erros, rascunhos e sessão do editor são do projeto, e gravações do projeto anterior não escrevem no novo (substitui o `key` no layout e a limpeza durante o render da seção 6/7).
-- [x] 8.2 `useProjectSettingsData` só concede edição depois de semear o formulário com os dados do projeto: enquanto carrega, nada é editável nem gravado ao perder o foco.
+- [x] 8.2 Enquanto o formulário do projeto não tem os dados dele, nada grava a partir dele (primeira versão prendia `isAdmin`; trocada na seção 9).
 - [x] 8.3 Testes de tela com o hook de dados real (`project-settings-troca-projeto.test.tsx`), com controles; prova de mutação: as duas mutações reprovam.
+
+## 9. Quinta refutação (carregamento do projeto)
+
+- [x] 9.1 `isAdmin` volta a ser só a permissão: se a consulta do projeto falha ou demora, o admin continua editando colunas, membros e demais seções, e não lê "Somente administradores".
+- [x] 9.2 `useProjectSettingsData` expõe `formReady`; as gravações que partem do formulário do projeto (formato, visibilidade, checklists, recolher, planejamento, gerente, aparência) só saem com ele pronto.
+- [x] 9.3 O formulário acompanha o servidor nos campos não editados localmente (resposta de gravação de uma tela já desmontada, mudança de outra pessoa); os editados ficam.
+- [x] 9.4 Testes com o hook de dados real (`project-settings-carregamento.test.tsx`), com controles; prova de mutação: as quatro mutações reprovam.

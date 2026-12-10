@@ -136,8 +136,12 @@ Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avan
 - **THEN** o projeto 2 continua mostrando os próprios valores, sem o resultado nem o erro da gravação do projeto 1
 
 #### Scenario: Projeto ainda carregando
-- **WHEN** as configurações de um projeto abrem e os dados do projeto ainda não chegaram
-- **THEN** os campos não mostram valores de outro projeto e não são editáveis, e passar por um campo não grava nada
+- **WHEN** as configurações de um projeto abrem e os dados do projeto ainda não chegaram (ou a consulta falhou)
+- **THEN** os campos não mostram valores de outro projeto, passar por um campo ou acionar um controle do projeto não grava nada, e o admin continua editando as seções com dados próprios (colunas, membros) sem ser informado de que só administradores alteram
+
+#### Scenario: Gravação termina depois de sair e voltar ao projeto
+- **WHEN** o usuário muda o formato do board no projeto 1, vai ao projeto 2 e volta ao projeto 1 antes de a gravação terminar
+- **THEN** ao terminar, o projeto 1 mostra o valor gravado no servidor
 
 #### Scenario: Servidor muda com o editor fora da tela
 - **WHEN** no modo mapeado o mapeamento muda no servidor (gravação concluída ou outra pessoa) enquanto o usuário está em outro grupo

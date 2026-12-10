@@ -33,6 +33,29 @@ const EMPTY_PROJECT: ProjectSettingsData = {
   plannedPoints: '', plannedHours: '', scope: '', icon: null, color: null,
 }
 
+function formFromProject(project: SettingsProject): ProjectSettingsData {
+  return {
+    projectName: project.name,
+    manager: project.manager ?? null,
+    managerUserId: project.manager?.id ?? '',
+    boardMode: project.boardMode ?? 'HIERARCHICAL',
+    isRestricted: Boolean(project.isRestricted),
+    isHidden: Boolean(project.isHidden),
+    advancedChecklists: Boolean(project.advancedChecklists),
+    hideModules: Boolean(project.hideModules),
+    hideEpics: Boolean(project.hideEpics),
+    startDate: project.startDate ?? '',
+    plannedEndDate: project.plannedEndDate ?? '',
+    plannedPoints: project.plannedPoints != null ? String(project.plannedPoints) : '',
+    plannedHours: project.plannedHours != null ? String(project.plannedHours) : '',
+    scope: project.scope ?? '',
+    icon: project.icon ?? null,
+    color: project.color ?? null,
+  }
+}
+
+const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+
 // Cada seção é uma consulta da camada de cache única, com chave por
 // identidade/projeto/seção e AbortSignal. Os estados de formulário do General
 // são de UI e são semeados a partir da consulta `project`.
@@ -55,7 +78,7 @@ export function useProjectSettingsData(projectId: string | undefined) {
 
   // Quem administra o projeto é quem pode ver a grade de adição de membros.
   const currentMember = (membersQuery.data ?? []).find(member => member.userId === user?.id)
-  const canAdminister = canAccessProjectSettings(user?.globalGroup) && (currentMember?.role === 'ADMIN' || ['MANAGER', 'ADMIN', 'ROOT'].includes(user?.globalGroup ?? ''))
+  const isAdmin = canAccessProjectSettings(user?.globalGroup) && (currentMember?.role === 'ADMIN' || ['MANAGER', 'ADMIN', 'ROOT'].includes(user?.globalGroup ?? ''))
 
   const columns = columnsQuery.data ?? []
   const members = membersQuery.data ?? []
@@ -65,38 +88,31 @@ export function useProjectSettingsData(projectId: string | undefined) {
   const costCenters = costCentersQuery.data ?? []
   const sprints = sprintsQuery.data ?? []
 
-  // Estado de UI do formulário do General, semeadado uma vez por projeto a
-  // partir da consulta `project` (o estado remoto permanece no cache).
+  // Estado de UI do formulário do General, semeado a partir da consulta `project` (o
+  // estado remoto permanece no cache). Depois de semeado, quando o servidor muda (resposta
+  // de uma gravação, inclusive de uma tela já desmontada, ou mudança de outra pessoa), os
+  // campos que não foram editados aqui acompanham o servidor; os editados ficam.
   const [data, setData] = useState<ProjectSettingsData>(EMPTY_PROJECT)
-  const seededForProject = useRef<string | null>(null)
+  const seededFrom = useRef<{ projectId: string; form: ProjectSettingsData } | null>(null)
   const [seededFor, setSeededFor] = useState<string | null>(null)
   useEffect(() => {
     const project = projectQuery.data
-    if (!project || !projectId || seededForProject.current === projectId) return
-    seededForProject.current = projectId
-    setSeededFor(projectId)
-    setData({
-      projectName: project.name,
-      manager: project.manager ?? null,
-      managerUserId: project.manager?.id ?? '',
-      boardMode: project.boardMode ?? 'HIERARCHICAL',
-      isRestricted: Boolean(project.isRestricted),
-      isHidden: Boolean(project.isHidden),
-      advancedChecklists: Boolean(project.advancedChecklists),
-      hideModules: Boolean(project.hideModules),
-      hideEpics: Boolean(project.hideEpics),
-      startDate: project.startDate ?? '',
-      plannedEndDate: project.plannedEndDate ?? '',
-      plannedPoints: project.plannedPoints != null ? String(project.plannedPoints) : '',
-      plannedHours: project.plannedHours != null ? String(project.plannedHours) : '',
-      scope: project.scope ?? '',
-      icon: project.icon ?? null,
-      color: project.color ?? null,
+    if (!project || !projectId) return
+    const next = formFromProject(project)
+    const previous = seededFrom.current?.projectId === projectId ? seededFrom.current.form : null
+    seededFrom.current = { projectId, form: next }
+    if (!previous) { setData(next); setSeededFor(projectId); return }
+    setData(current => {
+      let merged = current
+      for (const field of Object.keys(next) as Array<keyof ProjectSettingsData>) {
+        if (sameValue(current[field], previous[field]) && !sameValue(current[field], next[field])) merged = { ...merged, [field]: next[field] }
+      }
+      return merged
     })
   }, [projectQuery.data, projectId])
-  // Só edita depois de o formulário ter os dados deste projeto: enquanto carrega, os
-  // campos estão vazios e um campo que grava ao perder o foco gravaria vazio.
-  const isAdmin = canAdminister && seededFor === projectId
+  // Formulário com os dados deste projeto. Enquanto carrega (ou se a consulta falhar), os
+  // campos estão vazios: quem grava a partir dele espera este sinal.
+  const formReady = seededFor === projectId
 
   // Padrão reconciliado: mutações pedem a invalidação da(s) seção(ões) afetada(s)
   // após o sucesso; o cache nunca é editado antes da resposta.
@@ -145,6 +161,6 @@ export function useProjectSettingsData(projectId: string | undefined) {
     // Lido direto da consulta: o modo não é editável nas Settings.
     statusMappingMode: projectQuery.data?.statusMappingMode ?? 'LEGACY',
     invalidate, invalidateAll, applyProject,
-    currentMember, isAdmin,
+    currentMember, isAdmin, formReady,
   }
 }
