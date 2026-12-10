@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test as bunTest } from 'bun:test'
 import type { Pool } from 'pg'
 import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
@@ -18,6 +18,15 @@ import type { ProjectRecord, StructureDuplicationPolicy } from '../../persistenc
 
 const PG_URL = process.env.TEST_PG_URL ?? 'postgresql://postgres:postgres@localhost:5432/azyboard_parity'
 const runPostgres = await shouldRunPostgresTests(PG_URL)
+
+// Cada teste de paridade recria o schema completo nos dois adapters (DROP SCHEMA +
+// todas as migrations), que leva ~2s em repouso e estoura o timeout padrão de 5s do
+// Bun quando a suíte completa roda sob carga. O teste abortado deixa queries órfãs
+// abertas e o DROP SCHEMA do teste seguinte morre em deadlock (40P01/42P01) — falha
+// em cascata que não existe no CI, onde os jobs rodam arquivos PG isolados.
+// Integração com banco não cabe no orçamento de 5s do unit test.
+const PG_PARITY_TIMEOUT_MS = 60_000
+const test = (name: string, fn: () => Promise<void> | void, timeout: number = PG_PARITY_TIMEOUT_MS) => bunTest(name, fn, timeout)
 
 function makeContext(tenantId: string): PersistenceContext {
   return { tenantId, actorUserId: 'user-1', actorKind: 'USER', globalGroup: 'ADMIN' }
