@@ -27,6 +27,15 @@ interface Props {
   onRenameColumn: (id: string, name: string) => Promise<void>
   onRequestDeleteColumn: (column: Column) => void
   onUpdateColumnWeight: (id: string, weight: number | null) => Promise<void>
+  /**
+   * Rascunhos mantidos por quem continua montado (Configurações em grupos, P9): o
+   * editor sai da tela ao trocar de grupo e, sem isto, perderia a coluna em edição
+   * e o nome da coluna nova. Sem as props, o estado fica local.
+   */
+  editing?: { id: string; name: string } | null
+  onEditingChange?: (editing: { id: string; name: string } | null) => void
+  newName?: string
+  onNewNameChange?: (name: string) => void
 }
 
 interface DragData { container: string; status?: ColumnBaseStatus }
@@ -113,7 +122,7 @@ function StatusContainer({ id, statuses, editable, highlighted, t, onMakeDefault
  * vivo e não bloqueiam. As operações de coluna (criar, renomear, excluir, peso) também
  * gravam na hora, então não há rascunho que se perca ao sair da tela.
  */
-export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, onCreateColumn, onRenameColumn, onRequestDeleteColumn, onUpdateColumnWeight }: Props) {
+export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, onCreateColumn, onRenameColumn, onRequestDeleteColumn, onUpdateColumnWeight, ...drafts }: Props) {
   const { t } = useTranslation(['settings', 'common'])
   const ordered = useMemo(() => orderMappableColumns(columns), [columns])
   const server = useMemo(() => draftFrom(ordered.map(column => ({ id: column.id, statuses: columnStatuses(column) }))), [ordered])
@@ -131,8 +140,12 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, on
   const pendingRef = useRef(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
-  const [newName, setNewName] = useState('')
+  const [localEditing, setLocalEditing] = useState<{ id: string; name: string } | null>(null)
+  const [localNewName, setLocalNewName] = useState('')
+  const editing = drafts.onEditingChange ? (drafts.editing ?? null) : localEditing
+  const setEditing = drafts.onEditingChange ?? setLocalEditing
+  const newName = drafts.onNewNameChange ? (drafts.newName ?? '') : localNewName
+  const setNewName = drafts.onNewNameChange ?? setLocalNewName
 
   // Colunas mudaram no servidor: sem gravação pendente, a tela acompanha; com gravação
   // pendente, concilia (coluna excluída libera os status, coluna nova entra).

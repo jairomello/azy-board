@@ -35,3 +35,9 @@
 - [x] 4.2 O editor "Colunas e status" (`ColumnStatusBoard`) carrega sob demanda, fora do chunk `SettingsPage`, que volta a caber no teto de 17,09 KB sem subir o limite.
 - [x] 4.3 Testes do modo mapeado e do clássico esperam o editor carregado (não dependem da ordem de execução).
 
+
+## 5. Refutação depois do rebase sobre o mapeamento de status
+
+- [x] 5.1 Os diálogos "Converter para colunas e status" e "Voltar ao modo clássico" fecham como cancelados ao trocar de grupo por qualquer caminho (`useSettingsViewLeave`); um "Confirmar" que sobrasse sobre outro grupo revertia o projeto.
+- [x] 5.2 Rascunhos do editor "Colunas e status" (nome da coluna nova e coluna em edição) ficam em `OrganizationSettingsSections`, como os da lista clássica, e sobrevivem a sair do grupo e voltar.
+- [x] 5.3 Testes de tela para cada correção (diálogos de conversão e de revert, revert não gravado, rascunho e edição no modo mapeado, controle no clássico), com prova de mutação: todas as mutações reprovam.

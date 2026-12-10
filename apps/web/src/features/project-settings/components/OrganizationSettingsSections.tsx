@@ -50,7 +50,7 @@ export function OrganizationSettingsSections(props: Props) {
   const section = (id: string) => ({ isOpen: props.openSections.has(id), onToggle: props.onToggleSection })
   const submit = (callback: () => Promise<void>) => (event: FormEvent) => { event.preventDefault(); void callback() }
   // Trocar de grupo fecha os diálogos abertos a partir destas seções como cancelados.
-  useSettingsViewLeave(() => { setDeleteColumn(null); setDeleteSquad(null); setRemoveMember(null); setMemberDialog(null); setStructure(false) })
+  useSettingsViewLeave(() => { setDeleteColumn(null); setDeleteSquad(null); setRemoveMember(null); setMemberDialog(null); setStructure(false); setConverting(false); setReverting(false) })
   // Pesos derivados (sem override) servem de sugestão e de destino da ação de restaurar.
   const derivedWeights = useMemo(() => resolveColumnProgressWeights(props.columns.map(column => ({
     id: column.id, baseStatus: column.baseStatus, position: column.position, progressWeight: null, statuses: column.statuses ?? null,
@@ -60,6 +60,9 @@ export function OrganizationSettingsSections(props: Props) {
   const mapped = props.statusMappingMode === 'MAPPED' && !!props.onSaveStatusMapping
   const [converting, setConverting] = useState(false)
   const [reverting, setReverting] = useState(false)
+  // Rascunhos do editor mapeado ficam aqui, como os da lista clássica, para sobreviver à troca de grupo.
+  const [mappedEditing, setMappedEditing] = useState<{ id: string; name: string } | null>(null)
+  const [mappedNewName, setMappedNewName] = useState('')
   const canConvert = props.isAdmin && !!props.onLoadStatusMappingConversion && !!props.onConvertStatusMapping
 
   return <>
@@ -74,6 +77,10 @@ export function OrganizationSettingsSections(props: Props) {
           onRenameColumn={props.onRenameColumn}
           onRequestDeleteColumn={column => { setDeleteColumn(column); setMoveTo(props.columns.find(item => item.id !== column.id)?.id ?? '') }}
           onUpdateColumnWeight={props.onUpdateColumnWeight}
+          editing={mappedEditing}
+          onEditingChange={setMappedEditing}
+          newName={mappedNewName}
+          onNewNameChange={setMappedNewName}
         /></Suspense>
         {props.isAdmin && props.onRevertStatusMapping && (
           <div className="mt-3 flex justify-end">

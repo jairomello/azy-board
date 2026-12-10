@@ -45,7 +45,7 @@ mockModule('../../lib/api', () => ({
   ApiError: ErroDaApi,
   isAbortError: () => false,
   api: {
-    get: async (caminho: string) => caminho.includes('/items') ? { data: [] } : { enabled: true, configured: false, url: null, moduleId: null, parentItemId: null, defaultType: 'TASK', messages: [] },
+    get: async (caminho: string) => caminho.includes('/conversion') ? { mapping: [{ columnId: 'c1', statuses: ['NOT_STARTED'] }], duplicates: [], warnings: [], alertedCount: 0 } : caminho.includes('/items') ? { data: [] } : { enabled: true, configured: false, url: null, moduleId: null, parentItemId: null, defaultType: 'TASK', messages: [] },
     post: (caminho: string, corpo: unknown) => registrar('POST', caminho, corpo),
     put: (caminho: string, corpo: unknown) => registrar('PUT', caminho, corpo),
     patch: (caminho: string, corpo: unknown) => registrar('PATCH', caminho, corpo),
@@ -736,5 +736,86 @@ describe('Configurações do projeto — seção de colunas com o mapeamento de 
     renderTela({ statusMappingMode: 'MAPPED', columns: [{ id: 'c1', name: 'A Fazer', baseStatus: 'NOT_STARTED', position: 0, progressWeight: 0, progressWeightOverride: null, statuses: [] }] })
     await user.type(busca(), 'mapeamento')
     expect(secoesVisiveis()).toEqual(['Colunas e status'])
+  })
+})
+
+const MAPEADO = { statusMappingMode: 'MAPPED', columns: [
+  { id: 'c1', name: 'A Fazer', baseStatus: 'NOT_STARTED', position: 0, progressWeight: 0, progressWeightOverride: null, statuses: ['NOT_STARTED'] },
+  { id: 'c2', name: 'Feito', baseStatus: 'DONE', position: 1, progressWeight: 100, progressWeightOverride: null, statuses: ['DONE'] },
+] }
+
+describe('Configurações do projeto — diálogos do mapeamento de status e troca de grupo (P9, refutação)', () => {
+  test('"Voltar ao modo clássico?" aberto: trocar o hash fecha como cancelado', async () => {
+    const user = userEvent.setup()
+    renderTela(MAPEADO, '/projects/p-1/settings#fluxo')
+    const regiao = screen.getByRole('region', { name: 'Colunas e status' })
+    await user.click(within(regiao).getByRole('button', { name: 'Voltar ao modo clássico' }))
+    expect(screen.getByText('Voltar ao modo clássico?')).toBeInTheDocument()
+
+    await navegar('#geral')
+    expect(hashAtual()).toBe('#geral')
+    expect(screen.queryAllByText('Voltar ao modo clássico?').length).toBe(0)
+  })
+
+  test('o diálogo de revert não sobra sobre o grupo Geral: nada é revertido', async () => {
+    const user = userEvent.setup()
+    renderTela(MAPEADO, '/projects/p-1/settings#fluxo')
+    await user.click(within(screen.getByRole('region', { name: 'Colunas e status' })).getByRole('button', { name: 'Voltar ao modo clássico' }))
+    await navegar('#geral')
+    expect(secoesVisiveis()).toEqual(['Formato do board', 'Aparência', 'Visibilidade do projeto'])
+    const confirmar = screen.queryAllByRole('button', { name: 'Confirmar' })
+    if (confirmar[0]) await user.click(confirmar[0])
+    expect(mutacoes()).toEqual([])
+  })
+
+  test('conversão para "Colunas e status" aberta: voltar fecha como cancelado', async () => {
+    const user = userEvent.setup()
+    renderTela({ statusMappingMode: 'LEGACY' }, '/projects/p-1/settings#pessoas')
+    await user.click(linkDoGrupo('Fluxo de trabalho'))
+    await user.click(within(screen.getByRole('region', { name: 'Colunas' })).getByRole('button', { name: 'Converter para colunas e status' }))
+    await waitFor(() => expect(document.querySelector('[data-legacy-conversion]')).not.toBeNull())
+
+    await navegar(-1)
+    expect(hashAtual()).toBe('#pessoas')
+    expect(document.querySelector('[data-legacy-conversion]')).toBeNull()
+    await navegar(1)
+    expect(document.querySelector('[data-legacy-conversion]')).toBeNull()
+  })
+})
+
+describe('Configurações do projeto — rascunho do editor "Colunas e status" ao trocar de grupo (P9, refutação)', () => {
+  test('nome de nova coluna digitado no editor mapeado sobrevive a ir a outro grupo e voltar', async () => {
+    const user = userEvent.setup()
+    renderTela(MAPEADO, '/projects/p-1/settings#fluxo')
+    const regiao = screen.getByRole('region', { name: 'Colunas e status' })
+    const campo = await within(regiao).findByRole('textbox', { name: 'Nome da coluna' })
+    await user.type(campo, 'Revisão')
+    await user.click(linkDoGrupo('Geral'))
+    await user.click(linkDoGrupo('Fluxo de trabalho'))
+    const depois = await within(screen.getByRole('region', { name: 'Colunas e status' })).findByRole('textbox', { name: 'Nome da coluna' })
+    expect(depois).toHaveValue('Revisão')
+  })
+
+  test('coluna em edição no editor mapeado continua em edição ao voltar ao grupo', async () => {
+    const user = userEvent.setup()
+    renderTela(MAPEADO, '/projects/p-1/settings#fluxo')
+    const regiao = screen.getByRole('region', { name: 'Colunas e status' })
+    await user.click(await within(regiao).findByRole('button', { name: 'Renomear a coluna A Fazer' }))
+    await user.clear(within(regiao).getByRole('textbox', { name: 'Renomear a coluna A Fazer' }))
+    await user.type(within(regiao).getByRole('textbox', { name: 'Renomear a coluna A Fazer' }), 'Backlog')
+    await user.click(linkDoGrupo('Geral'))
+    await user.click(linkDoGrupo('Fluxo de trabalho'))
+    const regiao2 = screen.getByRole('region', { name: 'Colunas e status' })
+    await within(regiao2).findByText('Feito')
+    expect(within(regiao2).queryByRole('textbox', { name: 'Renomear a coluna A Fazer' })).toHaveValue('Backlog')
+  })
+
+  test('no modo clássico o rascunho de nova coluna sobrevive', async () => {
+    const user = userEvent.setup()
+    renderTela({ statusMappingMode: 'LEGACY' }, '/projects/p-1/settings#fluxo')
+    await user.type(within(screen.getByRole('region', { name: 'Colunas' })).getByPlaceholderText('Nome da coluna'), 'Revisão')
+    await user.click(linkDoGrupo('Geral'))
+    await user.click(linkDoGrupo('Fluxo de trabalho'))
+    expect(within(screen.getByRole('region', { name: 'Colunas' })).getByPlaceholderText('Nome da coluna')).toHaveValue('Revisão')
   })
 })
