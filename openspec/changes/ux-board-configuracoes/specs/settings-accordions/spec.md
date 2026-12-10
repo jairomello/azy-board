@@ -119,6 +119,18 @@ Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avan
 - **WHEN** uma coluna está em edição no grupo Fluxo de trabalho, o usuário vai a outro grupo e volta a Fluxo de trabalho pelo link, por voltar/avançar ou pela busca
 - **THEN** a edição continua aberta, mas o foco fica onde estava (no link de grupo ou na busca), sem ir para o campo da coluna
 
+#### Scenario: Gravação do mapeamento em andamento ao trocar de grupo
+- **WHEN** no modo mapeado o usuário muda o status padrão de uma coluna, vai a outro grupo antes de a gravação terminar e volta a Fluxo de trabalho
+- **THEN** a mudança continua na tela, uma nova mudança espera a anterior terminar e leva as duas ao servidor, e, se a gravação falhar enquanto o usuário estava fora, o aviso de erro aparece ao voltar
+
+#### Scenario: Diálogo que só abre depois da resposta da API
+- **WHEN** o usuário pede para excluir um módulo com épicos e troca de grupo antes de a checagem responder
+- **THEN** a confirmação "Excluir módulo" não abre sobre o outro grupo e nada é excluído
+
+#### Scenario: Trocar de projeto ou de modo de colunas
+- **WHEN** o usuário troca de projeto na tela de configurações, ou o projeto converte para "Colunas e status" ou volta ao modo clássico
+- **THEN** rascunhos de coluna (nome da coluna nova, coluna em edição) do projeto ou do modo anterior não reaparecem, e gravações antigas que ainda chegarem não mostram aviso
+
 ### Requirement: Navegação em tela estreita
 Em larguras abaixo de 768 px, a navegação de grupos SHALL ficar acima do conteúdo como uma faixa horizontal rolável, com a busca ocupando a largura disponível, e nenhum elemento da página SHALL ultrapassar a largura da tela. Ao abrir a página e ao trocar de grupo, a faixa SHALL rolar o mínimo necessário para mostrar o grupo ativo inteiro. Os links de seção sob o grupo ativo SHALL aparecer só na navegação lateral (768 px ou mais).
 

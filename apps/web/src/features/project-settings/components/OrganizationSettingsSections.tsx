@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Network, Pencil, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SettingsSection, useSettingsViewLeave } from './SettingsSection'
@@ -7,6 +7,7 @@ import { columnStatuses, resolveColumnProgressWeights, type ColumnBaseStatus, ty
 import { ColumnWeightControl } from './ColumnWeightControl'
 import { LegacyMappingNotice } from './LegacyMappingNotice'
 import type { StatusMappingConversion, StatusMappingEntry } from './statusMappingText'
+import { useColumnStatusSession } from './useColumnStatusSession'
 
 // Conversão do modo clássico só abre por clique do admin: fica fora do chunk SettingsPage.
 // Editor do modo mapeado: só carrega quando o projeto usa o mapeamento de status.
@@ -60,9 +61,18 @@ export function OrganizationSettingsSections(props: Props) {
   const mapped = props.statusMappingMode === 'MAPPED' && !!props.onSaveStatusMapping
   const [converting, setConverting] = useState(false)
   const [reverting, setReverting] = useState(false)
-  // Rascunhos do editor mapeado ficam aqui, como os da lista clássica, para sobreviver à troca de grupo.
-  const [mappedEditing, setMappedEditing] = useState<{ id: string; name: string } | null>(null)
-  const [mappedNewName, setMappedNewName] = useState('')
+  // Sessão do editor mapeado (gravação em andamento, avisos, rascunhos) fica aqui, como
+  // os rascunhos da lista clássica, para sobreviver à troca de grupo.
+  const columnSession = useColumnStatusSession()
+  // O modo mudou (converter ou voltar ao clássico): os rascunhos de coluna do modo
+  // anterior não valem mais e não reabrem depois, com o foco, quando o modo voltar.
+  const resetColumnSession = columnSession.reset
+  const previousMapped = useRef(mapped)
+  useEffect(() => {
+    if (previousMapped.current === mapped) return
+    previousMapped.current = mapped
+    resetColumnSession(); setEditingColumn(null)
+  }, [mapped, resetColumnSession])
   const canConvert = props.isAdmin && !!props.onLoadStatusMappingConversion && !!props.onConvertStatusMapping
 
   return <>
@@ -77,10 +87,7 @@ export function OrganizationSettingsSections(props: Props) {
           onRenameColumn={props.onRenameColumn}
           onRequestDeleteColumn={column => { setDeleteColumn(column); setMoveTo(props.columns.find(item => item.id !== column.id)?.id ?? '') }}
           onUpdateColumnWeight={props.onUpdateColumnWeight}
-          editing={mappedEditing}
-          onEditingChange={setMappedEditing}
-          newName={mappedNewName}
-          onNewNameChange={setMappedNewName}
+          session={columnSession}
         /></Suspense>
         {props.isAdmin && props.onRevertStatusMapping && (
           <div className="mt-3 flex justify-end">

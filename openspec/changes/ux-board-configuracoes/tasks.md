@@ -41,3 +41,11 @@
 - [x] 5.1 Os diálogos "Converter para colunas e status" e "Voltar ao modo clássico" fecham como cancelados ao trocar de grupo por qualquer caminho (`useSettingsViewLeave`); um "Confirmar" que sobrasse sobre outro grupo revertia o projeto.
 - [x] 5.2 Rascunhos do editor "Colunas e status" (nome da coluna nova e coluna em edição) ficam em `OrganizationSettingsSections`, como os da lista clássica, e sobrevivem a sair do grupo e voltar.
 - [x] 5.3 Testes de tela para cada correção (diálogos de conversão e de revert, revert não gravado, rascunho e edição no modo mapeado, controle no clássico), com prova de mutação: todas as mutações reprovam.
+
+## 6. Segunda refutação (sessão do editor mapeado)
+
+- [x] 6.1 A sessão do editor "Colunas e status" (mapeamento na tela, fila de gravações, aviso de salvo, desfazer, erro e rascunhos) sai do editor para `useColumnStatusSession`, mantida por `OrganizationSettingsSections`: a gravação em andamento e o erro sobrevivem a sair do grupo e voltar.
+- [x] 6.2 A sessão e a coluna clássica em edição zeram quando o modo de colunas muda (converter ou voltar ao clássico); gravações da sessão anterior que ainda chegarem são descartadas.
+- [x] 6.3 Trocar de projeto remonta as seções (`key` do projeto): rascunhos e diálogos de um projeto não passam para outro.
+- [x] 6.4 `useSettingsViewLeave` devolve `markView`; a confirmação de excluir módulo, que só abre depois da checagem na API, não abre se o grupo mudou.
+- [x] 6.5 Testes de tela (`project-settings-grupos-sessao.test.tsx`) para cada derrubada, com prova de mutação: as seis mutações reprovam.

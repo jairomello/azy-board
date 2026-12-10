@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AccordionSection } from '../../../components/AccordionSection'
 
@@ -25,15 +25,24 @@ export const SettingsViewLeaveContext = createContext<SettingsViewLeaveSubscribe
 
 /**
  * Chama `onLeave` quando o grupo na tela é trocado por qualquer caminho (link de
- * grupo, hash, voltar/avançar), antes de as seções saírem. Os blocos de seções usam
- * para fechar como cancelados os diálogos abertos a partir delas: os diálogos ficam
- * fora do card e, sem isso, continuariam abertos sobre outro grupo.
+ * grupo, hash, voltar/avançar, busca), antes de as seções saírem. Os blocos de seções
+ * usam para fechar como cancelados os diálogos abertos a partir delas: os diálogos
+ * ficam fora do card e, sem isso, continuariam abertos sobre outro grupo.
+ *
+ * Devolve `markView`: chamado ao iniciar uma ação assíncrona, dá uma checagem que fica
+ * falsa quando o grupo é trocado. Um diálogo que só abre depois da resposta da API usa
+ * para não abrir sobre outro grupo.
  */
 export function useSettingsViewLeave(onLeave: () => void) {
   const subscribe = useContext(SettingsViewLeaveContext)
   const latest = useRef(onLeave)
+  const visit = useRef(0)
   useLayoutEffect(() => { latest.current = onLeave })
-  useEffect(() => subscribe?.(() => latest.current()), [subscribe])
+  useEffect(() => subscribe?.(() => { visit.current += 1; latest.current() }), [subscribe])
+  return useCallback(() => {
+    const started = visit.current
+    return () => visit.current === started
+  }, [])
 }
 
 /**

@@ -718,7 +718,7 @@ describe('Configurações do projeto — seção de colunas com o mapeamento de 
   test('no modo clássico a seção continua "Colunas", com a descrição do status base', () => {
     renderTela({ statusMappingMode: 'LEGACY' }, '/projects/p-1/settings#fluxo')
     expect(secoesVisiveis()).toEqual(['Colunas', 'Checklists detalhados'])
-    expect(within(screen.getByRole('region', { name: 'Colunas' })).getByText(DESCRICOES['Colunas']!)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Colunas' })).getByText(DESCRICOES.Colunas!)).toBeInTheDocument()
   })
 
   test('a busca acha a seção por "mapeamento" e por "conversão" nos dois modos', async () => {
