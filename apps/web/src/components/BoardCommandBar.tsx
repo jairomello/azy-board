@@ -264,9 +264,13 @@ export function BoardCommandBar({
            <button
              onClick={() => { setOptionsOpen(open => !open); setFiltersOpen(false) }}
              aria-expanded={optionsOpen}
+             // Abaixo de `sm` o rótulo some (display: none) e o botão ficaria sem
+             // nome acessível; o aria-label e o tooltip mantêm "Exibir" no celular.
+             aria-label={t('displayMenu')}
+             title={t('displayMenu')}
              className={`${controlClass} flex items-center gap-2 ${optionsOpen ? 'border-primary/40 text-primary' : ''}`}
            >
-             <SlidersHorizontal className="w-3.5 h-3.5" />
+             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden />
              <span className="hidden sm:inline">{t('displayMenu')}</span>
            </button>
            {optionsOpen && (

@@ -732,4 +732,13 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
     expect(badge()).toBe('1')
     expect(resumoCompacto()!.textContent).toBe('2')
   })
+
+  // No celular (< sm) o rótulo visível some com display: none; o nome acessível e o
+  // tooltip não podem depender dele.
+  test('botão Exibir tem nome acessível e tooltip próprios, independentes do rótulo visível', () => {
+    render(<BarraMontada inicial={baseFilters} view="kanban" boardMode="HIERARCHICAL" density="comfortable" />)
+    const exibir = screen.getByRole('button', { name: t('displayMenu') })
+    expect(exibir.getAttribute('aria-label')).toBe(t('displayMenu'))
+    expect(exibir.getAttribute('title')).toBe(t('displayMenu'))
+  })
 })
