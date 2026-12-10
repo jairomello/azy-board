@@ -717,4 +717,19 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
       compacta.unmount()
     }
   })
+
+  // Cenário "Campo com vários valores" (spec): comportamento herdado da main, mantido
+  // até a change ux-board-filtros-dois-niveis (um chip por campo). Quem mudar a
+  // contagem tem de mudar este teste e a spec juntos.
+  test('2 status marcados: chips e resumo contam por valor, badge conta o campo uma vez', () => {
+    const inicial = { ...baseFilters, status: 'DONE,NOT_STARTED', hideEmptyEpics: true }
+    const confortavel = render(<BarraMontada inicial={inicial} view="kanban" boardMode="HIERARCHICAL" density="comfortable" />)
+    expect(badge()).toBe('1')
+    expect(within(linhaDeChips()!).getAllByRole('listitem')).toHaveLength(2)
+    confortavel.unmount()
+
+    render(<BarraMontada inicial={inicial} view="kanban" boardMode="HIERARCHICAL" density="compact" />)
+    expect(badge()).toBe('1')
+    expect(resumoCompacto()!.textContent).toBe('2')
+  })
 })
