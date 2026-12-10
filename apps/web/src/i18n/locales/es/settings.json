@@ -160,6 +160,7 @@
   "scopePlaceholder": "Describe la visión general del proyecto...",
   "planningSaved": "Planificación actualizada",
   "planningSaveError": "No se pudo actualizar la planificación",
+  "managerSaveError": "No se pudo actualizar el gerente",
   "boardFormat": "Formato del tablero",
   "projectManager": "Gerente General del Proyecto",
   "membersAndSquads": "Miembros & Equipos",

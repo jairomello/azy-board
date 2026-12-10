@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AccordionSection } from '../../../components/AccordionSection'
 
@@ -56,4 +56,18 @@ export function SettingsSection(props: SettingsSectionProps) {
   if (!slots) return <AccordionSection {...props} />
   const target = slots[props.id]
   return target ? createPortal(props.children, target) : null
+}
+
+/**
+ * Monta `children` a partir da primeira vez que a seção `id` aparece (no grupo ou na
+ * busca) e mantém montado depois, para o estado não se perder ao trocar de grupo. Serve
+ * para carregar sob demanda um bloco de seções que só uma seção usa (código e consultas).
+ * Sem a navegação por grupos (bloco isolado), monta direto.
+ */
+export function WhenSettingsSectionShown({ id, children }: { id: string; children: ReactNode }) {
+  const slots = useContext(SettingsSectionSlotsContext)
+  const shownNow = !slots || Boolean(slots[id])
+  const [shownBefore, setShownBefore] = useState(shownNow)
+  useEffect(() => { if (shownNow) setShownBefore(true) }, [shownNow])
+  return shownNow || shownBefore ? children : null
 }

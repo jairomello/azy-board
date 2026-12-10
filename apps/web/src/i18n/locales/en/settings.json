@@ -160,6 +160,7 @@
   "scopePlaceholder": "Describe the project overview...",
   "planningSaved": "Planning updated",
   "planningSaveError": "Could not update planning",
+  "managerSaveError": "Could not update the manager",
   "boardFormat": "Board format",
   "projectManager": "Project Manager",
   "membersAndSquads": "Members & Squads",

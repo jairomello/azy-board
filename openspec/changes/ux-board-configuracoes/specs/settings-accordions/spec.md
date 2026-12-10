@@ -145,7 +145,11 @@ Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avan
 
 #### Scenario: Gravação do formulário do projeto
 - **WHEN** o usuário grava um campo do formulário do projeto (formato, visibilidade, planejamento, gerente, aparência)
-- **THEN** os demais campos continuam como estavam (o gerente não some da tela nem do servidor), uma consulta do projeto lida antes da gravação e entregue depois não desfaz a gravação, e, se a gravação falhar, o campo volta ao valor que o servidor tem e o erro aparece
+- **THEN** o valor gravado aparece na tela (inclusive o gerente novo no cartão e o ícone/cor no cabeçalho), os demais campos continuam como estavam (o gerente não some da tela nem do servidor, mesmo com a lista de membros indisponível), uma consulta do projeto lida antes da gravação e entregue depois não desfaz a gravação, e, se a gravação falhar, o campo volta ao valor que o servidor tem e o erro aparece (o escopo, em texto rico, mantém o texto digitado e mostra o erro)
+
+#### Scenario: Integrações sob demanda
+- **WHEN** as configurações abrem em outro grupo
+- **THEN** o código e as consultas de Integrações (Teams) só carregam quando a seção aparece, pelo grupo ou pela busca; depois disso ela fica montada e o que foi digitado continua ao trocar de grupo e voltar
 
 #### Scenario: Outra pessoa muda o projeto com a tela aberta
 - **WHEN** outra pessoa altera um campo do formulário do projeto enquanto as configurações estão abertas

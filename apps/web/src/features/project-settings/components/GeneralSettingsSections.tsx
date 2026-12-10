@@ -48,6 +48,7 @@ interface GeneralSettingsProps {
   savingPlanning: boolean
   planningError: string
   savingManager: boolean
+  managerError?: string
   onConfirmBoardMode: () => void
   onCancelBoardMode: () => void
   onSaveManager: () => void
@@ -65,7 +66,7 @@ export function GeneralSettingsSections({
   scope, icon, color, manager, managerUserId, members, isAdmin, formReady = true, openSections, onToggleSection,
   onBoardModeChange, onAppearanceChange, savingAppearance, appearanceError, onVisibilityChange, onAdvancedChecklistsChange, onPlanningChange, onPlanningFieldChange, onManagerChange, onScopeChange,
   pendingBoardMode, savingBoardMode, boardModeError, savingVisibility, visibilityError,
-  savingAdvancedChecklists, advancedChecklistsError, savingPlanning, planningError, savingManager, onConfirmBoardMode, onCancelBoardMode, onSaveManager,
+  savingAdvancedChecklists, advancedChecklistsError, savingPlanning, planningError, savingManager, managerError, onConfirmBoardMode, onCancelBoardMode, onSaveManager,
   onCollapseChange, pendingCollapse, savingCollapse, collapseError, onConfirmCollapse, onCancelCollapse,
 }: GeneralSettingsProps) {
   const { t } = useTranslation(['settings', 'common'])
@@ -172,6 +173,7 @@ export function GeneralSettingsSections({
     <SettingsSection id="manager" title={t('settings:projectManager')} {...section('manager')}>
       {manager && <div className="mb-3 flex items-center gap-3 bg-card border border-border rounded-lg px-4 py-3"><div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium text-foreground flex-shrink-0">{manager.name[0]?.toUpperCase()}</div><div><p className="text-sm font-medium text-foreground">{manager.name}</p><p className="text-xs text-muted-foreground">{manager.email}</p></div></div>}
       {isAdmin && <div className="flex gap-3"><select value={managerUserId} disabled={!formReady} onChange={e => onManagerChange(e.target.value)} className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm"><option value="">{t('settings:noManager')}</option>{members.map(member => <option key={member.userId} value={member.userId}>{member.name} ({member.email})</option>)}</select><button onClick={onSaveManager} disabled={savingManager || !formReady} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{savingManager ? 'Salvando...' : 'Salvar'}</button></div>}
+      {managerError && <p className="text-sm text-destructive mt-3">{managerError}</p>}
     </SettingsSection>
 
     {pendingBoardMode === 'SIMPLE' && <div className="fixed inset-0 z-50 flex items-center justify-center p-4"><div className="absolute inset-0 bg-black/50" onClick={onCancelBoardMode} /><div role="dialog" aria-modal="true" aria-labelledby="simple-mode-title" className="relative bg-card border border-border rounded-xl shadow-2xl w-full max-w-md p-6"><h3 id="simple-mode-title" className="font-semibold text-foreground mb-2">{t('settings:simpleBoardQuestion')}</h3><p className="text-sm text-muted-foreground mb-4">{t('settings:simpleBoardConversionDescription')}</p><div className="flex gap-2 justify-end"><button onClick={onCancelBoardMode} disabled={savingBoardMode} className="px-3 py-1.5 text-sm bg-muted text-muted-foreground rounded-lg">{t('common:cancel')}</button><button onClick={onConfirmBoardMode} disabled={savingBoardMode} className="px-4 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg">{savingBoardMode ? t('settings:converting') : t('settings:confirmConversion')}</button></div></div></div>}

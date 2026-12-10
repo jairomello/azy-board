@@ -69,7 +69,7 @@ mockModule('./hooks/useProjectSettingsData', () => ({
       setBoardMode: setter('boardMode'), setIsRestricted: setter('isRestricted'), setIsHidden: setter('isHidden'),
       setAdvancedChecklists: setter('advancedChecklists'), setHideModules: setter('hideModules'), setHideEpics: setter('hideEpics'),
       setStartDate: setter('startDate'), setPlannedEndDate: setter('plannedEndDate'), setPlannedPoints: setter('plannedPoints'),
-      setPlannedHours: setter('plannedHours'), setScope: setter('scope'), setManagerUserId: setter('managerUserId'), setManager: setter('manager'),
+      setPlannedHours: setter('plannedHours'), setScope: setter('scope'), setManagerUserId: setter('managerUserId'), setManager: setter('manager'), setIcon: setter('icon'), setColor: setter('color'),
       invalidate: (...secoes: string[]) => { dados.invalidacoes.push(secoes); return Promise.resolve([]) },
       invalidateAll: () => { dados.invalidarTudo += 1; return Promise.resolve() },
       applyProject: (projeto: unknown) => { dados.aplicados.push(projeto) },
@@ -136,8 +136,11 @@ async function revelarSecao(titulo: string) {
     fireEvent.click(within(navegacao).getByRole('link', { name: GRUPO_DA_SECAO[titulo] }))
   }
   const secao = screen.getByRole('region', { name: titulo })
-  const corpo = secao.querySelector('[data-settings-section-body]')
-  if (!corpo || corpo.childElementCount === 0) throw new Error(`A seção "${titulo}" está na navegação, mas o componente dela não desenhou nada no card.`)
+  // Integrações carregam sob demanda: espera o conteúdo chegar ao card.
+  await waitFor(() => {
+    const corpo = secao.querySelector('[data-settings-section-body]')
+    if (!corpo || corpo.childElementCount === 0) throw new Error(`A seção "${titulo}" está na navegação, mas o componente dela não desenhou nada no card.`)
+  })
   return secao
 }
 

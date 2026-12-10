@@ -31,6 +31,7 @@ class ErroDaApi extends Error {
 // Mutações enviadas à API, para provar o que a troca de grupo grava (ou não grava).
 type Mutacao = { metodo: string; caminho: string; corpo?: unknown }
 let mutacoesEnviadas: Mutacao[] = []
+let getsFeitos: string[] = []
 const falhas = new Map<string, Error>()
 function registrar(metodo: string, caminho: string, corpo?: unknown) {
   mutacoesEnviadas.push(corpo === undefined ? { metodo, caminho } : { metodo, caminho, corpo })
@@ -45,7 +46,7 @@ mockModule('../../lib/api', () => ({
   ApiError: ErroDaApi,
   isAbortError: () => false,
   api: {
-    get: async (caminho: string) => caminho.includes('/conversion') ? { mapping: [{ columnId: 'c1', statuses: ['NOT_STARTED'] }], duplicates: [], warnings: [], alertedCount: 0 } : caminho.includes('/items') ? { data: [] } : { enabled: true, configured: false, url: null, moduleId: null, parentItemId: null, defaultType: 'TASK', messages: [] },
+    get: async (caminho: string) => { getsFeitos.push(caminho); return caminho.includes('/conversion') ? { mapping: [{ columnId: 'c1', statuses: ['NOT_STARTED'] }], duplicates: [], warnings: [], alertedCount: 0 } : caminho.includes('/items') ? { data: [] } : { enabled: true, configured: false, url: null, moduleId: null, parentItemId: null, defaultType: 'TASK', messages: [] } },
     post: (caminho: string, corpo: unknown) => registrar('POST', caminho, corpo),
     put: (caminho: string, corpo: unknown) => registrar('PUT', caminho, corpo),
     patch: (caminho: string, corpo: unknown) => registrar('PATCH', caminho, corpo),
@@ -166,6 +167,7 @@ function grupoAtivo() {
 beforeEach(async () => {
   await i18n.changeLanguage('pt-BR')
   mutacoesEnviadas = []
+  getsFeitos = []
   falhas.clear()
 })
 
@@ -460,6 +462,8 @@ describe('Configurações do projeto — acesso e gating de admin por grupo (P9)
     expect(within(conteudo()).getAllByText(AVISO_ADMIN)).toHaveLength(1)
 
     await user.click(linkDoGrupo('Integrações'))
+    // Integrações carregam sob demanda: espera o conteúdo da seção antes de checar a ausência.
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Integrações' }).querySelector('[data-settings-section-body]')?.childElementCount).toBeGreaterThan(0))
     expect(within(screen.getByRole('region', { name: 'Integrações' })).queryByRole('button', { name: 'Salvar integração' })).toBeNull()
   })
 
@@ -483,7 +487,36 @@ describe('Configurações do projeto — acesso e gating de admin por grupo (P9)
     expect(within(conteudo()).queryAllByText(AVISO_ADMIN)).toHaveLength(0)
 
     await user.click(linkDoGrupo('Integrações'))
-    expect(within(screen.getByRole('region', { name: 'Integrações' })).getByRole('button', { name: 'Salvar integração' })).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Integrações' })).findByRole('button', { name: 'Salvar integração' })).toBeInTheDocument()
+  })
+})
+
+describe('Integrações sob demanda (P9, orçamento do chunk)', () => {
+  test('a configuração do Teams só é buscada quando a seção aparece', async () => {
+    const user = userEvent.setup()
+    renderTela()
+    await screen.findByRole('region', { name: 'Formato do board' })
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    expect(getsFeitos.some(caminho => caminho.includes('/integrations/teams'))).toBe(false)
+    await user.click(linkDoGrupo('Integrações'))
+    await within(screen.getByRole('region', { name: 'Integrações' })).findByRole('button', { name: 'Salvar integração' })
+    expect(getsFeitos.some(caminho => caminho.includes('/integrations/teams'))).toBe(true)
+  })
+  test('a busca também carrega a seção', async () => {
+    const user = userEvent.setup()
+    renderTela()
+    await user.type(screen.getByRole('searchbox'), 'teams')
+    expect(await within(screen.getByRole('region', { name: 'Integrações' })).findByRole('button', { name: 'Salvar integração' })).toBeInTheDocument()
+  })
+  test('depois de aparecer, fica montada: o token digitado continua ao trocar de grupo e voltar', async () => {
+    const user = userEvent.setup()
+    renderTela()
+    await user.click(linkDoGrupo('Integrações'))
+    const token = await screen.findByPlaceholderText('Cole o token gerado pelo Teams')
+    await user.type(token, 'segredo-123')
+    await user.click(linkDoGrupo('Geral'))
+    await user.click(linkDoGrupo('Integrações'))
+    expect(((await screen.findByPlaceholderText('Cole o token gerado pelo Teams')) as HTMLInputElement).value).toBe('segredo-123')
   })
 })
 

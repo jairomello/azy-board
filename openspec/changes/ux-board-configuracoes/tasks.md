@@ -78,3 +78,12 @@
 - [x] 10.5 Sem os dados do projeto, os campos e controles do formulário do projeto ficam desabilitados (sem o aviso de "somente administradores"); o escopo só abre o editor com os dados.
 - [x] 10.6 Gravação de uma tela anterior do mesmo projeto que termina depois de 1 → 2 → 1 entra na tela nova só nos campos que ela mandou e que não foram mexidos ali.
 - [x] 10.7 Testes com o hook de dados real (`project-settings-formulario-servidor.test.tsx`, `project-settings-carregamento.test.tsx`), com controles; prova de mutação: as dez mutações reprovam.
+
+## 11. Sétima refutação e orçamento do chunk
+
+- [x] 11.1 Salvar o gerente com a lista de membros carregando ou com erro não tira o gerente do cartão.
+- [x] 11.2 Gravação do gerente que falha volta o seletor ao valor do servidor e mostra o erro (`managerSaveError` em pt-BR, en, es); planejamento (datas e estimativas) que falha volta o campo ao valor do servidor.
+- [x] 11.3 Aparência gravada entra no formulário: o cabeçalho e o seletor mostram o ícone/cor novos sem recarregar.
+- [x] 11.4 `SettingsPage` voltou a caber no teto de 17,09 KB sem subir o limite: Integrações carregam sob demanda (`WhenSettingsSectionShown`), montadas na primeira vez que a seção aparece e mantidas depois.
+- [x] 11.5 Testes (`project-settings-formulario-falhas.test.tsx`, `project-settings-navegacao.test.tsx`) com controles; prova de mutação: as mutações da seção 11 reprovam.
+
