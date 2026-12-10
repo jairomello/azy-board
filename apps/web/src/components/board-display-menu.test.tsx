@@ -708,19 +708,20 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
     }
   })
 
-  // Cenário "Campo com vários valores" (spec): comportamento herdado da main, mantido
-  // até a change ux-board-filtros-dois-niveis (um chip por campo). Quem mudar a
-  // contagem tem de mudar este teste e a spec juntos.
-  test('2 status marcados: chips e resumo contam por valor, badge conta o campo uma vez', () => {
+  // Cenário "Contagens coerentes" com campo de vários valores (P6, um chip por campo):
+  // até o P5 os chips contavam por valor e o contador por campo; agora as três batem.
+  test('2 status marcados: 1 chip de Status, resumo 1 e badge 1', () => {
     const inicial = { ...baseFilters, status: 'DONE,NOT_STARTED', hideEmptyEpics: true }
     const confortavel = render(<BarraMontada inicial={inicial} view="kanban" boardMode="HIERARCHICAL" density="comfortable" />)
     expect(badge()).toBe('1')
-    expect(within(linhaDeChips()!).getAllByRole('listitem')).toHaveLength(2)
+    const chips = within(linhaDeChips()!).getAllByRole('listitem')
+    expect(chips).toHaveLength(1)
+    expect(chips[0]!.textContent).toContain(t('statusDone'))
     confortavel.unmount()
 
     render(<BarraMontada inicial={inicial} view="kanban" boardMode="HIERARCHICAL" density="compact" />)
     expect(badge()).toBe('1')
-    expect(resumoCompacto()!.textContent).toBe('2')
+    expect(resumoCompacto()!.textContent).toBe('1')
   })
 
   // No celular (< sm) o rótulo visível some com display: none; o nome acessível e o
@@ -730,5 +731,16 @@ describe('P5/Q-5 — barra montada: badge, Limpar, chips e resumo compacto conta
     const exibir = screen.getByRole('button', { name: t('displayMenu') })
     expect(exibir.getAttribute('aria-label')).toBe(t('displayMenu'))
     expect(exibir.getAttribute('title')).toBe(t('displayMenu'))
+  })
+
+  // Mesmo problema no botão Filtros: o rótulo precisa ficar no leitor de tela abaixo de
+  // `sm` (sr-only, não `hidden`), junto com o contador, e o botão ganha tooltip.
+  test('botão Filtros mantém o rótulo para leitor de tela no celular e tem tooltip', () => {
+    render(<BarraMontada inicial={{ ...baseFilters, status: 'DONE' }} view="kanban" boardMode="HIERARCHICAL" density="comfortable" />)
+    const filtros = botaoFiltros()
+    expect(filtros.getAttribute('title')).toBe(t('filtersMenu'))
+    const rotulo = within(filtros).getByText(t('filtersMenu'))
+    expect(rotulo.className.split(/\s+/)).toContain('sr-only')
+    expect(rotulo.className.split(/\s+/)).not.toContain('hidden')
   })
 })

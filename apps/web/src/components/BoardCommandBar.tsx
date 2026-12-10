@@ -259,10 +259,13 @@ export function BoardCommandBar({
           onClick={() => { setMenu(filtersOpen ? null : { field: null }); setOptionsOpen(false) }}
           aria-expanded={filtersOpen}
           aria-haspopup="dialog"
+          title={t('filtersMenu')}
           className={`${controlClass} flex items-center gap-2 ${activeCount ? 'border-primary/40 text-primary' : ''}`}
         >
-          <Filter className="w-3.5 h-3.5" />
-             <span className="hidden sm:inline">{t('filtersMenu')}</span>
+          <Filter className="w-3.5 h-3.5" aria-hidden />
+          {/* Abaixo de `sm` o rótulo só some da tela (sr-only): o leitor de tela continua
+              lendo "Filtros" e o contador. Com `hidden` o botão ficava sem nome no celular. */}
+          <span className="sr-only sm:not-sr-only">{t('filtersMenu')}</span>
           {activeCount > 0 && (
             <span className="min-w-5 h-5 px-1 rounded-full bg-primary text-primary-foreground inline-flex items-center justify-center text-[10px]">
               {activeCount}
