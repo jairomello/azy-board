@@ -149,7 +149,7 @@ Trocar de grupo por qualquer caminho (link de grupo, hash da URL, voltar ou avan
 
 #### Scenario: Integrações sob demanda
 - **WHEN** as configurações abrem em outro grupo
-- **THEN** o código e as consultas de Integrações (Teams) só carregam quando a seção aparece, pelo grupo ou pela busca; depois disso ela fica montada e o que foi digitado continua ao trocar de grupo e voltar
+- **THEN** o código e as consultas de Integrações (Teams) só carregam quando a seção aparece, pelo grupo ou pela busca; depois disso ela fica montada e o que foi digitado continua ao trocar de grupo e voltar; se o código não carregar (rede, versão nova publicada), só o card de Integrações mostra o erro com "Tentar novamente", e a tela e os rascunhos dos outros grupos continuam
 
 #### Scenario: Outra pessoa muda o projeto com a tela aberta
 - **WHEN** outra pessoa altera um campo do formulário do projeto enquanto as configurações estão abertas

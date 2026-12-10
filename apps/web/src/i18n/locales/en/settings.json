@@ -161,6 +161,8 @@
   "planningSaved": "Planning updated",
   "planningSaveError": "Could not update planning",
   "managerSaveError": "Could not update the manager",
+  "integrationsLoadError": "Could not load integrations.",
+  "integrationsLoadRetry": "Try again",
   "boardFormat": "Board format",
   "projectManager": "Project Manager",
   "membersAndSquads": "Members & Squads",

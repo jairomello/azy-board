@@ -86,4 +86,4 @@
 - [x] 11.3 Aparência gravada entra no formulário: o cabeçalho e o seletor mostram o ícone/cor novos sem recarregar.
 - [x] 11.4 `SettingsPage` voltou a caber no teto de 17,09 KB sem subir o limite: Integrações carregam sob demanda (`WhenSettingsSectionShown`), montadas na primeira vez que a seção aparece e mantidas depois.
 - [x] 11.5 Testes (`project-settings-formulario-falhas.test.tsx`, `project-settings-navegacao.test.tsx`) com controles; prova de mutação: as mutações da seção 11 reprovam.
-
+- [x] 11.6 Oitava refutação: falha ao carregar o código de Integrações fica no card da seção (`LazyIntegrationSettingsSections`, erro com "Tentar novamente", `integrationsLoadError`/`integrationsLoadRetry` em pt-BR, en, es); a tela e os rascunhos continuam (`project-settings-integracoes-falha.test.tsx`; a mutação reprova).

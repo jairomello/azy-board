@@ -161,6 +161,8 @@
   "planningSaved": "Planificación actualizada",
   "planningSaveError": "No se pudo actualizar la planificación",
   "managerSaveError": "No se pudo actualizar el gerente",
+  "integrationsLoadError": "No se pudieron cargar las integraciones.",
+  "integrationsLoadRetry": "Intentar de nuevo",
   "boardFormat": "Formato del tablero",
   "projectManager": "Gerente General del Proyecto",
   "membersAndSquads": "Miembros & Equipos",
