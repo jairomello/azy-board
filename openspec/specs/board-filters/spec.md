@@ -5,7 +5,7 @@ Definir os filtros, controles de visualização e regras de ocultação aplicado
 ## Requirements
 
 ### Requirement: Filtros e opções no toolbar do board
-O sistema SHALL exibir filtros de conteúdo em um painel acionado pelo botão `Filtros` da command bar. O painel SHALL conter Squad, Módulo, Sprint, Responsável, Autor, Centro de Custo, Versão, Prioridade, Status, tipos e tags. Os filtros de Sprint, Versão, Responsável, Autor e Centro de Custo SHALL oferecer duas opções distintas de estado vazio: uma opção neutra de "sem filtro" (`value=""`), rotulada com o nome do campo (`Sprint`, `Versão`, `Responsável`, `Autor`, `Centro de custo`), e uma opção de valor vazio (`value="__empty__"`), rotulada `Sem sprint`, `Sem versão`, `Não atribuído`, `Sem autor` e `Sem centro de custo`, respectivamente. Quando não houver itens de catálogo, os controles SHALL permanecer visíveis exibindo a indicação neutra, sem permitir seleção de valor vazio inexistente. Sprint SHALL listar `PROPOSED`, `OPEN` e `CLOSED` quando houver sprints. Os controles de visualização SHALL estar no painel separado `Opções`.
+O sistema SHALL exibir filtros de conteúdo em um painel acionado pelo botão `Filtros` da command bar. O painel SHALL conter Squad, Módulo, Sprint, Responsável, Autor, Centro de Custo, Versão, Prioridade, Status, tipos e tags. Os filtros de Sprint, Versão, Responsável, Autor e Centro de Custo SHALL oferecer duas opções distintas de estado vazio: uma opção neutra de "sem filtro" (`value=""`), rotulada com o nome do campo (`Sprint`, `Versão`, `Responsável`, `Autor`, `Centro de custo`), e uma opção de valor vazio (`value="__empty__"`), rotulada `Sem sprint`, `Sem versão`, `Não atribuído`, `Sem autor` e `Sem centro de custo`, respectivamente. Quando não houver itens de catálogo, os controles SHALL permanecer visíveis exibindo a indicação neutra, sem permitir seleção de valor vazio inexistente. Sprint SHALL listar `PROPOSED`, `OPEN` e `CLOSED` quando houver sprints. Os controles de visualização SHALL estar no menu separado `Exibir` (antigo `Opções`).
 
 #### Scenario: Filtro por módulo
 - **WHEN** o usuário seleciona um módulo no painel Filtros
@@ -65,8 +65,8 @@ O sistema SHALL exibir filtros de conteúdo em um painel acionado pelo botão `F
 
 #### Scenario: Limpar filtros
 - **WHEN** o usuário clica em "Limpar filtros" no painel Filtros
-- **THEN** filtros de conteúdo e ocultações de lanes vazias são removidos
-- **AND** `showSubtasks`, `storyDisplay` e `moduleViewMode` são preservados
+- **THEN** os filtros de conteúdo são removidos
+- **AND** `showSubtasks`, `storyDisplay`, `moduleViewMode`, `hideEmptyEpics` e `hideEmptyStories` são preservados
 - **AND** o `localStorage` é atualizado
 
 #### Scenario: Indicador de filtro ativo
@@ -74,7 +74,7 @@ O sistema SHALL exibir filtros de conteúdo em um painel acionado pelo botão `F
 - **THEN** um indicador visual (contagem ou ponto) é exibido no botão Filtros
 
 #### Scenario: Alternar modo de módulos
-- **WHEN** o usuário alterna entre `Hierarquia` e `Abas` no painel Opções
+- **WHEN** o usuário alterna entre `Hierarquia` e `Abas` no menu Exibir
 - **THEN** o Board preserva os filtros aplicados e restaura o modo selecionado ao recarregar o projeto
 
 ### Requirement: Filtros aplicados client-side
@@ -86,50 +86,6 @@ Os filtros SHALL ser aplicados sobre a lista de tasks em memória (`displayedTas
 - **AND** nenhuma nova consulta de itens é necessária
 
 ---
-
-### Requirement: Toggle "Ocultar épicos vazios" nos filtros do board
-O sistema SHALL oferecer um toggle "Ocultar épicos vazios" na barra de filtros do board. Quando ativado, épicos que não possuem nenhum item visível (não-arquivado, após aplicação dos filtros ativos) são ocultados da visualização do board e da tree view. O toggle é desligado por padrão.
-
-#### Scenario: Toggle desligado — todos os épicos visíveis (padrão)
-- **WHEN** toggle "Ocultar épicos vazios" está desativado
-- **THEN** todos os épicos não-arquivados são exibidos no board, incluindo os que não possuem cards dentro
-
-#### Scenario: Toggle ligado — épicos sem cards visíveis são ocultados
-- **WHEN** usuário ativa o toggle "Ocultar épicos vazios"
-- **THEN** sistema filtra client-side a lista de épicos, ocultando aqueles que não possuem nenhum item descendente na lista carregada (`displayedTasks`) após aplicação dos demais filtros ativos
-
-#### Scenario: Interação com outros filtros ativos
-- **WHEN** filtro por responsável está ativo E toggle "Ocultar épicos vazios" está ativo
-- **THEN** épicos que não possuem cards do responsável selecionado são também ocultados, pois "vazio" é avaliado após a aplicação dos demais filtros
-
-#### Scenario: Toggle incluído no indicador de filtro ativo
-- **WHEN** toggle "Ocultar épicos vazios" está ativado
-- **THEN** o indicador de filtros ativos no toolbar conta esse toggle como um filtro ativo (contribui para a contagem exibida)
-
-#### Scenario: Limpar filtros desativa o toggle
-- **WHEN** usuário clica em "Limpar filtros"
-- **THEN** toggle "Ocultar épicos vazios" é desativado junto com os demais filtros
-
----
-
-### Requirement: Toggle "Ocultar histórias vazias"
-O sistema SHALL oferecer `hideEmptyStories` somente quando `storyDisplay = lanes`. Quando ativado, lanes de STORY sem cards visíveis após os filtros SHALL ser omitidas. O toggle SHALL iniciar desligado.
-
-#### Scenario: Controle disponível no modo de lanes
-- **WHEN** `storyDisplay = lanes`
-- **THEN** o painel de filtros exibe o controle "Histórias vazias"
-
-#### Scenario: Controle indisponível no modo de cards
-- **WHEN** `storyDisplay = cards`
-- **THEN** o controle "Histórias vazias" não é exibido e não contribui para a contagem de filtros ativos
-
-#### Scenario: Ocultar história sem cards visíveis
-- **WHEN** usuário ativa `hideEmptyStories`
-- **THEN** cada STORY com zero cards após os demais filtros é omitida
-
-#### Scenario: Limpar filtros restaura histórias vazias
-- **WHEN** usuário limpa os filtros
-- **THEN** `hideEmptyStories` retorna a `false`
 
 ### Requirement: Filtro por valor vazio em campos anuláveis
 O Board SHALL permitir filtrar cards pelos campos anuláveis Sprint, Versão, Responsável, Autor e Centro de Custo no estado "sem valor", usando um sentinela distinto do estado neutro `''`. O filtro por valor vazio SHALL ser aplicado client-side sobre os itens carregados. Campos `NOT NULL` (`priority`, `status`, `type`) SHALL NOT oferecer opção de valor vazio.
@@ -230,7 +186,7 @@ O filtro de Status do board SHALL oferecer a opção `IN_HOMOLOGATION`, rotulada
 - **THEN** o rótulo do filtro é idêntico ao da coluna de status da grade para o mesmo idioma
 
 ### Requirement: Ação de limpar filtros visível com contador
-O sistema SHALL exibir a ação de limpar filtros de forma visível no board e na Tree View quando houver filtros ativos, acompanhada da contagem de filtros ativos. A ação SHALL limpar os filtros de população e as ocultações de lanes vazias, SHALL preservar `showSubtasks`, `storyDisplay`, `moduleViewMode` e o modo de visualização atual, e SHALL atualizar o `localStorage`.
+O sistema SHALL exibir a ação de limpar filtros de forma visível no board e na Tree View quando houver filtros ativos, acompanhada da contagem de filtros ativos. A ação SHALL limpar os filtros de população, SHALL preservar `showSubtasks`, `storyDisplay`, `moduleViewMode`, as ocultações de lanes vazias e o modo de visualização atual, e SHALL atualizar o `localStorage`.
 
 #### Scenario: Contador acompanha filtros ativos
 - **WHEN** o usuário ativa filtros de conteúdo
@@ -249,8 +205,8 @@ O sistema SHALL exibir a ação de limpar filtros de forma visível no board e n
 - **THEN** a ação de limpar não é exibida ou fica desabilitada
 
 ### Requirement: Paridade dos controles de exibição entre as visualizações
-O painel `Opções` SHALL estar disponível em todas as visualizações do board e SHALL exibir
-somente os controles com efeito na visão atual. O `Board` SHALL manter todos os controles
+O menu `Exibir` (antigo `Opções`) SHALL estar disponível em todas as visualizações do board e SHALL exibir
+somente os controles com efeito na visão atual, cada um com rótulo, agrupados em Layout, Mostrar e Cronograma e dados. A densidade SHALL ficar neste menu, e o menu SHALL oferecer "Restaurar padrão" quando alguma preferência de exibição diferir do padrão. O `Board` SHALL manter todos os controles
 de exibição. O `Unificado` SHALL oferecer **Mostrar subtasks** e **Histórias como cards**,
 sem os controles exclusivos de lane. A `Árvore` SHALL oferecer **Ocultar épicos vazios** e
 **Ocultar histórias vazias**, sem os controles de lane, de subtasks ou de histórias como
@@ -259,28 +215,36 @@ cards. **Recalcular datas** e **Exportar dados** SHALL estar disponíveis nas tr
 
 #### Scenario: Painel Opções na árvore
 - **WHEN** a pessoa abre a visualização `Árvore`
-- **THEN** o botão `Opções` está disponível e abre com os controles aplicáveis à grade
+- **THEN** o botão `Exibir` está disponível e abre com os controles aplicáveis à grade
 
 #### Scenario: Vazios na árvore
 - **WHEN** a pessoa ativa **Ocultar épicos vazios** ou **Ocultar histórias vazias** na árvore
 - **THEN** épicos sem descendentes ou histórias sem filhos visíveis deixam de ser exibidos, considerando os demais filtros ativos
 
 #### Scenario: Controles de lane no Unificado
-- **WHEN** a pessoa abre `Opções` no `Unificado`
+- **WHEN** a pessoa abre `Exibir` no `Unificado`
 - **THEN** **Mostrar subtasks** e **Histórias como cards** estão disponíveis
 - **AND** abas de módulo, expandir/recolher e ocultar épicos/histórias vazios não são exibidos
 
 #### Scenario: Board preservado
-- **WHEN** a pessoa abre `Opções` no `Board`
+- **WHEN** a pessoa abre `Exibir` no `Board`
 - **THEN** todos os controles continuam disponíveis como antes
 
 #### Scenario: Cronograma e exportação
-- **WHEN** a pessoa abre `Opções` em qualquer visualização
+- **WHEN** a pessoa abre `Exibir` em qualquer visualização
 - **THEN** **Recalcular datas** e **Exportar dados** permanecem acessíveis
 
 #### Scenario: Caminho crítico fora do Kanban
 - **WHEN** a visualização é `Árvore`
 - **THEN** o toggle de caminho crítico não é oferecido, porque a grade não desenha o destaque
+
+#### Scenario: Restaurar padrão
+- **WHEN** alguma preferência de exibição (módulos, histórias, subtasks, vazios ou densidade) difere do padrão e a pessoa aciona "Restaurar padrão" no menu Exibir
+- **THEN** as preferências de exibição voltam ao padrão e os filtros de conteúdo permanecem como estavam
+
+#### Scenario: Restaurar padrão oculto no padrão
+- **WHEN** todas as preferências de exibição estão no padrão
+- **THEN** a ação "Restaurar padrão" não é exibida
 
 ### Requirement: Opções de filtro alinhadas quando quebram linha
 
@@ -297,3 +261,53 @@ Os grupos de opções do painel `Filtros` (Status, Tipo e Tags) SHALL manter as 
 #### Scenario: Grupos com muitas tags ou tipos
 - **WHEN** os chips de Tipo ou Tags quebram linha
 - **THEN** as linhas seguintes também começam no mesmo eixo da primeira opção do grupo
+
+### Requirement: Preferência "Ocultar épicos vazios" no menu Exibir
+O sistema SHALL oferecer um toggle "Ocultar épicos vazios" no menu `Exibir` do board, como preferência de exibição e não como filtro. Quando ativado, épicos que não possuem nenhum item visível (não-arquivado, após aplicação dos filtros ativos) são ocultados da visualização do board e da tree view. O toggle é desligado por padrão.
+
+#### Scenario: Toggle desligado — todos os épicos visíveis (padrão)
+- **WHEN** toggle "Ocultar épicos vazios" está desativado
+- **THEN** todos os épicos não-arquivados são exibidos no board, incluindo os que não possuem cards dentro
+
+#### Scenario: Toggle ligado — épicos sem cards visíveis são ocultados
+- **WHEN** usuário ativa o toggle "Ocultar épicos vazios"
+- **THEN** sistema filtra client-side a lista de épicos, ocultando aqueles que não possuem nenhum item descendente na lista carregada (`displayedTasks`) após aplicação dos demais filtros ativos
+
+#### Scenario: Interação com outros filtros ativos
+- **WHEN** filtro por responsável está ativo E toggle "Ocultar épicos vazios" está ativo
+- **THEN** épicos que não possuem cards do responsável selecionado são também ocultados, pois "vazio" é avaliado após a aplicação dos demais filtros
+
+#### Scenario: Toggle fora do indicador de filtro ativo
+- **WHEN** toggle "Ocultar épicos vazios" está ativado
+- **THEN** o indicador de filtros ativos no toolbar não conta esse toggle, porque ele é preferência de exibição
+
+#### Scenario: Limpar filtros preserva o toggle
+- **WHEN** usuário clica em "Limpar filtros"
+- **THEN** toggle "Ocultar épicos vazios" continua como estava
+
+#### Scenario: Restaurar padrão desativa o toggle
+- **WHEN** usuário aciona "Restaurar padrão" no menu Exibir
+- **THEN** toggle "Ocultar épicos vazios" volta a desligado
+
+### Requirement: Preferência "Ocultar histórias vazias" no menu Exibir
+O sistema SHALL oferecer `hideEmptyStories` no menu `Exibir`, como preferência de exibição, somente quando `storyDisplay = lanes` ou na Árvore. Quando ativado, lanes de STORY sem cards visíveis após os filtros SHALL ser omitidas. O toggle SHALL iniciar desligado.
+
+#### Scenario: Controle disponível no modo de lanes
+- **WHEN** `storyDisplay = lanes`
+- **THEN** o menu Exibir exibe o controle "Ocultar histórias vazias"
+
+#### Scenario: Controle indisponível no modo de cards
+- **WHEN** `storyDisplay = cards`
+- **THEN** o controle "Ocultar histórias vazias" não é exibido e não contribui para a contagem de filtros ativos
+
+#### Scenario: Ocultar história sem cards visíveis
+- **WHEN** usuário ativa `hideEmptyStories`
+- **THEN** cada STORY com zero cards após os demais filtros é omitida
+
+#### Scenario: Limpar filtros preserva histórias vazias
+- **WHEN** usuário limpa os filtros
+- **THEN** `hideEmptyStories` continua como estava e não entra na contagem de filtros ativos
+
+#### Scenario: Restaurar padrão restaura histórias vazias
+- **WHEN** usuário aciona "Restaurar padrão" no menu Exibir
+- **THEN** `hideEmptyStories` retorna a `false`
