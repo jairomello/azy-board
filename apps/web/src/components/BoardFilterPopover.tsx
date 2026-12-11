@@ -39,7 +39,7 @@ import {
  * valor e o resumo), Rápidos (Atribuídos a mim, Atualizados no último dia,
  * Bloqueados) e Campos. Com texto, lista os campos e os valores que casam; a
  * linha "Campo › Valor" alterna o valor sem trocar de nível.
- * Nível 2: valores do campo com caixa (vários valores) ou rádio (um valor) e a
+ * Nível 2 (submenu ao lado do nível 1, que segue aberto): valores do campo com caixa (vários valores) ou rádio (um valor) e a
  * contagem por faceta: quantos cards têm aquele valor, considerando os OUTROS
  * campos (num campo de vários valores, não é a união com o que já está marcado).
  * Sem `countCardsForFilters` (visão Árvore) não há contagem.
@@ -83,6 +83,8 @@ const FIELD_ICONS: Record<FilterFieldKey, LucideIcon> = {
 }
 
 /** Mais opções que isto: o nível 2 ganha busca interna. */
+/** Atraso (ms) para o hover num campo do nível 1 abrir o submenu. */
+export const HOVER_OPEN_DELAY = 150
 const VALUE_SEARCH_THRESHOLD = 6
 /** Máximo de linhas "Campo › Valor" na busca do nível 1. */
 const MAX_VALUE_MATCHES = 12
@@ -97,11 +99,16 @@ interface Props {
   onFiltersChange: (filters: BoardFilterState) => void
   /** Campo aberto no nível 2; `null` = nível 1. */
   field: FilterFieldKey | null
+  /** Só no nível 1: campo cujo nível 2 está aberto ao lado (linha destacada). */
+  openField?: FilterFieldKey | null
+  testId?: string
   onFieldChange: (field: FilterFieldKey | null) => void
   /** Esc: fechar o popover. */
   onClose: () => void
   currentUserId?: string | null
   countCardsForFilters?: (filters: BoardFilterState) => number
+  /** Contagens já feitas nesta abertura do popover, compartilhadas entre os níveis. */
+  countCache?: Map<string, number>
   containerRef: RefObject<HTMLDivElement>
   style: CSSProperties
 }
@@ -111,12 +118,15 @@ interface Props {
  * nível (campo) e a função de contagem (população do board) não mudam, e a
  * chave é o estado derivado — alternar valores do próprio campo não reconta.
  */
-function useCardCounter(level: FilterFieldKey | null, filters: BoardFilterState, count?: (filters: BoardFilterState) => number) {
+function useCardCounter(level: FilterFieldKey | null, filters: BoardFilterState, count?: (filters: BoardFilterState) => number, shared?: Map<string, number>) {
   const cache = useRef<{ level: FilterFieldKey | null; count?: (filters: BoardFilterState) => number; values: Map<string, number> } | null>(null)
   if (!cache.current || cache.current.level !== level || cache.current.count !== count) {
     cache.current = { level, count, values: new Map() }
   }
-  const values = cache.current.values
+  // Com o cache da abertura (vem do BoardCommandBar), ir e voltar entre campos
+  // pelo hover não reconta: a chave é o estado derivado, então é segura para
+  // qualquer nível enquanto a população (função de contagem) não muda.
+  const values = shared ?? cache.current.values
   return (key: FilterFieldKey, value: string): number | undefined => {
     if (!count) return undefined
     const derived = filtersWithOnlyValue(filters, key, value)
@@ -131,21 +141,29 @@ function useCardCounter(level: FilterFieldKey | null, filters: BoardFilterState,
 }
 
 export function BoardFilterPopover({
-  fields, describeField, filters, onFiltersChange, field: fieldKey, onFieldChange, onClose,
-  currentUserId = null, countCardsForFilters, containerRef, style,
+  fields, describeField, filters, onFiltersChange, field: fieldKey, openField = null, testId = 'board-filter-popover', onFieldChange, onClose,
+  currentUserId = null, countCardsForFilters, countCache, containerRef, style,
 }: Props) {
   const { t } = useTranslation('board')
   const baseId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
+  // Nível 1: passar o mouse num campo abre o submenu dele após HOVER_OPEN_DELAY,
+  // para não trocar de campo ao cruzar a lista a caminho do submenu.
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelHover = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current)
+    hoverTimer.current = null
+  }
+  useEffect(() => cancelHover, [])
   const listRef = useRef<HTMLDivElement>(null)
   const offered = (key: FilterFieldKey) => fields.find(item => item.key === key)
   // Campo fora da lista: o nível 2 abre só se ele tinha valor ao abrir este nível
   // (o popover é remontado a cada nível) e continua aberto depois do "Limpar".
   const [opensHiddenField] = useState(() => fieldKey !== null && !offered(fieldKey) && selectedFilterValues(filters, fieldKey).length > 0)
   const field = fieldKey ? offered(fieldKey) ?? (opensHiddenField && describeField ? describeField(fieldKey) : null) : null
-  const countFor = useCardCounter(field?.key ?? null, filters, countCardsForFilters)
+  const countFor = useCardCounter(field?.key ?? null, filters, countCardsForFilters, countCache)
   const hasSearch = !field || field.options.length > VALUE_SEARCH_THRESHOLD
   const activeCount = countActiveBoardFilters(filters)
 
@@ -157,13 +175,22 @@ export function BoardFilterPopover({
 
   // D1 — depois de qualquer render (ex.: "Limpar" que some ao limpar), o foco
   // não pode ficar no <body>: Esc, ↑/↓ e Enter só funcionam dentro do popover.
+  // Com o submenu aberto, o foco é dele: o nível 1 não o disputa.
   useLayoutEffect(() => {
+    if (openField) return
     if (document.activeElement === null || document.activeElement === document.body) {
       ;(searchRef.current ?? listRef.current)?.focus()
     }
   })
 
   function goTo(next: FilterFieldKey | null) {
+    // O nível 1 fica montado ao lado do submenu: mantém a busca e a linha ativa.
+    // Clicar no campo já aberto (ex.: depois do hover) mantém o submenu.
+    if (!field) {
+      cancelHover()
+      if (next !== openField) onFieldChange(next)
+      return
+    }
     setQuery('')
     setActive(0)
     onFieldChange(next)
@@ -250,7 +277,16 @@ export function BoardFilterPopover({
       if (row) activate(row)
       return
     }
-    if (event.key === 'Backspace' && field && fromNavigation && query === '') {
+    // → abre o campo da linha ativa; ← fecha o submenu (com a busca vazia).
+    if (event.key === 'ArrowRight' && !field && fromNavigation && (target === listRef.current || query === '')) {
+      const row = rows[activeIndex]
+      if (row?.kind === 'field') {
+        event.preventDefault()
+        goTo(row.field.key)
+      }
+      return
+    }
+    if ((event.key === 'Backspace' || event.key === 'ArrowLeft') && field && fromNavigation && query === '') {
       event.preventDefault()
       goTo(null)
     }
@@ -271,9 +307,18 @@ export function BoardFilterPopover({
     }
     if (row.kind === 'field') {
       const Icon = FIELD_ICONS[row.field.key]
+      const open = row.field.key === openField
       return (
-        <button key={`campo-${row.field.key}`} {...common} aria-selected={false} data-field={row.field.key}
-          aria-label={row.summary ? `${row.field.label}: ${row.summary}` : row.field.label} className={base}>
+        <button key={`campo-${row.field.key}`} {...common} aria-selected={false} aria-expanded={open} data-field={row.field.key}
+          data-open={open ? 'true' : undefined}
+          onMouseEnter={field ? undefined : () => {
+            cancelHover()
+            if (open) return
+            const key = row.field.key
+            hoverTimer.current = setTimeout(() => { hoverTimer.current = null; setActive(index); onFieldChange(key) }, HOVER_OPEN_DELAY)
+          }}
+          onMouseLeave={field ? undefined : cancelHover}
+          aria-label={row.summary ? `${row.field.label}: ${row.summary}` : row.field.label} className={`${base} ${open ? 'bg-muted ring-1 ring-inset ring-border' : ''}`}>
           <Icon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="min-w-0 truncate">{row.field.label}</span>
           {row.summary && <span className="ml-auto max-w-[8.5rem] truncate text-[11px] font-semibold text-primary">{row.summary}</span>}
@@ -344,7 +389,8 @@ export function BoardFilterPopover({
   return (
     <div
       ref={containerRef}
-      data-testid="board-filter-popover"
+      data-testid={testId}
+      data-filter-level={field ? '2' : '1'}
       role="dialog"
       aria-label={field ? t('filterFieldDialog', { field: field.label }) : t('filtersMenu')}
       // D1: clique numa área sem foco dentro do popover foca o próprio popover

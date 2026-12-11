@@ -8,11 +8,12 @@
 // foco ao botão). O popover é desenhado num portal no <body>, com posição fixa.
 import { screen } from '../test/setup'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { fireEvent, render, within } from '@testing-library/react'
+import { fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ComponentProps } from 'react'
 import i18n from '../i18n'
 import { BoardCommandBar, type FilterMenuState } from './BoardCommandBar'
+import { HOVER_OPEN_DELAY } from './BoardFilterPopover'
 import type { BoardFilterState } from './BoardFilters'
 import { EMPTY_FILTER_VALUE } from '../features/board/model/types'
 
@@ -332,11 +333,15 @@ describe('P6 — nível 2: valores do campo', () => {
     await user.click(botaoFiltros())
     chamadas.length = 0
     await user.click(linha(t('filterStatus')))
-    expect(chamadas).toHaveLength(7)
-    expect(chamadas.map(filters => filters.status)).toEqual(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED'])
+    // O cache da abertura é compartilhado com o nível 1: "Bloqueados" (Rápidos)
+    // já contou status=BLOCKED, então abrir Status conta só os outros 6.
+    expect(chamadas).toHaveLength(6)
+    expect(chamadas.map(filters => filters.status)).toEqual(['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'DONE', 'CANCELLED'])
     await user.click(linha(t('statusDone')))
     await user.click(linha(t('statusBlocked')))
-    expect(chamadas).toHaveLength(7)
+    // O nível 1 segue aberto ao lado e os Rápidos dele (Atribuídos a mim e
+    // Atualizados) recontam com o novo status; os valores do campo, não.
+    expect(chamadas.filter(filters => filters.assigneeId === '' && filters.updatedWithin === '')).toHaveLength(6)
     // Mudar outro campo muda a população: aí sim reconta.
     await user.click(noPopover().getByRole('button', { name: t('filterBack') }))
     chamadas.length = 0
@@ -753,5 +758,132 @@ describe('P6 — refutação: contagem por faceta nos campos de vários valores'
     // O rápido "Bloqueados" segue a mesma regra: 1 card bloqueado.
     await user.click(noPopover().getByRole('button', { name: t('filterBack') }))
     expect(linha(t('filterQuickBlocked'))).toHaveAccessibleName(`${t('filterQuickBlocked')}, ${t('filterCardCount', { count: 1 })}`)
+  })
+})
+
+// Submenu lateral (2026-12-11): o nível 2 abre ao lado do nível 1, que continua
+// aberto com o campo destacado; o painel ativo (onde está o foco) é o
+// `board-filter-popover` e o nível 1, enquanto o submenu está aberto, é o
+// `board-filter-fields`.
+describe('Filtros — nível 2 em submenu ao lado do nível 1', () => {
+  const nivel1 = () => within(screen.getByTestId('board-filter-fields'))
+  const campoNoNivel1 = (chave: string) => nivel1().getAllByRole('option').find(option => option.getAttribute('data-field') === chave)!
+
+  test('abrir um campo mantém o nível 1 visível, com o campo destacado; outro campo troca o submenu; clicar no aberto o mantém', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterPriority')))
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterPriority') }) })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: t('filtersMenu') })).toBeInTheDocument()
+    expect(campoNoNivel1('priority')).toHaveAttribute('data-open', 'true')
+    expect(campoNoNivel1('priority')).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(campoNoNivel1('status'))
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterStatus') }) })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: t('filterFieldDialog', { field: t('filterPriority') }) })).toBeNull()
+    expect(campoNoNivel1('status')).toHaveAttribute('data-open', 'true')
+    expect(campoNoNivel1('priority')).not.toHaveAttribute('data-open')
+
+    // Clicar de novo no campo aberto (como depois de abri-lo pelo hover) não fecha.
+    await user.click(campoNoNivel1('status'))
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterStatus') }) })).toBeInTheDocument()
+  })
+
+  test('passar o mouse num campo abre o submenu após um instante; sair antes cancela', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    // Cruzar a linha rapidamente não abre nada.
+    fireEvent.mouseEnter(linha(t('filterSprint')))
+    fireEvent.mouseLeave(linha(t('filterSprint')))
+    await new Promise(resolve => setTimeout(resolve, HOVER_OPEN_DELAY + 50))
+    expect(screen.queryByTestId('board-filter-fields')).toBeNull()
+
+    await user.hover(linha(t('filterPriority')))
+    await waitFor(() => expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterPriority') }) })).toBeInTheDocument())
+    expect(campoNoNivel1('priority')).toHaveAttribute('data-open', 'true')
+    // Hover em outro campo troca o submenu.
+    await user.hover(campoNoNivel1('status'))
+    await waitFor(() => expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterStatus') }) })).toBeInTheDocument())
+    // O clique depois do hover mantém o submenu aberto.
+    await user.click(campoNoNivel1('status'))
+    expect(campoNoNivel1('status')).toHaveAttribute('data-open', 'true')
+  })
+
+  test('marcar no submenu atualiza o resumo do campo e os Rápidos do nível 1 ao lado', async () => {
+    const user = userEvent.setup()
+    const { ultima } = renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterStatus')))
+    await user.click(linha(t('statusBlocked')))
+    expect(ultima()?.status).toBe('BLOCKED')
+    expect(nivel1().getByRole('option', { name: (nome: string) => nome.startsWith(t('filterQuickBlocked')) })).toHaveAttribute('aria-selected', 'true')
+    expect(campoNoNivel1('status')).toHaveAccessibleName(`${t('filterStatus')}: ${t('statusBlocked')}`)
+  })
+
+  test('a busca do nível 1 é preservada ao abrir um campo', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.type(busca(), 'priori')
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterPriority') }) })).toBeInTheDocument()
+    expect(nivel1().getByRole('searchbox')).toHaveValue('priori')
+  })
+
+  test('teclado: → abre o campo da linha ativa e ← volta ao nível 1 com foco na busca', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    // Rápidos (3 linhas) e depois o primeiro campo, Squad.
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    expect(linhaAtiva()?.getAttribute('data-field')).toBe('squadId')
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('dialog', { name: t('filterFieldDialog', { field: t('filterSquad') }) })).toBeInTheDocument()
+    expect(noPopover().getByRole('listbox')).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(screen.queryByTestId('board-filter-fields')).toBeNull()
+    expect(busca()).toHaveFocus()
+  })
+
+  test('voltar a um campo já aberto nesta abertura não reconta; reabrir o popover reconta', async () => {
+    const user = userEvent.setup()
+    const chamadas: BoardFilterState[] = []
+    renderBarra({ countCardsForFilters: filters => { chamadas.push(filters); return contarCards(filters) } })
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterStatus')))
+    await user.click(campoNoNivel1('priority'))
+    chamadas.length = 0
+    await user.click(campoNoNivel1('status'))
+    expect(linha(t('statusDone'))).toHaveAccessibleName(`${t('statusDone')}, ${t('filterCardCount', { count: 1 })}`)
+    expect(chamadas).toHaveLength(0)
+    // Fechar e reabrir: população pode ter mudado, então conta de novo.
+    await user.keyboard('{Escape}')
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterStatus')))
+    expect(chamadas.filter(filters => filters.status !== '' && filters.assigneeId === '' && filters.updatedWithin === '').length).toBeGreaterThanOrEqual(7)
+  })
+
+  test('mudar outro campo com o submenu aberto reconta os valores (a população mudou)', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterStatus')))
+    expect(linha(t('statusInProgress'))).toHaveAccessibleName(`${t('statusInProgress')}, ${t('filterCardCount', { count: 2 })}`)
+    // Atribuídos a mim (Ana) no nível 1 ao lado: só 1 card em andamento é dela.
+    await user.click(nivel1().getByRole('option', { name: (nome: string) => nome.startsWith(t('filterQuickMine')) }))
+    expect(linha(t('statusInProgress'))).toHaveAccessibleName(`${t('statusInProgress')}, ${t('filterCardCount', { count: 1 })}`)
+  })
+
+  test('clique no nível 1 com o submenu aberto não fecha o popover', async () => {
+    const user = userEvent.setup()
+    renderBarra()
+    await user.click(botaoFiltros())
+    await user.click(linha(t('filterPriority')))
+    fireEvent.mouseDown(nivel1().getByRole('searchbox'))
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.mouseDown(document.body)
+    expect(botaoFiltros()).toHaveAttribute('aria-expanded', 'false')
   })
 })

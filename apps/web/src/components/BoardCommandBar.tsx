@@ -24,9 +24,9 @@ import type { Tag } from './TagSelector'
 import { clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from './BoardFilters'
 import { BoardDisplayMenu } from './BoardDisplayMenu'
 import { BoardFilterPopover } from './BoardFilterPopover'
-import { buildFilterFields, describeFilterField, type FilterFieldKey } from './boardFilterFields'
+import { buildFilterFields, describeFilterField, selectedFilterValues, type FilterFieldKey } from './boardFilterFields'
 import { useBoardFilterLabels } from './useBoardFilterLabels'
-import { popoverBelow } from './popoverPosition'
+import { popoverBelow, popoverBeside } from './popoverPosition'
 
 interface Option { id: string; name: string }
 interface Member { userId: string; name: string }
@@ -125,6 +125,9 @@ export function BoardCommandBar({
   const filterButtonRef = useRef<HTMLButtonElement>(null)
   const filterPopoverRef = useRef<HTMLDivElement>(null)
   const [filterPopoverStyle, setFilterPopoverStyle] = useState<CSSProperties>({})
+  // Nível 2 (valores do campo) num submenu ao lado do nível 1.
+  const filterFlyoutRef = useRef<HTMLDivElement>(null)
+  const [filterFlyoutStyle, setFilterFlyoutStyle] = useState<CSSProperties>({})
   const optionsRef = useRef<HTMLDivElement>(null)
   const displayMenuRef = useRef<HTMLDivElement>(null)
   const [displayMenuStyle, setDisplayMenuStyle] = useState<CSSProperties>({})
@@ -164,7 +167,7 @@ export function BoardCommandBar({
       // abrem/trocam/fecham o popover no clique.
       const onFilterTrigger = target instanceof Element && target.closest('[data-board-filter-trigger]') !== null
       if (latestMenu.current.open && filtersRef.current && !filtersRef.current.contains(target)
-        && !filterPopoverRef.current?.contains(target) && !onFilterTrigger) {
+        && !filterPopoverRef.current?.contains(target) && !filterFlyoutRef.current?.contains(target) && !onFilterTrigger) {
         latestMenu.current.setMenu(null)
       }
       if (optionsRef.current && !optionsRef.current.contains(target) && !displayMenuRef.current?.contains(target)) setOptionsOpen(false)
@@ -198,6 +201,38 @@ export function BoardCommandBar({
       window.removeEventListener('scroll', placeFilterPopover, true)
     }
   }, [filtersOpen, placeFilterPopover])
+
+  // O submenu segue a linha do campo no nível 1: recalcula ao trocar de campo e
+  // sempre que o nível 1 se move (resize/scroll já recalculam o estilo dele).
+  // Contagens por valor feitas nesta abertura do popover, compartilhadas entre o
+  // nível 1 e os submenus: voltar a um campo (hover) não reconta. Zera ao fechar
+  // o popover e quando a população muda (nova função de contagem).
+  const countCacheRef = useRef<{ count: typeof countCardsForFilters; values: Map<string, number> } | null>(null)
+  if (!filtersOpen) countCacheRef.current = null
+  else if (!countCacheRef.current || countCacheRef.current.count !== countCardsForFilters) {
+    countCacheRef.current = { count: countCardsForFilters, values: new Map() }
+  }
+  const countCache = countCacheRef.current?.values
+
+  // O campo pedido só abre o submenu se é oferecido ou já tem valor (D3: um campo
+  // oculto com valor abre para ser visto e removido). A decisão vale por abertura
+  // do campo, para o submenu não sumir quando o "Limpar" esvazia um campo oculto.
+  const requestedField = menu?.field ?? null
+  const flyoutGate = useRef<{ field: FilterFieldKey | null; allowed: boolean }>({ field: null, allowed: false })
+  if (flyoutGate.current.field !== requestedField) {
+    flyoutGate.current = {
+      field: requestedField,
+      allowed: requestedField !== null
+        && (filterFields.some(item => item.key === requestedField) || selectedFilterValues(filters, requestedField).length > 0),
+    }
+  }
+  const flyoutField = flyoutGate.current.allowed ? requestedField : null
+  useLayoutEffect(() => {
+    const panel = filterPopoverRef.current
+    if (!flyoutField || !panel) return
+    const row = panel.querySelector(`[data-field="${flyoutField}"]`)
+    setFilterFlyoutStyle(popoverBeside(panel, row, 360))
+  }, [flyoutField, filterPopoverStyle])
 
   function closeFilters() {
     setMenu(null)
@@ -273,21 +308,45 @@ export function BoardCommandBar({
           )}
         </button>
         {filtersOpen && createPortal(
-          <BoardFilterPopover
-            // Nível novo = estado novo (busca, linha ativa e contagem memoizada).
-            key={menu.field ?? 'nivel-1'}
-            containerRef={filterPopoverRef}
-            style={filterPopoverStyle}
-            fields={filterFields}
-            describeField={describeHiddenField}
-            filters={filters}
-            onFiltersChange={onFiltersChange}
-            field={menu.field}
-            onFieldChange={field => setMenu({ field })}
-            onClose={closeFilters}
-            currentUserId={currentUserId}
-            countCardsForFilters={countCardsForFilters}
-          />,
+          <>
+            {/* Nível 1 fica aberto; o campo escolhido abre o nível 2 ao lado. O painel
+                ativo (onde está o foco) é o `board-filter-popover`. */}
+            <BoardFilterPopover
+              key="nivel-1"
+              testId={flyoutField ? 'board-filter-fields' : 'board-filter-popover'}
+              containerRef={filterPopoverRef}
+              style={filterPopoverStyle}
+              fields={filterFields}
+              describeField={describeHiddenField}
+              filters={filters}
+              onFiltersChange={onFiltersChange}
+              field={null}
+              openField={flyoutField}
+              onFieldChange={field => setMenu({ field })}
+              onClose={closeFilters}
+              currentUserId={currentUserId}
+              countCardsForFilters={countCardsForFilters}
+              countCache={countCache}
+            />
+            {flyoutField && (
+              <BoardFilterPopover
+                // Campo novo = estado novo (busca, linha ativa e contagem memoizada).
+                key={flyoutField}
+                containerRef={filterFlyoutRef}
+                style={filterFlyoutStyle}
+                fields={filterFields}
+                describeField={describeHiddenField}
+                filters={filters}
+                onFiltersChange={onFiltersChange}
+                field={flyoutField}
+                onFieldChange={field => setMenu({ field })}
+                onClose={closeFilters}
+                currentUserId={currentUserId}
+                countCardsForFilters={countCardsForFilters}
+                countCache={countCache}
+              />
+            )}
+          </>,
           document.body,
         )}
       </div>
