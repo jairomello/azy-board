@@ -113,7 +113,7 @@ writeFixture('modelos/Convencoes Editoriais.md', [
   '# Convenções', '', 'PADRAO INTERNO', '',
 ].join('\n'))
 writeFixture('.obsidian/app.json', '{ "legacyEditor": false }\n')
-writeFixture('11 - Futuro/Novo.md', [
+writeFixture('12 - Futuro/Novo.md', [
   '---', 'title: Novo', 'type: guide', 'order: 1', '---', '', '# Novo', '', 'FORA DO ESCOPO', '',
 ].join('\n'))
 

@@ -440,5 +440,12 @@
   "filterAdd": "Add filter",
   "filterAddShort": "Filter",
   "filterRemovedToast": "{{field}} filter removed.",
-  "filtersClearedToast": "Filters cleared."
+  "filtersClearedToast": "Filters cleared.",
+  "focusBar": "{{current}} of {{total}} focused",
+  "focusAdjusted": "View adjusted to locate the card.",
+  "focusMissing": "{{count}} not found in the current board.",
+  "focusPrev": "Previous",
+  "focusNext": "Next",
+  "focusClose": "Close focus",
+  "focusNotFound": "Card not found in the current board."
 }

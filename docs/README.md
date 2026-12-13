@@ -52,6 +52,16 @@ sabiamente incorreta. Rode `bun run generate:docs` para atualizar os artefatos.
 - [`docs/db-integrity.md`](db-integrity.md) — integridade e cascatas do banco.
 - [`docs/dashboard-performance.md`](dashboard-performance.md) — benchmark, metas e operação das projeções do Dashboard.
 - [`docs/board-drag-animation.md`](board-drag-animation.md) — contrato do movimento do arraste de cards (vaga de destino, deslizamento, assentamento e reversão).
+- [`docs/notifications-capture.md`](notifications-capture.md) — pontos de captura, idempotência e menções do módulo de notificações.
+- [`docs/notifications-email.md`](notifications-email.md) — provedores, fila, pausa, DNS e boletim diário.
+- [`docs/notifications-invitations.md`](notifications-invitations.md) — convites, tokens, aceite local/OAuth e limites de segurança.
+- [`docs/notifications-assistant.md`](notifications-assistant.md) — tools do Azy Agent/MCP, prévia e confirmação de preferências.
+- [`docs/notifications-test-matrix.md`](notifications-test-matrix.md) — rastreabilidade requisito → teste.
+- [`docs/notifications-release-evidence.md`](notifications-release-evidence.md) — evidências de SIMPLE/ADVANCED, e-mail e gates.
+- [`docs/notifications-project-eligibility.md`](notifications-project-eligibility.md) — projetos ativos/vigentes, arquivamento e supressão de entregas.
+- [`docs/notifications-default-preferences.md`](notifications-default-preferences.md) — defaults da régua e precedência de preferências.
+- [`docs/notifications-project-filters.md`](notifications-project-filters.md) — filtro global de notificações por projeto.
+- [`docs/board-card-focus.md`](board-card-focus.md) — contrato de foco e destaque de cards no board.
 - [`docs/ci.md`](ci.md) — integração contínua.
 - [`docs/release-evidence.md`](release-evidence.md) — garantias, evidências e limites por perfil e release.
 - [`docs/ANALISE-SISTEMA.md`](ANALISE-SISTEMA.md) — auditoria técnica (documento de análise, cita divergências de propósito).

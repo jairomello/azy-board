@@ -20,5 +20,7 @@ export type HonoEnv = {
     clientIp: string
     // ID de requisição gerado ou propagado pelo requestObservabilityMiddleware.
     requestId: string
+    // Feature flag por tenant, resolvido no authMiddleware (cache curto + fail-closed).
+    notificationsEnabled: boolean
   }
 }

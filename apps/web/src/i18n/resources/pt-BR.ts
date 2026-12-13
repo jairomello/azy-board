@@ -8,6 +8,7 @@ import settings from '../locales/pt-BR/settings.json'
 import dashboard from '../locales/pt-BR/dashboard.json'
 import dashboardDescriptions from '../locales/pt-BR/dashboardDescriptions.json'
 import assistant from '../locales/pt-BR/assistant.json'
+import notifications from '../locales/pt-BR/notifications.json'
 
 const resources = {
   common,
@@ -15,6 +16,7 @@ const resources = {
   board,
   settings,
   assistant,
+  notifications,
   dashboard: { ...dashboard, ...dashboardDescriptions },
 }
 

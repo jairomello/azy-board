@@ -103,13 +103,15 @@ export async function errorResponseMiddleware(c: Context, next: Next) {
   if (c.res.status < 400 || !c.res.headers.get('content-type')?.includes('application/json')) return
   const body = await c.res.json().catch(() => null)
   const normalized = normalizeErrorPayload(body, c.res.status)
-  // Preserva Retry-After informado pela rota ou aplica o padrão de 60s em 429.
-  const retryAfter = c.res.headers.get('Retry-After')
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (c.res.status === 429) headers['Retry-After'] = retryAfter ?? '60'
+  // Preserva cabeçalhos definidos pela rota (ex.: Referrer-Policy de convites)
+  // e mantém Retry-After informado ou o padrão de 60s em 429.
+  const headers = new Headers(c.res.headers)
+  headers.set('Content-Type', 'application/json')
+  headers.delete('Content-Length')
+  if (c.res.status === 429) headers.set('Retry-After', c.res.headers.get('Retry-After') ?? '60')
   // O desafio Bearer (RFC 6750/9728) orienta o cliente MCP a se autenticar.
   const challenge = c.res.headers.get('WWW-Authenticate')
-  if (challenge) headers['WWW-Authenticate'] = challenge
+  if (challenge) headers.set('WWW-Authenticate', challenge)
   c.res = new Response(JSON.stringify(normalized), {
     status: c.res.status,
     headers,

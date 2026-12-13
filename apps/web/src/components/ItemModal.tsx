@@ -4,6 +4,7 @@ import { Info, Plus, Check, X, ChevronLeft, ChevronRight, CheckSquare, ListCheck
 import type { ItemType, Priority, TaskStatus } from '@azy-board/domain'
 import type { Checklist } from '@azy-board/ui-contracts'
 import { InlineEdit } from './InlineEdit'
+import { WatchCardButton } from './WatchCardButton'
 import { TagSelector, type Tag } from './TagSelector'
 import { AppearancePopover } from './AppearancePopover'
 import { itemIconComponent } from '../lib/iconCatalog'
@@ -481,7 +482,7 @@ export function ItemModal({
                   >
                     {HeaderIcon ? <HeaderIcon className="h-4 w-4" style={{ color: color ?? undefined }} /> : <TypeIcon className="h-4 w-4" />}
                   </AppearancePopover>
-                  <div className="min-w-0 flex-1"><h2 id="item-modal-title" className="text-base font-semibold text-foreground sm:text-lg"><InlineEdit value={title} onSave={setTitle} autoEdit={item.id === '__new__'} placeholder={type === 'TASK' ? t('newTask') : `${t('newTask')} (${t(typeMeta.labelKey)})`} /></h2><div className="mt-1 flex flex-wrap items-center gap-2 text-xs"><span className={`rounded px-1.5 py-0.5 font-medium ${typeMeta.chipClass}`}>{t(typeMeta.labelKey)}</span><span className="rounded bg-muted px-1.5 py-0.5">{taskStatusLabel(tCommon, status)}</span>{sequenceCode && <span className="text-muted-foreground">#{sequenceCode}</span>}</div></div>
+                  <div className="min-w-0 flex-1"><h2 id="item-modal-title" className="text-base font-semibold text-foreground sm:text-lg"><InlineEdit value={title} onSave={setTitle} autoEdit={item.id === '__new__'} placeholder={type === 'TASK' ? t('newTask') : `${t('newTask')} (${t(typeMeta.labelKey)})`} /></h2><div className="mt-1 flex flex-wrap items-center gap-2 text-xs"><span className={`rounded px-1.5 py-0.5 font-medium ${typeMeta.chipClass}`}>{t(typeMeta.labelKey)}</span><span className="rounded bg-muted px-1.5 py-0.5">{taskStatusLabel(tCommon, status)}</span>{sequenceCode && <span className="text-muted-foreground">#{sequenceCode}</span>}<WatchCardButton projectId={projectId} itemId={item.id} /></div></div>
                 </div>
               </div>
             </div>

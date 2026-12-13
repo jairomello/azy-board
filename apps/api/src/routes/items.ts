@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { HonoEnv } from '../types/hono'
 import { authMiddleware, requireRole, requestOrigin, isAgentRequest } from '../middleware/auth'
+import { requireNotificationsEnabled } from '../middleware/notificationsGate'
 import { addTreeProgress, type TreeProgressContext, type TreeProgressNode } from '../services/treeProgress'
 import type { RequestContext } from '@azy-board/api-contracts'
 import type { ActivityActorType, ActivitySource, ColumnBaseStatus, ItemType } from '@azy-board/domain'
@@ -537,6 +538,38 @@ itemsRouter.get('/archived', requireRole('VIEWER'), async (c) => {
 })
 
 // GET /projects/:projectId/items/:itemId
+// [notifications-module] Seguir/deixar de seguir um card. O gate é aplicado
+// antes do RBAC para que o módulo desligado responda como inexistente.
+itemsRouter.get('/:itemId/watch', requireNotificationsEnabled, requireRole('VIEWER'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const itemId = c.req.param('itemId')
+  const item = await persistence.items.getItem(userPersistenceContext(ctx), projectId, itemId)
+  if (!item) return c.json({ error: 'Item não encontrado' }, 404)
+  const watching = await persistence.itemWatches.isWatching(ctx.tenantId, itemId, ctx.userId)
+  return c.json({ watching })
+})
+
+itemsRouter.post('/:itemId/watch', requireNotificationsEnabled, requireRole('MEMBER'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const itemId = c.req.param('itemId')
+  const item = await persistence.items.getItem(userPersistenceContext(ctx), projectId, itemId)
+  if (!item) return c.json({ error: 'Item não encontrado' }, 404)
+  await persistence.itemWatches.watch(userPersistenceContext(ctx), projectId, itemId, ctx.userId)
+  return c.json({ watching: true })
+})
+
+itemsRouter.delete('/:itemId/watch', requireNotificationsEnabled, requireRole('MEMBER'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const projectId = c.req.param('projectId')!
+  const itemId = c.req.param('itemId')
+  const item = await persistence.items.getItem(userPersistenceContext(ctx), projectId, itemId)
+  if (!item) return c.json({ error: 'Item não encontrado' }, 404)
+  await persistence.itemWatches.unwatch(userPersistenceContext(ctx), projectId, itemId, ctx.userId)
+  return c.json({ watching: false })
+})
+
 itemsRouter.get('/:itemId', requireRole('VIEWER'), async (c) => {
   const ctx = c.get('ctx') as RequestContext
   const { projectId, itemId } = c.req.param()

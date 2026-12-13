@@ -93,6 +93,15 @@ export function AzyAgentDrawer() {
   const projectId = pageContext?.projectId;
   const itemId = pageContext?.item?.id;
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    function handleOpen(event: Event) {
+      const prompt = (event as CustomEvent<{ prompt?: string }>).detail?.prompt;
+      if (prompt) setInput(prompt);
+      setOpen(true);
+    }
+    window.addEventListener('azyboard:assistant-open', handleOpen);
+    return () => window.removeEventListener('azyboard:assistant-open', handleOpen);
+  }, []);
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [run, setRun] = useState<Run | null>(null);

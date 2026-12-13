@@ -10,7 +10,7 @@ process.env.LOGIN_PROGRESSIVE_DELAY_MS = '0'
 
 const { app } = await import('./index')
 const { db } = await import('./db/index')
-const { tenants, users } = await import('./db/schema')
+const { tenants, users, tenantNotificationSettings } = await import('./db/schema')
 const {
   signJwt,
   hashPassword,
@@ -20,6 +20,7 @@ const {
   SESSION_MAX_TTL_SECONDS,
 } = await import('./services/auth')
 const { generateId } = await import('./utils/id')
+const { clearNotificationsFlagCache } = await import('./services/notificationFlag')
 
 await migrate(db, { migrationsFolder: fileURLToPath(new URL('./db/migrations', import.meta.url)) })
 
@@ -97,6 +98,23 @@ describe('sessão persistente no login (API)', () => {
     expect(cookie).toMatch(/httponly/i)
     expect(cookie).toMatch(/samesite=strict/i)
     expect(cookie).toMatch(/path=\//i)
+  })
+
+  test('sessão expõe o feature flag de notificações do tenant', async () => {
+    const { tenantId, email, password } = await seededUser()
+    clearNotificationsFlagCache()
+    const response = await login(email, password)
+    const body = await response.json() as { features: { notifications: boolean } }
+    expect(body.features.notifications).toBe(false)
+    const session = (response.headers.get('set-cookie') ?? '').match(/session=([^;]+)/)?.[1]
+    expect(session).toBeTruthy()
+
+    await db.insert(tenantNotificationSettings).values({ tenantId, enabled: true })
+    clearNotificationsFlagCache()
+    const meResponse = await me(session!)
+    expect(meResponse.status).toBe(200)
+    const meBody = await meResponse.json() as { features: { notifications: boolean } }
+    expect(meBody.features.notifications).toBe(true)
   })
 
   test('login com lembrar emite cookie estendido de 30 dias', async () => {

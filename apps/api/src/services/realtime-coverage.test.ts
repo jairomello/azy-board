@@ -22,6 +22,9 @@ const EXEMPT = [
   "sprintsRouter.patch('/:sprintId/open',",                 // delega a transition()
   "sprintsRouter.patch('/:sprintId/close',",                // delega a transition()
   "attachmentSettingsRouter.put('/',",                      // configuração do tenant, fora da sala de projeto
+  // Seguir/deixar de seguir é estado do usuário, não dado compartilhado do board.
+  "itemsRouter.post('/:itemId/watch',",
+  "itemsRouter.delete('/:itemId/watch',",
   // [T38] Evento gravado pelo adapter no MESMO commit do comando (outbox):
   "itemsRouter.post('/',",                                  // item.created no createItemWithRelations
   "batchRouter.post('/items/update',",                      // item.updated no applyItemBatch

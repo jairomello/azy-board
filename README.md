@@ -340,6 +340,15 @@ The `stdio` transport is deprecated; to use it, copy
 `apps/mcp/.env.example` to `apps/mcp/.env` and set an API key generated in the
 web app. Never commit `.env` files.
 
+**Notifications (optional)**: the module is disabled by default. Enable it at
+setup with `bun run setup ... --notifications` (or
+`AZYBOARD_NOTIFICATIONS_ENABLED=true`), or later in **Admin → Recursos**.
+With the flag off, no bell, route, worker, invite or e-mail configuration
+exists. After enabling, configure SMTP or Microsoft Graph in
+**Admin → Notificações**. See
+[docs/notifications-email.md](docs/notifications-email.md) and
+[docs/notifications-invitations.md](docs/notifications-invitations.md).
+
 ---
 
 ## Development Checks

@@ -288,7 +288,24 @@
       "manager": "Gerente",
       "admin": "Admin",
       "root": "Root"
-    }
+    },
+    "inviteToggle": "Enviar invitación por correo",
+    "inviteHint": "El usuario recibe un enlace para crear su propia contraseña. La invitación vale por 7 días.",
+    "inviteCreated": "Invitación enviada a {{email}}.",
+    "invitationColumn": "Invitación",
+    "invitationStatus": {
+      "PENDING": "Pendiente",
+      "SENT": "Enviada",
+      "FAILED": "Fallo al enviar",
+      "ACCEPTED": "Aceptada",
+      "EXPIRED": "Expirada",
+      "REVOKED": "Revocada"
+    },
+    "resendInvite": "Reenviar invitación",
+    "revokeInvite": "Revocar invitación",
+    "inviteResent": "Invitación reenviada a {{name}}.",
+    "inviteRevoked": "Invitación de {{name}} revocada.",
+    "inviteActionFailed": "No se pudo completar la acción de la invitación"
   },
   "tree": {
     "collapseNode": "Colapsar {{label}}",
@@ -358,5 +375,139 @@
     "error": "No se pudo cargar la documentación.",
     "retry": "Intentar de nuevo",
     "empty": "No hay temas disponibles."
+  },
+  "adminFeatures": {
+    "heading": "Recursos del tenant",
+    "description": "Active o desactive módulos opcionales sin cambiar el perfil de la instalación.",
+    "notifications": "Notificaciones",
+    "notificationsDescription": "Campana, correos, boletín, invitaciones, herramientas MCP y ayuda de notificaciones.",
+    "enabled": "Activado",
+    "disabled": "Desactivado",
+    "activate": "Activar módulo",
+    "deactivate": "Desactivar módulo",
+    "confirmDisable": "Al desactivar, la campana, los correos, las invitaciones, las herramientas MCP y la ayuda desaparecen. Los datos existentes se conservan. ¿Desea continuar?",
+    "whenDisabled": "Nada del módulo aparece en el producto mientras esté desactivado.",
+    "whenEnabled": "El módulo está disponible. Configure el correo para enviar notificaciones.",
+    "saveFailed": "No fue posible cambiar el módulo.",
+    "accessDenied": "Acceso denegado"
+  },
+  "acceptInvite": {
+    "loading": "Validando invitación…",
+    "invalidTitle": "Invitación inválida",
+    "invalidBody": "Esta invitación expiró, ya fue usada o fue revocada. Pide una nueva invitación al administrador.",
+    "goToLogin": "Ir al inicio de sesión",
+    "title": "Bienvenido(a), {{name}}",
+    "subtitle": "Confirma tu correo {{email}} y define una contraseña. La invitación expira el {{date}}.",
+    "oauthBody": "Esta invitación se acepta con el inicio de sesión corporativo de {{provider}}. Inicia sesión para activar tu cuenta.",
+    "oauthAction": "Iniciar sesión con la cuenta corporativa",
+    "password": "Nueva contraseña",
+    "confirmPassword": "Confirmar nueva contraseña",
+    "passwordHint": "Mínimo de 8 caracteres, con letra mayúscula, número y símbolo.",
+    "passwordInvalid": "La contraseña no cumple los requisitos.",
+    "rateLimited": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+    "acceptFailed": "No se pudo aceptar la invitación.",
+    "submit": "Crear contraseña e iniciar sesión",
+    "successTitle": "Invitación aceptada",
+    "successBody": "Tu cuenta está activa. Redirigiendo a los proyectos…"
+  },
+  "adminNotifications": {
+    "heading": "Notificaciones",
+    "description": "Catálogo, correo, parámetros, cola e incidentes del tenant.",
+    "accessDenied": "Acceso denegado",
+    "sections": {
+      "status": "Estado",
+      "email": "Cuenta de correo",
+      "settings": "Operación",
+      "catalog": "Catálogo de eventos",
+      "incidents": "Incidentes",
+      "deadLetters": "Dead-letters"
+    },
+    "status": {
+      "module": "Módulo",
+      "enabled": "Habilitado",
+      "disabled": "Deshabilitado",
+      "workers": "Workers",
+      "workersOn": "Activos",
+      "workersOff": "Detenidos",
+      "email": "Correo",
+      "emailActive": "Activo",
+      "emailInactive": "Configuración incompleta",
+      "queue": "Cola (pendientes / dead)",
+      "oldest": "Entrega más antigua",
+      "lastPurge": "Última purga",
+      "never": "Nunca",
+      "incidents": "Incidentes abiertos",
+      "confirmDisable": "Deshabilitar notificaciones oculta la interfaz, los envíos y las tools. ¿Continuar?",
+      "toggleOk": "Estado del módulo actualizado.",
+      "enable": "Habilitar",
+      "disable": "Deshabilitar"
+    },
+    "email": {
+      "state": "Estado: {{status}} · Proveedor: {{provider}} · Validación: {{validation}}",
+      "paused": "Pausado: {{reason}}",
+      "provider": "Proveedor",
+      "fromAddress": "Remitente",
+      "fromName": "Nombre visible",
+      "replyTo": "Responder a",
+      "smtpHost": "Servidor SMTP",
+      "smtpPort": "Puerto",
+      "smtpUser": "Usuario SMTP",
+      "smtpSecure": "Conexión segura",
+      "graphTenant": "Tenant de Graph",
+      "graphClient": "Client ID",
+      "graphSender": "Buzón remitente",
+      "secret": "Secreto",
+      "secretKept": "Conservado — informa solo para cambiar",
+      "testTo": "Destinatario de prueba",
+      "testSendPlaceholder": "tu@ejemplo.com",
+      "save": "Guardar correo",
+      "test": "Probar conexión",
+      "activate": "Activar",
+      "testSend": "Enviar prueba",
+      "sent": "Correo de prueba enviado.",
+      "saveOk": "Configuración de correo guardada.",
+      "testOk": "Conexión validada.",
+      "yes": "Sí",
+      "no": "No"
+    },
+    "settings": {
+      "queueInterval": "Intervalo de la cola (min)",
+      "maxAttempts": "Intentos máximos",
+      "batchSize": "Tamaño del lote",
+      "retentionDays": "Retención (días)",
+      "purgeIntervalHours": "Purga (horas)",
+      "digestItemLimit": "Elementos del boletín",
+      "timezone": "Zona horaria",
+      "businessDays": "Días (1=lun … 7=dom)",
+      "businessStart": "Inicio comercial",
+      "businessEnd": "Fin comercial",
+      "digestTime": "Hora del boletín",
+      "save": "Guardar parámetros",
+      "saveOk": "Parámetros actualizados."
+    },
+    "catalog": {
+      "enabled": "Activo",
+      "mandatory": "Obligatorio",
+      "save": "Guardar catálogo",
+      "saveOk": "Catálogo actualizado."
+    },
+    "incidents": {
+      "open": "Abierto",
+      "resolved": "Resuelto",
+      "openedAt": "Abierto en",
+      "lastAlert": "Última alerta",
+      "retry": "Reprocesar",
+      "retryOk": "Incidente reprocesado.",
+      "empty": "Ningún incidente."
+    },
+    "deadLetters": {
+      "retry": "Reprocesar",
+      "retryOk": "Entrega devuelta a la cola.",
+      "empty": "Ninguna entrega en dead-letter."
+    },
+    "errors": {
+      "load": "No se pudo cargar la administración.",
+      "save": "No se pudo guardar."
+    }
   }
 }

@@ -53,6 +53,8 @@ export const users = pgTable('users', {
   theme: text('theme').notNull().default('light'),
   lightShellTheme: text('light_shell_theme').notNull().default('petroleum'),
   language: text('language').notNull().default('pt-BR'),
+  // Fuso IANA do usuário para janela comercial e boletim; null usa o default do tenant.
+  timezone: text('timezone'),
   autoThemeByTime: boolean('auto_theme_by_time').notNull().default(false),
   createdAt: text('created_at').notNull().default(defaultNowIso()),
 }, (table) => ({
@@ -903,4 +905,262 @@ export const userProjectPreferences = pgTable('user_project_preferences', {
   updatedAt: text('updated_at').notNull().default(defaultNowIso()),
 }, (table) => ({
   pk: primaryKey({ columns: [table.tenantId, table.userId, table.projectId] }),
+}))
+
+// ---------------------------------------------------------------------------
+// NOTIFICAÇÕES — módulo opcional por tenant (change notifications-module)
+// FKs compostas, índices parciais e defaults são replicados na migration manual.
+// ---------------------------------------------------------------------------
+
+export const notificationEvents = pgTable('notification_events', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  projectId: text('project_id'),
+  eventKey: text('event_key').notNull(),
+  actorId: text('actor_id'),
+  actorKind: text('actor_kind').notNull().default('SYSTEM'),
+  itemId: text('item_id'),
+  itemTitleSnapshot: text('item_title_snapshot'),
+  payloadJson: text('payload_json').notNull().default('{}'),
+  occurredAt: text('occurred_at').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  attempts: integer('attempts').notNull().default(0),
+  lastError: text('last_error'),
+  expandedAt: text('expanded_at'),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  idempotencyUnique: uniqueIndex('notification_events_tenant_idempotency_unique').on(table.tenantId, table.idempotencyKey),
+  queueScan: index('notification_events_queue_scan_idx').on(table.status, table.occurredAt),
+  tenantProjectDate: index('notification_events_tenant_project_date_idx').on(table.tenantId, table.projectId, table.occurredAt),
+  tenantItem: index('notification_events_tenant_item_idx').on(table.tenantId, table.itemId),
+  actorCheck: check('notification_events_actor_check', sql`${table.actorKind} IN ('USER','AGENT','SYSTEM','API_KEY')`),
+  statusCheck: check('notification_events_status_check', sql`${table.status} IN ('PENDING','EXPANDED','FAILED')`),
+  attemptsCheck: check('notification_events_attempts_check', sql`${table.attempts} >= 0`),
+}))
+
+export const notifications = pgTable('notifications', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  eventId: text('event_id').notNull(),
+  eventKey: text('event_key').notNull(),
+  projectId: text('project_id'),
+  itemId: text('item_id'),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  payloadJson: text('payload_json').notNull().default('{}'),
+  reasonCode: text('reason_code'),
+  linkUrl: text('link_url'),
+  dedupeKey: text('dedupe_key').notNull(),
+  readAt: text('read_at'),
+  expiresAt: text('expires_at').notNull(),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  dedupeUnique: uniqueIndex('notifications_tenant_user_dedupe_unique').on(table.tenantId, table.userId, table.dedupeKey),
+  userList: index('notifications_tenant_user_created_idx').on(table.tenantId, table.userId, table.createdAt),
+  userUnread: index('notifications_tenant_user_read_idx').on(table.tenantId, table.userId, table.readAt),
+  projectList: index('notifications_tenant_project_created_idx').on(table.tenantId, table.projectId, table.createdAt),
+}))
+
+export const notificationDeliveries = pgTable('notification_deliveries', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  notificationId: text('notification_id').notNull(),
+  userId: text('user_id').notNull(),
+  channel: text('channel').notNull().default('EMAIL'),
+  status: text('status').notNull().default('PENDING'),
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: text('next_attempt_at').notNull(),
+  leaseOwner: text('lease_owner'),
+  leaseExpiresAt: text('lease_expires_at'),
+  lastErrorCode: text('last_error_code'),
+  lastErrorAt: text('last_error_at'),
+  sentAt: text('sent_at'),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  deliveryUnique: uniqueIndex('notification_deliveries_notification_channel_unique').on(table.notificationId, table.channel),
+  queueScan: index('notification_deliveries_queue_scan_idx').on(table.status, table.nextAttemptAt),
+  leaseScan: index('notification_deliveries_lease_idx').on(table.status, table.leaseExpiresAt),
+  tenantUser: index('notification_deliveries_tenant_user_idx').on(table.tenantId, table.userId, table.createdAt),
+  channelCheck: check('notification_deliveries_channel_check', sql`${table.channel} = 'EMAIL'`),
+  statusCheck: check('notification_deliveries_status_check', sql`${table.status} IN ('PENDING','SENDING','SENT','FAILED','DEAD_LETTER','SUPPRESSED','PAUSED')`),
+  attemptsCheck: check('notification_deliveries_attempts_check', sql`${table.attempts} >= 0`),
+}))
+
+export const notificationDigestRuns = pgTable('notification_digest_runs', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  localDate: text('local_date').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  attempts: integer('attempts').notNull().default(0),
+  itemCount: integer('item_count').notNull().default(0),
+  nextAttemptAt: text('next_attempt_at').notNull(),
+  leaseOwner: text('lease_owner'),
+  leaseExpiresAt: text('lease_expires_at'),
+  lastError: text('last_error'),
+  sentAt: text('sent_at'),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  dateUnique: uniqueIndex('notification_digest_runs_tenant_user_date_unique').on(table.tenantId, table.userId, table.localDate),
+  queueScan: index('notification_digest_runs_queue_scan_idx').on(table.status, table.nextAttemptAt),
+  statusCheck: check('notification_digest_runs_status_check', sql`${table.status} IN ('PENDING','SENDING','SENT','EMPTY','FAILED')`),
+  attemptsCheck: check('notification_digest_runs_attempts_check', sql`${table.attempts} >= 0`),
+}))
+
+export const itemWatchers = pgTable('item_watchers', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').notNull(),
+  itemId: text('item_id').notNull(),
+  userId: text('user_id').notNull(),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  watcherUnique: uniqueIndex('item_watchers_tenant_item_user_unique').on(table.tenantId, table.itemId, table.userId),
+  watcherUser: index('item_watchers_tenant_user_idx').on(table.tenantId, table.userId),
+}))
+
+export const userNotificationPreferences = pgTable('user_notification_preferences', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  eventKey: text('event_key').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  emailEnabled: boolean('email_enabled').notNull().default(true),
+  emailTiming: text('email_timing').notNull().default('IMMEDIATE'),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  preferenceUnique: uniqueIndex('user_notification_preferences_tenant_user_event_unique').on(table.tenantId, table.userId, table.eventKey),
+  timingCheck: check('user_notification_preferences_timing_check', sql`${table.emailTiming} IN ('IMMEDIATE','DIGEST','BOTH')`),
+}))
+
+export const userNotificationProjectExclusions = pgTable('user_notification_project_exclusions', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  projectId: text('project_id').notNull(),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.tenantId, table.userId, table.projectId] }),
+  userScan: index('user_notification_project_exclusions_user_idx').on(table.tenantId, table.userId),
+}))
+
+export const notificationCatalogSettings = pgTable('notification_catalog_settings', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  eventKey: text('event_key').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  mandatory: boolean('mandatory').notNull().default(false),
+  defaultEnabled: boolean('default_enabled').notNull().default(true),
+  defaultEmailEnabled: boolean('default_email_enabled').notNull().default(true),
+  defaultEmailTiming: text('default_email_timing').notNull().default('IMMEDIATE'),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.tenantId, table.eventKey] }),
+  timingCheck: check('notification_catalog_settings_timing_check', sql`${table.defaultEmailTiming} IN ('IMMEDIATE','DIGEST','BOTH')`),
+}))
+
+export const tenantNotificationSettings = pgTable('tenant_notification_settings', {
+  tenantId: text('tenant_id').primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
+  enabled: boolean('enabled').notNull().default(false),
+  queueIntervalMinutes: integer('queue_interval_minutes').notNull().default(5),
+  maxAttempts: integer('max_attempts').notNull().default(5),
+  batchSize: integer('batch_size').notNull().default(50),
+  businessDays: text('business_days').notNull().default('1,2,3,4,5'),
+  businessStartMinutes: integer('business_start_minutes').notNull().default(480),
+  businessEndMinutes: integer('business_end_minutes').notNull().default(1080),
+  digestTimeMinutes: integer('digest_time_minutes').notNull().default(1080),
+  retentionDays: integer('retention_days').notNull().default(90),
+  purgeIntervalHours: integer('purge_interval_hours').notNull().default(24),
+  timezone: text('timezone').notNull().default('America/Sao_Paulo'),
+  digestItemLimit: integer('digest_item_limit').notNull().default(50),
+  lastPurgeAt: text('last_purge_at'),
+  lastPurgeRemoved: integer('last_purge_removed').notNull().default(0),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  queueIntervalCheck: check('tenant_notification_settings_queue_interval_check', sql`${table.queueIntervalMinutes} BETWEEN 1 AND 1440`),
+  attemptsCheck: check('tenant_notification_settings_attempts_check', sql`${table.maxAttempts} BETWEEN 1 AND 20`),
+  batchCheck: check('tenant_notification_settings_batch_check', sql`${table.batchSize} BETWEEN 1 AND 500`),
+  businessCheck: check('tenant_notification_settings_business_check', sql`${table.businessStartMinutes} BETWEEN 0 AND 1439 AND ${table.businessEndMinutes} BETWEEN 1 AND 1440`),
+  digestTimeCheck: check('tenant_notification_settings_digest_time_check', sql`${table.digestTimeMinutes} BETWEEN 0 AND 1439`),
+  retentionCheck: check('tenant_notification_settings_retention_check', sql`${table.retentionDays} BETWEEN 1 AND 3650`),
+  purgeCheck: check('tenant_notification_settings_purge_check', sql`${table.purgeIntervalHours} BETWEEN 1 AND 168`),
+  digestLimitCheck: check('tenant_notification_settings_digest_limit_check', sql`${table.digestItemLimit} BETWEEN 10 AND 200`),
+}))
+
+export const tenantEmailSettings = pgTable('tenant_email_settings', {
+  tenantId: text('tenant_id').primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
+  provider: text('provider'),
+  enabled: boolean('enabled').notNull().default(false),
+  fromAddress: text('from_address'),
+  fromName: text('from_name'),
+  replyTo: text('reply_to'),
+  smtpHost: text('smtp_host'),
+  smtpPort: integer('smtp_port'),
+  smtpSecure: boolean('smtp_secure').notNull().default(true),
+  smtpUser: text('smtp_user'),
+  graphTenantId: text('graph_tenant_id'),
+  graphClientId: text('graph_client_id'),
+  graphSender: text('graph_sender'),
+  secretCiphertext: text('secret_ciphertext'),
+  secretVersion: integer('secret_version'),
+  validationStatus: text('validation_status').notNull().default('UNVALIDATED'),
+  validatedAt: text('validated_at'),
+  lastTestedAt: text('last_tested_at'),
+  pausedAt: text('paused_at'),
+  pauseReason: text('pause_reason'),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  providerCheck: check('tenant_email_settings_provider_check', sql`${table.provider} IS NULL OR ${table.provider} IN ('SMTP','MICROSOFT_GRAPH')`),
+  statusCheck: check('tenant_email_settings_status_check', sql`${table.validationStatus} IN ('UNVALIDATED','VALID','INVALID')`),
+}))
+
+export const userInvitations = pgTable('user_invitations', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  email: text('email').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  expiresAt: text('expires_at').notNull(),
+  sentAt: text('sent_at'),
+  acceptedAt: text('accepted_at'),
+  revokedAt: text('revoked_at'),
+  emailAttempts: integer('email_attempts').notNull().default(0),
+  emailNextAttemptAt: text('email_next_attempt_at'),
+  emailLeaseOwner: text('email_lease_owner'),
+  emailLeaseExpiresAt: text('email_lease_expires_at'),
+  lastError: text('last_error'),
+  createdBy: text('created_by'),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  tokenUnique: uniqueIndex('user_invitations_token_hash_unique').on(table.tokenHash),
+  pendingUnique: uniqueIndex('user_invitations_pending_user_unique').on(table.tenantId, table.userId).where(sql`${table.status} IN ('PENDING','SENT','FAILED')`),
+  emailQueue: index('user_invitations_email_queue_idx').on(table.status, table.emailNextAttemptAt),
+  tenantEmail: index('user_invitations_tenant_email_idx').on(table.tenantId, table.email),
+  statusCheck: check('user_invitations_status_check', sql`${table.status} IN ('PENDING','SENT','FAILED','ACCEPTED','EXPIRED','REVOKED')`),
+  attemptsCheck: check('user_invitations_attempts_check', sql`${table.emailAttempts} >= 0`),
+}))
+
+export const notificationIncidents = pgTable('notification_incidents', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  status: text('status').notNull().default('OPEN'),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  causeCode: text('cause_code'),
+  openedAt: text('opened_at').notNull(),
+  resolvedAt: text('resolved_at'),
+  lastAlertAt: text('last_alert_at'),
+  alertCount: integer('alert_count').notNull().default(0),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  openUnique: uniqueIndex('notification_incidents_open_unique').on(table.tenantId, table.kind).where(sql`${table.status} = 'OPEN'`),
+  history: index('notification_incidents_tenant_status_idx').on(table.tenantId, table.status, table.openedAt),
+  kindCheck: check('notification_incidents_kind_check', sql`${table.kind} IN ('DELIVERY_FAILURE','PROVIDER_PAUSED')`),
+  statusCheck: check('notification_incidents_status_check', sql`${table.status} IN ('OPEN','RESOLVED')`),
+  failuresCheck: check('notification_incidents_failures_check', sql`${table.consecutiveFailures} >= 0`),
 }))

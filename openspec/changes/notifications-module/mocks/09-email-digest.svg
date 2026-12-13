@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1240" viewBox="0 0 900 1240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+<defs>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#0F172A" flood-opacity="0.14"/>
+  </filter>
+  <filter id="shadowSoft" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+  <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0F766E"/>
+    <stop offset="1" stop-color="#0B3B36"/>
+  </linearGradient>
+</defs>
+<rect x="0" y="0" width="900" height="1240" fill="#E9EEF5"/>
+<text x="100" y="38" font-size="10.5" fill="#64748B" font-weight="650" letter-spacing="0.6">Caixa de entrada</text>
+<rect x="100" y="52" width="700" height="1136" rx="16" fill="#FFFFFF" filter="url(#shadowSoft)"/>
+<circle cx="150" cy="100" r="18" fill="#0F766E"/><text x="150" y="106.12" font-size="12.959999999999999" fill="#FFFFFF" font-weight="700" text-anchor="middle">A</text>
+<text x="178" y="96" font-size="12" fill="#0F172A" font-weight="750">Azy Board</text>
+<text x="178" y="112" font-size="10.5" fill="#64748B" font-weight="400">Azy Board &lt;resumo@azyboard.com&gt;</text>
+<text x="768" y="96" font-size="10" fill="#94A3B8" font-weight="400" text-anchor="end">18:00</text>
+<text x="132" y="158" font-size="21" fill="#0F172A" font-weight="800">Seu resumo diário do Azy Board — 12 de dezembro</text>
+<line x1="132" y1="180" x2="768" y2="180" stroke="#E2E8F0" stroke-width="1"/>
+
+<rect x="132" y="204" width="76" height="20" rx="10" fill="#EFF6FF"/>
+<text x="170" y="218" font-size="8.5" fill="#1D4ED8" font-weight="800" text-anchor="middle" letter-spacing="0.6">BOLETIM</text>
+<text x="132" y="256" font-size="25" fill="#0F172A" font-weight="800">Boa noite, Jairo.</text>
+<text x="132" y="286" font-size="13" fill="#475569" font-weight="400">Aqui está o que aconteceu nos projetos que você acompanha hoje.</text>
+<rect x="132" y="312" width="636" height="54" rx="10" fill="#F8FAFC"/>
+<text x="152" y="336" font-size="13" fill="#0F172A" font-weight="750">12 notificações</text>
+<text x="152" y="354" font-size="10.5" fill="#64748B" font-weight="400">em 3 projetos · 4 cards · 2 menções</text>
+<text x="748" y="344" font-size="10.5" fill="#94A3B8" font-weight="400" text-anchor="end">12 dez · 18:00</text>
+<text x="132" y="404" font-size="9.5" fill="#0F766E" font-weight="800" letter-spacing="1">AZY BOARD · PRODUTO</text>
+<line x1="132" y1="416" x2="768" y2="416" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="132" y="438" width="636" height="64" rx="8" fill="#F0FDFA"/><circle cx="156" cy="470" r="12" fill="#0F766E"/><text x="156" y="474" font-size="10" fill="#FFFFFF" font-weight="800" text-anchor="middle">✎</text><text x="180" y="462" font-size="9" fill="#64748B" font-weight="700" letter-spacing="0.5">Comentário</text><text x="180" y="480" font-size="11.5" fill="#0F172A" font-weight="650">AZY-142 · Revisar régua de e-mail</text><text x="180" y="494" font-size="10" fill="#64748B" font-weight="400">Maria mencionou você no comentário</text><text x="744" y="462" font-size="9.5" fill="#94A3B8" font-weight="400" text-anchor="end">14:32</text><rect x="132" y="512" width="636" height="64" rx="8" fill="#F8FAFC"/><circle cx="156" cy="544" r="12" fill="#E2E8F0"/><text x="156" y="548" font-size="10" fill="#475569" font-weight="800" text-anchor="middle">→</text><text x="180" y="536" font-size="9" fill="#64748B" font-weight="700" letter-spacing="0.5">Movimentação</text><text x="180" y="554" font-size="11.5" fill="#0F172A" font-weight="650">AZY-98 · Onboarding do cliente</text><text x="180" y="568" font-size="10" fill="#64748B" font-weight="400">Lincoln moveu o card para Em andamento</text><text x="744" y="536" font-size="9.5" fill="#94A3B8" font-weight="400" text-anchor="end">14:14</text><rect x="132" y="586" width="636" height="64" rx="8" fill="#F8FAFC"/><circle cx="156" cy="618" r="12" fill="#E2E8F0"/><text x="156" y="622" font-size="10" fill="#475569" font-weight="800" text-anchor="middle">!</text><text x="180" y="610" font-size="9" fill="#64748B" font-weight="700" letter-spacing="0.5">Prazo</text><text x="180" y="628" font-size="11.5" fill="#0F172A" font-weight="650">AZY-131 · Ajustar convite</text><text x="180" y="642" font-size="10" fill="#64748B" font-weight="400">O prazo vence amanhã às 18:00</text><text x="744" y="610" font-size="9.5" fill="#94A3B8" font-weight="400" text-anchor="end">13:20</text>
+<text x="132" y="704" font-size="9.5" fill="#0F766E" font-weight="800" letter-spacing="1">PORTAL DO CLIENTE</text>
+<line x1="132" y1="716" x2="768" y2="716" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="132" y="738" width="636" height="64" rx="8" fill="#F8FAFC"/><circle cx="156" cy="770" r="12" fill="#E2E8F0"/><text x="156" y="774" font-size="10" fill="#475569" font-weight="800" text-anchor="middle">⚑</text><text x="180" y="762" font-size="9" fill="#64748B" font-weight="700" letter-spacing="0.5">Sprint</text><text x="180" y="780" font-size="11.5" fill="#0F172A" font-weight="650">Sprint 23 foi concluída</text><text x="180" y="794" font-size="10" fill="#64748B" font-weight="400">14 cards entregues · 3 impedimentos resolvidos</text><text x="744" y="762" font-size="9.5" fill="#94A3B8" font-weight="400" text-anchor="end">ontem</text><rect x="132" y="812" width="636" height="64" rx="8" fill="#F8FAFC"/><circle cx="156" cy="844" r="12" fill="#E2E8F0"/><text x="156" y="848" font-size="10" fill="#475569" font-weight="800" text-anchor="middle">+</text><text x="180" y="836" font-size="9" fill="#64748B" font-weight="700" letter-spacing="0.5">Membro</text><text x="180" y="854" font-size="11.5" fill="#0F172A" font-weight="650">Você entrou no projeto</text><text x="180" y="868" font-size="10" fill="#64748B" font-weight="400">Papel MEMBER · por Lincoln Silva</text><text x="744" y="836" font-size="9.5" fill="#94A3B8" font-weight="400" text-anchor="end">ontem</text>
+<rect x="132" y="904" width="636" height="46" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<text x="450" y="932" font-size="11.5" fill="#0F766E" font-weight="700" text-anchor="middle">Ver todas as 12 notificações no painel</text>
+<rect x="132" y="970" width="636" height="52" rx="9" fill="#F0FDFA"/>
+<text x="152" y="992" font-size="10.5" fill="#115E59" font-weight="600">O boletim é enviado às 18:00 no seu fuso (America/Sao_Paulo).</text>
+<text x="152" y="1008" font-size="10.5" fill="#115E59" font-weight="400">Você pode mudar o horário ou desativar itens nas preferências.</text>
+
+<line x1="132" y1="1030" x2="768" y2="1030" stroke="#E2E8F0" stroke-width="1"/>
+<text x="132" y="1058" font-size="9.5" fill="#64748B" font-weight="400">Você recebeu este e-mail porque suas preferências de notificação estão ativas.</text>
+<text x="132" y="1074" font-size="9.5" fill="#0F766E" font-weight="650">Gerenciar preferências  ·  Central de notificações  ·  Ajuda</text>
+<text x="132" y="1098" font-size="9" fill="#94A3B8" font-weight="400">Azy Board · NTConsult · Este é um e-mail transacional.</text>
+<text x="768" y="1098" font-size="9" fill="#94A3B8" font-weight="400" text-anchor="end">Powered by Azy Board</text>
+</svg>

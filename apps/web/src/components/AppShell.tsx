@@ -13,9 +13,12 @@ import {
   ChevronDown,
   Paperclip,
   CircleHelp,
+  SlidersHorizontal,
+  Bell,
 } from 'lucide-react'
 import { LanguageSelector } from './LanguageSelector'
 import { ProfileDropdown } from './ProfileDropdown'
+import { NotificationBell } from './NotificationBell'
 import { ThemeToggle } from './ThemeToggle'
 import { Tooltip } from './ui/Tooltip'
 import { BrandLogo } from './BrandLogo'
@@ -102,7 +105,7 @@ export function AppShell({
   assistantScreenSnapshot,
 }: AppShellProps) {
   const location = useLocation()
-  const { user } = useAuth()
+  const { user, features } = useAuth()
   const { setPageContext } = useAssistant()
   // Ponto único: mutações do assistente invalidam o cache das telas de dados.
   useAssistantCacheInvalidation(projectId)
@@ -204,6 +207,12 @@ export function AppShell({
         active: location.pathname.startsWith('/admin'),
         children: [
           {
+            label: tCommon('adminFeatures.heading', { defaultValue: 'Recursos' }),
+            href: '/admin/features',
+            icon: SlidersHorizontal,
+            active: location.pathname === '/admin/features',
+          },
+          {
             label: tCommon('users'),
             href: '/admin/users',
             icon: UserRound,
@@ -215,6 +224,14 @@ export function AppShell({
             icon: Paperclip,
             active: location.pathname === '/admin/attachments',
           },
+          ...(features?.notifications === true
+            ? [{
+                label: tCommon('adminNotifications.heading'),
+                href: '/admin/notifications',
+                icon: Bell,
+                active: location.pathname === '/admin/notifications',
+              }]
+            : []),
           ...(user.globalGroup === 'ROOT'
             ? [{
                 label: tAssistant('tenantConfiguration', { defaultValue: 'Config. Tenant' }),
@@ -447,6 +464,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-2 [&_.shell-control]:border-white/15 [&_.shell-control]:bg-white/10 [&_.shell-control]:text-shell-muted [&_.shell-control:hover]:text-shell-foreground">
           {headerSearch}
+          <NotificationBell />
           <div className="hidden md:block"><LanguageSelector /></div>
           <ThemeToggle />
           <ProfileDropdown />

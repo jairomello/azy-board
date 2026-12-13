@@ -18,6 +18,10 @@ import { versionsRouter } from './routes/versions'
 import { boardPreferencesRouter } from './routes/boardPreferences'
 import { exportRouter } from './routes/export'
 import { usersRouter } from './routes/users'
+import { tenantFeaturesRouter } from './routes/tenantFeatures'
+import { notificationsRouter } from './routes/notifications'
+import { invitationsRouter } from './routes/invitations'
+import { notificationAdminRouter } from './routes/notificationAdmin'
 import { skillsRouter } from './routes/skills'
 import { helpRouter } from './routes/help'
 import { batchRouter } from './routes/batch'
@@ -46,6 +50,7 @@ import { mcpOAuthRouter, wellKnownRouter } from './routes/mcpOAuth'
 import type { HonoEnv } from './types/hono'
 import { startStorageCleanupWorker } from './services/storageCleanup'
 import { startAgentWorker } from './services/agentWorker'
+import { refreshNotificationWorkers } from './services/notifications/workerLifecycle'
 import { executeAssistantRun } from './services/assistantRunExecutor'
 import { startDomainEventDispatcher, websocketDomainEventTransport } from './services/domainEventDispatcher'
 import { createCoordinationEventTransport } from './services/realtimeBus'
@@ -143,6 +148,10 @@ api.route('/projects/:projectId/links', projectLinksRouter)
 api.route('/projects/:projectId/items/:itemId/dependencies', itemDependenciesRouter)
 api.route('/projects/:projectId/schedule', scheduleRouter)
 api.route('/tenant/attachments', attachmentSettingsRouter)
+api.route('/tenant/features', tenantFeaturesRouter)
+api.route('/invitations', invitationsRouter)
+api.route('/notifications', notificationsRouter)
+api.route('/tenant/notifications', notificationAdminRouter)
 api.route('/projects/:projectId/items/:itemId/checklists', checklistsRouter)
 api.route('/projects/:projectId/board.md', shadowMarkdownRouter)
 api.route('/projects/:projectId/api-keys', apiKeysRouter)
@@ -220,6 +229,13 @@ export async function startServer() {
   // (backoff e FAILED são persistidos; index de intervalo é com unref, não
   // impede o processo de encerrar).
   stopStorageCleanup = startStorageCleanupWorker()
+  // Módulo de notificações: só inicia timers quando algum tenant habilitou o
+  // flag; desligado não há worker, conexão ou erro de provedor.
+  try {
+    await refreshNotificationWorkers()
+  } catch (error) {
+    logger.error('notificações: falha ao iniciar workers', { error: error instanceof Error ? error.message : String(error) })
+  }
   // [T37] Consumo de runs por perfil: SIMPLE in-process; ADVANCED só via worker
   // SEPARATE (a API não consome). Configuração cruzada é recusada aqui.
   const workerMode = resolveAgentWorkerMode(runtime.config.profile)

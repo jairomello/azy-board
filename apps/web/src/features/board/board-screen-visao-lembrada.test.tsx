@@ -30,6 +30,7 @@ mockModule('../../components/Toast', () => ({
 mockModule('../../contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => children,
   useAuth: () => ({ user: { id: 'u1', name: 'Ana', email: 'ana@exemplo.test' }, loading: false }),
+  useOptionalAuth: () => null,
 }))
 
 // Props publicadas pela tela para a casca (contexto do assistente).

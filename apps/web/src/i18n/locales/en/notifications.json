@@ -1,0 +1,73 @@
+{
+  "bell": {
+    "label": "Notifications",
+    "unreadCount": "{{count}} unread",
+    "markAll": "Mark all as read",
+    "empty": "No unread notifications",
+    "viewAll": "View all notifications",
+    "askAgent": "Ask Azy",
+    "askAgentPrompt": "Explain why I received this notification and how to adjust my preferences."
+  },
+  "list": {
+    "title": "Notifications",
+    "subtitle": "Everything that happened across your projects, in one place.",
+    "all": "All",
+    "unread": "Unread",
+    "allProjects": "All projects",
+    "empty": "No notifications here",
+    "emptyHint": "When something happens in your projects, it will show up here.",
+    "loadMore": "Load more",
+    "detail": "Notification detail",
+    "openItem": "Open card",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "receivedAt": "Received on {{date}}",
+    "availableUntil": "Available until {{date}}",
+    "retention": "Notifications are available for {{days}} days.",
+    "helpTitle": "Need help?",
+    "helpText": "Ask Azy why you received this or how to adjust it.",
+    "askAzy": "Ask Azy",
+    "askAgent": "Ask Azy",
+    "askAgentPrompt": "Explain why I received \"{{title}}\" and how to adjust my notification preferences."
+  },
+  "preferences": {
+    "title": "Notifications",
+    "description": "Choose what you receive, through which channel and when.",
+    "inApp": "In bell",
+    "email": "Email",
+    "when": "When",
+    "immediate": "Immediate",
+    "digest": "Digest",
+    "both": "Both",
+    "mandatory": "Mandatory",
+    "timezone": "Time zone",
+    "save": "Save",
+    "restore": "Restore defaults",
+    "saved": "Preferences saved.",
+    "error": "Could not save.",
+    "retention": "Retention: {{days}} days",
+    "emailUnavailable": "Email unavailable for this tenant.",
+    "summary": "{{inApp}} of {{total}} in the bell · {{email}} by email",
+    "askAgent": "Ask Azy",
+    "askAgentPrompt": "Explain my notification preferences and suggest changes with a preview, without applying anything."
+  },
+  "watch": {
+    "follow": "Follow card",
+    "following": "Following",
+    "fail": "Could not change following."
+  },
+  "projectFilters": {
+    "title": "Projects",
+    "description": "Choose which projects you want notifications from.",
+    "summary": "{{enabled}} of {{total}} enabled",
+    "receive": "Receive",
+    "toggle": "Receive notifications from {{name}}",
+    "loadMore": "Load more",
+    "empty": "You are not a member of any eligible project.",
+    "loading": "Loading projects…",
+    "error": "Could not save the project filter.",
+    "unavailable": "Project is no longer available.",
+    "expand": "Open project list",
+    "collapse": "Close project list"
+  }
+}

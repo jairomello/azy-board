@@ -14,7 +14,7 @@
 //   - hooks/useBoardFilterValidation         → coerência dos filtros vs catálogos
 //   - hooks/useBoardAgentSession             → comandos de visão, foco e snapshot (T16–T19)
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
-import { useParams, useSearchParams, useLocation } from 'react-router-dom'
+import { useParams, useSearchParams, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   DndContext,
@@ -34,6 +34,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Layers, Loader2 } from 'lucide-react'
 import { invalidateTree } from '../../lib/queryKeys'
 import { clearBoardFilters, countActiveBoardFilters, type BoardFilterState } from '../../components/BoardFilters'
+import { parseFocusIds, resolveFocusTargets } from './model/cardFocus'
 import { KanbanCard } from '../../components/KanbanCard'
 import type { EpicData } from '../../components/EpicModal'
 import type { StoryData } from '../../components/StoryModal'
@@ -135,6 +136,7 @@ function cardNode(activeId: string): Element | null {
 export default function BoardPage() {
   const { projectId } = useParams<{ projectId: string }>()
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const { t: tBoard } = useTranslation('board')
   const { user } = useAuth()
   const { toast, dismiss: dismissToast } = useToast()
@@ -173,16 +175,27 @@ export default function BoardPage() {
     setCollapsedStories,
     density,
     setDensity,
-    filters,
+    filters: storedFilters,
     setFilters,
     toggleEpic,
     toggleModule,
     toggleStory,
   } = useBoardPreferences(projectId)
   // Change concluidas-recentes — ordem e período da coluna de concluídas, por projeto.
-  const [doneColumnView, setDoneColumnView] = useDoneColumnView(projectId)
+  const [storedDoneColumnView, setDoneColumnView] = useDoneColumnView(projectId)
+  const [activeModuleIdState, setActiveModuleId] = useState<string | null>(null)
+
+  // Foco transitório de cards (change board-card-focus). Os overrides valem só
+  // enquanto houver alvo válido; o estado salvo do usuário não é sobrescrito.
+  const [focusIds, setFocusIds] = useState<string[]>(() => parseFocusIds(searchParams.get('focus')))
+  const [focusIndex, setFocusIndex] = useState(0)
+  const focusTargets = useMemo(() => resolveFocusTargets(focusIds, allItems), [focusIds, allItems])
+  const focusActive = focusIds.length > 0 && focusTargets.validIds.length > 0
+  const activeModuleId = focusActive ? null : activeModuleIdState
+  const doneColumnView = focusActive ? { ...storedDoneColumnView, period: 'all' as const } : storedDoneColumnView
   const doneColumnViewContext = useMemo(() => ({ view: doneColumnView, onChange: setDoneColumnView }), [doneColumnView, setDoneColumnView])
-  const [activeModuleId, setActiveModuleId] = useState<string | null>(null)
+  const filters = focusActive ? clearBoardFilters(storedFilters) : storedFilters
+  const focusTargetId = focusTargets.validIds[Math.min(focusIndex, Math.max(0, focusTargets.validIds.length - 1))] ?? null
   // P1 — a visão escolhida é lembrada por projeto (spec board-view-state-per-project).
   // O estado guarda o projeto dono da visão: na troca de projeto sem desmontar, a
   // visão do novo projeto é derivada ainda neste render, sem montar a visão do
@@ -198,6 +211,8 @@ export default function BoardPage() {
   const setView = useCallback<Dispatch<SetStateAction<BoardView>>>(next => {
     setViewState(previous => ({ ...previous, view: typeof next === 'function' ? next(previous.view) : next }))
   }, [])
+  // Visão alternativa não exibe o destaque; o foco força Kanban temporariamente.
+  if (focusActive) view = 'kanban'
   const chooseView = useCallback((next: BoardView) => {
     setView(next)
     persistBoardView(projectId, next)
@@ -247,11 +262,13 @@ export default function BoardPage() {
   }
   // T92 — busca no header, independente da visão. Não entra em BoardFilterState:
   // limpar a busca restaura a visão filtrada sem mexer nos filtros.
-  const [searchQuery, setSearchQuery] = useState('')
+  const [storedSearchQuery, setSearchQuery] = useState('')
+  const searchQuery = focusActive ? '' : storedSearchQuery
   const searchActive = searchQuery.trim().length > 0
   // Card T26 — recorte fixado de um resultado de lacunas; escopa a exibição ao
   // conjunto exato sem reconverter a expressão em filtros do toolbar.
-  const [pinnedResult, setPinnedResult] = useState<AssistantPlanningResult | null>(() => projectId ? readPinnedResult(projectId) : null)
+  const [storedPinnedResult, setPinnedResult] = useState<AssistantPlanningResult | null>(() => projectId ? readPinnedResult(projectId) : null)
+  const pinnedResult = focusActive ? null : storedPinnedResult
   const [itemModalId, setItemModalId] = useState<string | null>(null)
   const [storyModalData, setStoryModalData] = useState<{ story?: StoryData } | null>(null)
   const [epicModalData, setEpicModalData] = useState<{ epic?: EpicData } | null>(null)
@@ -274,6 +291,86 @@ export default function BoardPage() {
     const itemId = searchParams.get('itemId')
     if (itemId && allItems.some(item => item.id === itemId)) setItemModalId(itemId)
   }, [allItems, searchParams])
+
+  // Contrato ?focus=... e evento para integrações (Azy Agent futuro).
+  useEffect(() => {
+    const parsed = parseFocusIds(searchParams.get('focus'))
+    setFocusIds(previous => previous.length === parsed.length && previous.every((id, index) => id === parsed[index]) ? previous : parsed)
+    setFocusIndex(0)
+  }, [searchParams])
+
+  useEffect(() => {
+    function handleFocusEvent(event: Event) {
+      const detail = (event as CustomEvent<{ itemIds?: unknown }>).detail
+      const raw = Array.isArray(detail?.itemIds) ? detail.itemIds.filter((id): id is string => typeof id === 'string').join(',') : ''
+      const ids = parseFocusIds(raw)
+      if (ids.length) { setFocusIds(ids); setFocusIndex(0) }
+    }
+    window.addEventListener('azyboard:focus-cards', handleFocusEvent)
+    return () => window.removeEventListener('azyboard:focus-cards', handleFocusEvent)
+  }, [])
+
+  const dismissFocus = useCallback(() => {
+    setFocusIds([])
+    setFocusIndex(0)
+    const params = new URLSearchParams(searchParams)
+    params.delete('focus')
+    const query = params.toString()
+    navigate(`${location.pathname}${query ? `?${query}` : ''}`, { replace: true })
+  }, [location.pathname, navigate, searchParams])
+
+  useEffect(() => {
+    if (!focusActive) {
+      document.querySelectorAll('.board-card-focus-target').forEach(node => {
+        node.classList.remove('board-card-focus-target')
+        node.removeAttribute('data-focus-index')
+        node.removeAttribute('aria-current')
+      })
+      return
+    }
+    const ids = focusTargets.validIds
+    const targetId = focusTargetId ?? ids[0]
+    const frame = requestAnimationFrame(() => {
+      document.querySelectorAll('.board-card-focus-target').forEach(node => {
+        node.classList.remove('board-card-focus-target')
+        node.removeAttribute('data-focus-index')
+        node.removeAttribute('aria-current')
+      })
+      ids.forEach((id, index) => {
+        const node = document.querySelector(`[data-card-id="${id}"]`)
+        if (!node) return
+        node.classList.add('board-card-focus-target')
+        node.setAttribute('data-focus-index', String(index + 1))
+        node.setAttribute('aria-current', 'true')
+      })
+      const target = targetId ? document.querySelector(`[data-card-id="${targetId}"]`) : null
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+      target?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusActive, focusTargetId, focusTargets.validIds])
+
+  useEffect(() => {
+    if (!focusActive) return
+    function handleKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      if (itemModalId || storyModalData || epicModalData || moduleModalOpen || planningOpen || exportOpen) return
+      dismissFocus()
+    }
+    function handlePointer(event: PointerEvent) {
+      const target = event.target as Element | null
+      if (!target) return
+      if (target.closest('[data-focus-bar]') || target.closest('[data-card-id]')) return
+      if (itemModalId || storyModalData || epicModalData || moduleModalOpen || planningOpen || exportOpen) return
+      dismissFocus()
+    }
+    document.addEventListener('keydown', handleKey)
+    document.addEventListener('pointerdown', handlePointer)
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      document.removeEventListener('pointerdown', handlePointer)
+    }
+  }, [dismissFocus, epicModalData, exportOpen, focusActive, itemModalId, moduleModalOpen, planningOpen, storyModalData])
 
   // T92 — a busca é do projeto, não da sessão anterior: trocar de projeto limpa.
   useEffect(() => { setSearchQuery('') }, [projectId])
@@ -837,6 +934,24 @@ export default function BoardPage() {
       contentClassName="overflow-hidden"
     >
       <div className={`board-workspace h-full min-h-0 flex flex-col ${density === 'compact' ? 'gap-2' : 'gap-3'}`}>
+        {(focusActive || (focusIds.length > 0 && !loading)) && (
+          <div data-focus-bar role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+            {focusActive ? (
+              <>
+                <span className="font-semibold text-foreground">{tBoard('focusBar', { current: Math.min(focusIndex + 1, focusTargets.validIds.length), total: focusTargets.validIds.length })}</span>
+                <span className="text-muted-foreground">{tBoard('focusAdjusted')}</span>
+                {focusTargets.missing > 0 && <span className="text-amber-700">{tBoard('focusMissing', { count: focusTargets.missing })}</span>}
+                <span className="ml-auto flex items-center gap-1.5">
+                  <button type="button" onClick={() => setFocusIndex(index => Math.max(0, index - 1))} disabled={focusIndex <= 0} className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">{tBoard('focusPrev')}</button>
+                  <button type="button" onClick={() => setFocusIndex(index => Math.min(focusTargets.validIds.length - 1, index + 1))} disabled={focusIndex >= focusTargets.validIds.length - 1} className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">{tBoard('focusNext')}</button>
+                  <button type="button" onClick={dismissFocus} className="rounded-lg border border-border px-2 py-1 font-medium hover:bg-muted">{tBoard('focusClose')}</button>
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">{tBoard('focusNotFound')}</span>
+            )}
+          </div>
+        )}
         {pinnedResult && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
             <span className="font-semibold text-foreground">{tBoard(`planningGapLabel.${pinnedResult.labelKey}`)}</span>

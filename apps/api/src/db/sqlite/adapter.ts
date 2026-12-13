@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { DEFAULT_GOVERNANCE } from '@azy-board/assistant-contracts'
+import { DEFAULT_NOTIFICATION_SETTINGS } from '@azy-board/domain'
 import type { ColumnBaseStatus, ItemDependencyType, ItemType, TaskStatus } from '@azy-board/domain'
 import type { Database } from 'bun:sqlite'
 import { foldNameForSearch, likeContainsPattern, nameSortKeySql, SQLITE_NAME_FOLD_FUNCTION, sqliteNameSortKeySql } from '../nameNormalization'
@@ -81,14 +82,25 @@ import {
   apiKeys, assistantApprovals, assistantConversations, assistantCredentials, assistantEvents, assistantMessages, assistantRuns, assistantSettings, assistantToolCalls, exportMappings, projectIntegrations, integrationMessages,
    attachments, checklistItems, checklists, columns, idempotencyRecords, itemDependencies, itemEvents, itemLinks, itemLogs, itemSprints, itemTags, 
   items, loginAttempts, memberships, modules, projectAnalyticsCoverage, projectCostCenters, projectMetricsDaily, projectVersions, projects, squads, sprintCycleItems, sprintCycles, sprints,
-  storageCleanupJobs, tags, tenantAttachmentSettings, tenants, userAvatars, users,
+  storageCleanupJobs, tags, tenantAttachmentSettings, tenantEmailSettings, tenantNotificationSettings, tenants, userAvatars, users,
   oauthAuthorizationCodes, oauthClients, oauthGrants, oauthTokens,
   userProjectPreferences,
 } from '../schema'
 import { generateId } from '../../utils/id'
 import { runSqliteAtomic } from './atomicTransaction'
+import { appendNotificationEventSync, listPendingNotificationEventsSync, markNotificationEventExpandedSync, markNotificationEventFailedSync } from './notificationEvents'
+import { createSqliteNotificationExpansionPort } from './notificationExpansion'
+import { createSqliteItemWatchPort } from './itemWatches'
+import { createSqliteNotificationCenterPort } from './notificationCenter'
+import { createSqliteNotificationDeliveryPort } from './notificationDeliveries'
+import { createSqliteNotificationDigestPort } from './notificationDigest'
+import { createSqliteNotificationMaintenancePort } from './notificationMaintenance'
+import { createSqliteNotificationIncidentPort } from './notificationIncidents'
+import { createSqliteUserInvitationPort } from './userInvitations'
+import { createSqliteNotificationPreferencesPort } from './notificationPreferences'
+import { createSqliteNotificationProjectFilterPort } from './notificationProjectFilters'
 import { assertJournalAvailable, reserveJournal } from './idempotencyJournal'
-import { createSqliteItemUnitOfWork } from './itemUnitOfWork'
+import { captureItemNotification, captureMentionNotifications, captureProjectNotification, createSqliteItemUnitOfWork } from './itemUnitOfWork'
 import { createSqliteProjectUnitOfWork } from './projectUnitOfWork'
 import { createSqliteDomainEventPort, appendDomainEventSync } from './domainEventOutbox'
 import { DOMAIN_EVENT_TYPES } from '../../persistence/domainEvents'
@@ -309,13 +321,19 @@ function checklistProgressInTx(sqlite: Database, tenantId: string, itemId: strin
   return { checked: Number(row?.checked ?? 0), total: Number(row?.total ?? 0) }
 }
 
-function emitChecklistUpdated(sqlite: Database, tenantId: string, projectId: string, itemId: string, checklistId: string): void {
+function emitChecklistUpdated(sqlite: Database, tenantId: string, projectId: string, itemId: string, checklistId: string, context?: PersistenceContext | MutationContext): void {
   // [T57] Alterar checklist marca o card dono (e ancestrais) como alterado.
   touchItemMarker(sqlite, tenantId, projectId, itemId)
   appendDomainEventSync(sqlite, {
     tenantId, projectId, type: 'CHECKLIST_UPDATED',
     payload: { itemId, checklistId, progress: checklistProgressInTx(sqlite, tenantId, itemId) },
   })
+  if (context) {
+    captureItemNotification(sqlite, context, {
+      projectId, itemId, eventKey: 'card.followed.activity', title: null,
+      payload: { section: 'checklist', checklistId }, suffix: `checklist:${checklistId}`,
+    })
+  }
 }
 
 // [T57] Alias local do helper compartilhado que marca o item dono + ancestrais.
@@ -323,9 +341,15 @@ const touchItemMarker = touchItemMarkerSqlite
 
 // [T57] Registro dependente alterado: marca o card dono + ancestrais e emite o
 // evento de domínio de invalidação na MESMA transação.
-function emitItemUpdatedSync(sqlite: Database, tenantId: string, projectId: string, itemId: string): void {
+function emitItemUpdatedSync(sqlite: Database, tenantId: string, projectId: string, itemId: string, context?: PersistenceContext | MutationContext, section = 'related'): void {
   touchItemMarker(sqlite, tenantId, projectId, itemId)
   appendDomainEventSync(sqlite, { tenantId, projectId, type: DOMAIN_EVENT_TYPES.itemUpdated, payload: { itemIds: [itemId] } })
+  if (context) {
+    captureItemNotification(sqlite, context, {
+      projectId, itemId, eventKey: 'card.followed.activity', title: null,
+      payload: { section }, suffix: `item:${section}`,
+    })
+  }
 }
 
 function mapItemLog(row: typeof itemLogs.$inferSelect, author: { id: string; name: string; avatarUrl: string | null } | null = null): ItemLogRecord {
@@ -1011,6 +1035,71 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
         return { ...row, provider: row.provider as 'local' | 's3' }
       },
     },
+    notifications: {
+      async listEnabledTenants() {
+        return sqlite.query<{ tenantId: string; timezone: string }, []>(
+          'SELECT tenant_id AS tenantId, timezone FROM tenant_notification_settings WHERE enabled = 1',
+        ).all()
+      },
+      async getTenantSettings(context) {
+        const row = await database.query.tenantNotificationSettings.findFirst({ where: eq(tenantNotificationSettings.tenantId, context.tenantId) })
+        return row ?? null
+      },
+      async saveTenantSettings(context, input) {
+        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
+        const updatedAt = new Date().toISOString()
+        const [row] = await database.insert(tenantNotificationSettings).values({
+          tenantId: context.tenantId, ...DEFAULT_NOTIFICATION_SETTINGS, ...patch, updatedAt,
+        }).onConflictDoUpdate({ target: tenantNotificationSettings.tenantId, set: { ...patch, updatedAt } }).returning()
+        if (!row) throw new Error('Falha ao salvar configurações de notificações no adapter SQLite.')
+        return row
+      },
+      async listConfiguredTenants() {
+        const rows = await database.select({ tenantId: tenantNotificationSettings.tenantId }).from(tenantNotificationSettings)
+        return rows.map(row => row.tenantId)
+      },
+      async isEnabled(context) {
+        const row = await database.query.tenantNotificationSettings.findFirst({ where: eq(tenantNotificationSettings.tenantId, context.tenantId) })
+        return row?.enabled ?? false
+      },
+      async getEmailSettings(context) {
+        const row = await database.query.tenantEmailSettings.findFirst({ where: eq(tenantEmailSettings.tenantId, context.tenantId) })
+        return row ? { ...row, provider: row.provider as 'SMTP' | 'MICROSOFT_GRAPH' | null, validationStatus: row.validationStatus as 'UNVALIDATED' | 'VALID' | 'INVALID' } : null
+      },
+      async saveEmailSettings(context, input) {
+        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
+        const updatedAt = new Date().toISOString()
+        const [row] = await database.insert(tenantEmailSettings).values({
+          tenantId: context.tenantId, ...patch, updatedAt,
+        }).onConflictDoUpdate({ target: tenantEmailSettings.tenantId, set: { ...patch, updatedAt } }).returning()
+        if (!row) throw new Error('Falha ao salvar configuração de e-mail no adapter SQLite.')
+        return { ...row, provider: row.provider as 'SMTP' | 'MICROSOFT_GRAPH' | null, validationStatus: row.validationStatus as 'UNVALIDATED' | 'VALID' | 'INVALID' }
+      },
+    },
+    notificationExpansion: createSqliteNotificationExpansionPort(sqlite),
+    itemWatches: createSqliteItemWatchPort(sqlite),
+    notificationCenter: createSqliteNotificationCenterPort(sqlite),
+    notificationDeliveries: createSqliteNotificationDeliveryPort(sqlite),
+    notificationDigest: createSqliteNotificationDigestPort(sqlite),
+    notificationMaintenance: createSqliteNotificationMaintenancePort(sqlite),
+    notificationIncidents: createSqliteNotificationIncidentPort(sqlite),
+    userInvitations: createSqliteUserInvitationPort(sqlite),
+    notificationPreferences: createSqliteNotificationPreferencesPort(sqlite),
+    notificationProjectFilters: createSqliteNotificationProjectFilterPort(sqlite),
+    notificationEvents: {
+      async append(context, input) {
+        return appendNotificationEventSync(sqlite, context.tenantId, input)
+      },
+      async listPendingForExpansion(limit) {
+        return listPendingNotificationEventsSync(sqlite, limit)
+      },
+      async markExpanded(context, eventId, expandedAt) {
+        markNotificationEventExpandedSync(sqlite, context.tenantId, eventId, expandedAt)
+      },
+      async markFailed(context, eventId, error) {
+        markNotificationEventFailedSync(sqlite, context.tenantId, eventId, error)
+      },
+    },
     apiKeys: {
       async findByHash(keyHash) {
         const row = await database.query.apiKeys.findFirst({ where: eq(apiKeys.keyHash, keyHash) })
@@ -1188,6 +1277,11 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           ).get(...params, context.tenantId, projectId)
           if (!row) return null
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'project')
+          if (patch.isArchived === true) {
+            captureProjectNotification(sqlite, context, {
+              projectId, eventKey: 'project.archived', payload: { projectId }, suffix: 'archived',
+            })
+          }
           const mapped = mapProject(row)
           return { ...mapped, isRestricted: Boolean(mapped.isRestricted), isHidden: Boolean(mapped.isHidden), isArchived: Boolean(mapped.isArchived), advancedChecklists: Boolean(mapped.advancedChecklists) }
         })
@@ -1477,6 +1571,10 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             .run(membershipId, context.tenantId, input.userId, projectId, squadId, input.role, new Date().toISOString())
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'members')
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'squads')
+          captureProjectNotification(sqlite, context, {
+            projectId, eventKey: 'project.member_added',
+            payload: { userId: input.userId, role: input.role, squadId }, suffix: `added:${input.userId}`,
+          })
           return membershipId
         })
         const row = await database.query.memberships.findFirst({ where: eq(memberships.id, id) })
@@ -1510,6 +1608,12 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           if (result.changes > 0) {
             emitMetadataEvent(sqlite, context.tenantId, projectId, 'members')
             emitMetadataEvent(sqlite, context.tenantId, projectId, 'squads')
+            if (patch.role !== undefined && patch.role !== current.role) {
+              captureProjectNotification(sqlite, context, {
+                projectId, eventKey: 'project.member_role_changed',
+                payload: { userId, fromRole: current.role, toRole: patch.role }, suffix: `role:${userId}`,
+              })
+            }
             return true
           }
           return false
@@ -1522,6 +1626,9 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           if (result.changes === 0) return false
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'members')
           emitMetadataEvent(sqlite, context.tenantId, projectId, 'squads')
+          captureProjectNotification(sqlite, context, {
+            projectId, eventKey: 'project.member_removed', payload: { userId }, suffix: `removed:${userId}`,
+          })
           return true
         })
       },
@@ -1833,7 +1940,15 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const current = sqlite.query<{ id: string; tenant_id: string; project_id: string; name: string; status: SprintRecord['status']; start_date: string; end_date: string; created_at: string }, [string, string, string]>(
             'SELECT id, tenant_id, project_id, name, status, start_date, end_date, created_at FROM sprints WHERE tenant_id = ? AND project_id = ? AND id = ?',
           ).get(context.tenantId, projectId, sprintId)
-          if (current) appendDomainEventSync(sqlite, { tenantId: context.tenantId, projectId, type: 'SPRINT_CHANGED', payload: { action: targetStatus === 'OPEN' ? 'opened' : targetStatus === 'CLOSED' ? 'closed' : 'updated', sprintId } })
+          if (current) {
+            appendDomainEventSync(sqlite, { tenantId: context.tenantId, projectId, type: 'SPRINT_CHANGED', payload: { action: targetStatus === 'OPEN' ? 'opened' : targetStatus === 'CLOSED' ? 'closed' : 'updated', sprintId } })
+            if (targetStatus === 'OPEN' || targetStatus === 'CLOSED') {
+              captureProjectNotification(sqlite, context, {
+                projectId, eventKey: targetStatus === 'OPEN' ? 'sprint.started' : 'sprint.finished',
+                payload: { sprintId, sprintName: current.name }, suffix: `${targetStatus}:${sprintId}`,
+              })
+            }
+          }
           return current ? {
             id: current.id, tenantId: current.tenant_id, projectId: current.project_id, name: current.name,
             status: current.status, startDate: current.start_date, endDate: current.end_date, createdAt: current.created_at,
@@ -2100,7 +2215,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const now = new Date().toISOString()
           sqlite.query('INSERT INTO checklists (id, tenant_id, item_id, name, position, created_at) VALUES (?, ?, ?, ?, ?, ?)')
             .run(id, context.tenantId, itemId, name, position, now)
-          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, id)
+          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, id, context)
           const created = { id, tenantId: context.tenantId, itemId, name, position, createdAt: now, items: [] as never[] }
           reserveJournal(sqlite, context, JSON.stringify({ status: 201, body: created }))
           return created
@@ -2122,7 +2237,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const items = sqlite.query<ChecklistItemRecord, [string, string]>(
             'SELECT id, tenant_id AS tenantId, checklist_id AS checklistId, text, checked, position, due_date AS dueDate, assignee_id AS assigneeId, description FROM checklist_items WHERE tenant_id = ? AND checklist_id = ? ORDER BY position',
           ).all(context.tenantId, checklistId)
-          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId)
+          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId, context)
           return { ...row, items: items.map(item => ({ ...item, checked: Boolean(item.checked) })) }
         })
       },
@@ -2135,7 +2250,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           sqlite.query('DELETE FROM checklist_items WHERE tenant_id = ? AND checklist_id = ?').run(context.tenantId, checklistId)
           const deleted = sqlite.query('DELETE FROM checklists WHERE tenant_id = ? AND item_id = ? AND id = ?')
             .run(context.tenantId, itemId, checklistId).changes === 1
-          if (deleted) emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId)
+          if (deleted) emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId, context)
           return deleted
         })
       },
@@ -2154,7 +2269,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const checked = input.checked ?? false
           sqlite.query('INSERT INTO checklist_items (id, tenant_id, checklist_id, text, checked, position, due_date, assignee_id, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
             .run(id, context.tenantId, checklistId, input.text, checked ? 1 : 0, position, input.dueDate ?? null, input.assigneeId ?? null, input.description ?? null)
-          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId)
+          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId, context)
           const created = { id, tenantId: context.tenantId, checklistId, text: input.text, checked, position, dueDate: input.dueDate ?? null, assigneeId: input.assigneeId ?? null, description: input.description ?? null }
           reserveJournal(sqlite, context, JSON.stringify({ status: 201, body: created }))
           return created
@@ -2177,7 +2292,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const row = sqlite.query<ChecklistItemRecord, [string, string, string]>(
             'SELECT id, tenant_id AS tenantId, checklist_id AS checklistId, text, checked, position, due_date AS dueDate, assignee_id AS assigneeId, description FROM checklist_items WHERE tenant_id = ? AND checklist_id = ? AND id = ?',
           ).get(context.tenantId, checklistId, checklistItemId)!
-          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId)
+          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId, context)
           return { ...row, checked: Boolean(row.checked) }
         })
       },
@@ -2186,7 +2301,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const result = sqlite.query('DELETE FROM checklist_items WHERE tenant_id = ? AND checklist_id = ? AND id = ?')
             .run(context.tenantId, checklistId, checklistItemId)
           if (result.changes === 0) return false
-          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId)
+          emitChecklistUpdated(sqlite, context.tenantId, projectId, itemId, checklistId, context)
           return true
         })
       },
@@ -2259,6 +2374,12 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const log = mapItemLog(sqlite.query<never, [string]>(
             'SELECT id, tenant_id AS tenantId, item_id AS itemId, author_id AS authorId, type, actor_type AS actorType, actor_label AS actorLabel, source, activity, duration_min AS durationMin, created_at AS createdAt, updated_at AS updatedAt FROM item_logs WHERE id = ?',
           ).get(id)!)
+          captureItemNotification(sqlite, context, {
+            projectId, itemId,
+            eventKey: input.type === 'manual' ? 'card.followed.comment' : 'card.followed.activity',
+            title: null, payload: { section: 'log', logId: log.id, activity: input.activity }, suffix: `log:${log.id}`,
+          })
+          captureMentionNotifications(sqlite, context, { projectId, itemId, text: input.activity, source: 'log' })
           reserveJournal(sqlite, context, JSON.stringify({ status: 201, body: { id: log.id, durationMin: log.durationMin } }))
           return log
         })
@@ -2307,7 +2428,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             .run(id, context.tenantId, itemId, input.fileName, input.originalName, input.mimeType, input.sizeBytes,
               input.storagePath, input.storageProvider ?? 'local', input.label ?? null, input.referenceDate ?? null,
               input.description ?? null, now)
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           return {
             id, tenantId: context.tenantId, itemId, fileName: input.fileName, originalName: input.originalName,
             mimeType: input.mimeType, sizeBytes: input.sizeBytes, storagePath: input.storagePath,
@@ -2334,7 +2455,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
               .get(...params, context.tenantId, itemId, attachmentId) as AttachmentRow | null
             if (!row) return null
           }
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           return mapAttachment(row)
         })
       },
@@ -2352,7 +2473,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             (id, tenant_id, storage_path, resource_type, status, attempts, available_at, created_at, updated_at)
             VALUES (?, ?, ?, 'ATTACHMENT', 'PENDING', 0, ?, ?, ?)`)
             .run(generateId(), context.tenantId, row.storage_path, now, now, now)
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           return {
             id: row.id, tenantId: row.tenant_id, itemId: row.item_id, fileName: row.filename,
             originalName: row.original_name, mimeType: row.mime_type, sizeBytes: row.size,
@@ -2386,7 +2507,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           sqlite.query('INSERT INTO item_links (id, tenant_id, project_id, item_id, name, url, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
             .run(id, context.tenantId, projectId, itemId, input.name, input.url, input.description ?? null, now, now)
           const row = sqlite.query<ItemLinkRecord, [string]>('SELECT id, tenant_id AS tenantId, project_id AS projectId, item_id AS itemId, name, url, description, created_at AS createdAt, updated_at AS updatedAt FROM item_links WHERE id = ?').get(id)!
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           reserveJournal(sqlite, context, JSON.stringify({ status: 201, body: row }))
           return { ...row }
         })
@@ -2401,7 +2522,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const row = sqlite.query<ItemLinkRecord, Array<string | null>>(`UPDATE item_links SET ${sets.join(', ')} WHERE tenant_id = ? AND project_id = ? AND item_id = ? AND id = ? RETURNING id, tenant_id AS tenantId, project_id AS projectId, item_id AS itemId, name, url, description, created_at AS createdAt, updated_at AS updatedAt`)
             .get(...params, context.tenantId, projectId, itemId, linkId)
           if (!row) return null
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           return { ...row }
         })
       },
@@ -2410,7 +2531,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const result = sqlite.query('DELETE FROM item_links WHERE tenant_id = ? AND project_id = ? AND item_id = ? AND id = ?')
             .run(context.tenantId, projectId, itemId, linkId)
           if (result.changes === 0) return false
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           return true
         })
       },
@@ -2463,7 +2584,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           sqlite.query('INSERT INTO item_dependencies (id, tenant_id, project_id, item_id, depends_on_item_id, depends_on_project_id, dependency_type, lag_days, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             .run(id, context.tenantId, projectId, itemId, input.dependsOnItemId, input.dependsOnProjectId ?? null, input.dependencyType ?? 'FS', input.lagDays ?? 0, now, now)
           const withTarget = readDependencyWithTargetSqlite(sqlite, context.tenantId, itemId, id)!
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           reserveJournal(sqlite, context, JSON.stringify({ status: 201, body: withTarget }))
           return withTarget
         })
@@ -2479,7 +2600,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const updated = sqlite.query<{ id: string }, Array<string | number | null>>(`UPDATE item_dependencies SET ${sets.join(', ')} WHERE tenant_id = ? AND project_id = ? AND item_id = ? AND id = ? RETURNING id`)
             .get(...params, context.tenantId, projectId, itemId, dependencyId)
           if (!updated) return null
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           return readDependencyWithTargetSqlite(sqlite, context.tenantId, itemId, dependencyId)
         })
       },
@@ -2488,7 +2609,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           const result = sqlite.query('DELETE FROM item_dependencies WHERE tenant_id = ? AND project_id = ? AND item_id = ? AND id = ?')
             .run(context.tenantId, projectId, itemId, dependencyId)
           if (result.changes === 0) return false
-          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId)
+          emitItemUpdatedSync(sqlite, context.tenantId, projectId, itemId, context)
           return true
         })
       },

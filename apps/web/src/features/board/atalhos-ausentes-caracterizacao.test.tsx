@@ -37,6 +37,7 @@ mockModule('../../components/Toast', () => ({
 mockModule('../../contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => children,
   useAuth: () => ({ user: { id: 'u1', name: 'Ana', email: 'ana@exemplo.test' }, loading: false }),
+  useOptionalAuth: () => null,
 }))
 
 // A casca real (sidebar, header, assistente) fica de fora; os slots que o board

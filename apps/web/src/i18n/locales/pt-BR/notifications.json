@@ -1,0 +1,73 @@
+{
+  "bell": {
+    "label": "Notificações",
+    "unreadCount": "{{count}} não lidas",
+    "markAll": "Marcar todas como lidas",
+    "empty": "Nenhuma notificação não lida",
+    "viewAll": "Ver todas as notificações",
+    "askAgent": "Perguntar ao Azy",
+    "askAgentPrompt": "Explique por que recebi esta notificação e como ajustar minhas preferências."
+  },
+  "list": {
+    "title": "Notificações",
+    "subtitle": "Tudo o que aconteceu nos seus projetos, em um só lugar.",
+    "all": "Todas",
+    "unread": "Não lidas",
+    "allProjects": "Todos os projetos",
+    "empty": "Nenhuma notificação por aqui",
+    "emptyHint": "Quando algo acontecer nos seus projetos, você verá aqui.",
+    "loadMore": "Carregar mais",
+    "detail": "Detalhe da notificação",
+    "openItem": "Abrir card",
+    "markRead": "Marcar como lida",
+    "markUnread": "Marcar como não lida",
+    "receivedAt": "Recebida em {{date}}",
+    "availableUntil": "Disponível até {{date}}",
+    "retention": "As notificações ficam disponíveis por {{days}} dias.",
+    "helpTitle": "Precisa de ajuda?",
+    "helpText": "Pergunte ao Azy por que recebeu ou como ajustar.",
+    "askAzy": "Perguntar ao Azy",
+    "askAgent": "Perguntar ao Azy",
+    "askAgentPrompt": "Explique por que recebi a notificação \"{{title}}\" e como ajustar minhas preferências de notificação."
+  },
+  "preferences": {
+    "title": "Notificações",
+    "description": "Escolha o que quer receber, por qual canal e quando.",
+    "inApp": "No sino",
+    "email": "E-mail",
+    "when": "Quando",
+    "immediate": "Imediato",
+    "digest": "Boletim",
+    "both": "Ambos",
+    "mandatory": "Obrigatório",
+    "timezone": "Fuso horário",
+    "save": "Salvar",
+    "restore": "Restaurar padrões",
+    "saved": "Preferências salvas.",
+    "error": "Não foi possível salvar.",
+    "retention": "Retenção: {{days}} dias",
+    "emailUnavailable": "E-mail indisponível no tenant.",
+    "summary": "{{inApp}} de {{total}} no sino · {{email}} por e-mail",
+    "askAgent": "Perguntar ao Azy",
+    "askAgentPrompt": "Explique minhas preferências de notificação e sugira ajustes com prévia, sem aplicar nada."
+  },
+  "watch": {
+    "follow": "Seguir card",
+    "following": "Seguindo",
+    "fail": "Não foi possível alterar o acompanhamento."
+  },
+  "projectFilters": {
+    "title": "Projetos",
+    "description": "Escolha de quais projetos você quer receber notificações.",
+    "summary": "{{enabled}} de {{total}} habilitados",
+    "receive": "Receber",
+    "toggle": "Receber notificações de {{name}}",
+    "loadMore": "Carregar mais",
+    "empty": "Você não participa de nenhum projeto elegível.",
+    "loading": "Carregando projetos…",
+    "error": "Não foi possível salvar o filtro de projetos.",
+    "unavailable": "Projeto não está mais disponível.",
+    "expand": "Abrir lista de projetos",
+    "collapse": "Fechar lista de projetos"
+  }
+}

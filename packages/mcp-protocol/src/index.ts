@@ -83,6 +83,15 @@ export type McpResolvedContext = {
   globalGroup: HumanToolContext['globalGroup']
 }
 
+export const NOTIFICATION_TOOL_NAMES = new Set([
+  'list_my_notifications', 'get_my_notification', 'get_my_notification_preferences',
+  'preview_my_notification_preferences', 'update_my_notification_preferences',
+])
+
+export function isNotificationTool(name: string): boolean {
+  return NOTIFICATION_TOOL_NAMES.has(name)
+}
+
 export type McpServerOptions = {
   /** Projeto padrão (modo stdio via `AZYBOARD_PROJECT_ID`, modo remoto via contexto de sessão). Torna `projectId` opcional nas ferramentas. */
   defaultProjectId?: string
@@ -94,6 +103,8 @@ export type McpServerOptions = {
    * ainda restringe o escopo de projeto da credencial (list_projects incluso).
    */
   projectLock?: string
+  /** Quando false, as tools de notificação somem do catálogo e chamadas diretas são desconhecidas. */
+  notificationsEnabled?: boolean
 }
 
 // Ferramentas sem projeto que continuam disponíveis no MCP de projeto (a API
@@ -131,6 +142,7 @@ function withOptionalProjectId(tool: ToolDefinition, defaultProjectId: string, s
 
 export function createMcpServer(apiCall: ApiCall, options: McpServerOptions = {}) {
   const { defaultProjectId, projectLock } = options
+  const notificationsEnabled = options.notificationsEnabled !== false
   const resolved = options.context ?? STDIO_CONTEXT
   const projectSource = options.context ? 'contexto de sessão' : 'projeto pré-configurado via AZYBOARD_PROJECT_ID'
   const server = new Server(
@@ -140,6 +152,7 @@ export function createMcpServer(apiCall: ApiCall, options: McpServerOptions = {}
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: getSharedToolDefinitions()
+      .filter(tool => notificationsEnabled || !NOTIFICATION_TOOL_NAMES.has(tool.name))
       .filter(tool => !projectLock || availableInProjectLock(tool))
       .map(withOptionalFields)
       .map(tool => defaultProjectId ? withOptionalProjectId(tool, defaultProjectId, projectSource) : tool)
@@ -152,6 +165,9 @@ export function createMcpServer(apiCall: ApiCall, options: McpServerOptions = {}
     // [DEFAULT PROJECT] injeta o projeto padrão apenas quando a ferramenta aceita
     // `projectId`; ferramentas globais (ex.: list_projects) não recebem o campo e
     // permanecem válidas com um contexto de projeto configurado.
+    if (!notificationsEnabled && NOTIFICATION_TOOL_NAMES.has(name)) {
+      throw new ApiError('MCP_TOOL_UNKNOWN', 'Ferramenta desconhecida', false)
+    }
     const definition = getSharedToolDefinitions([name])[0]
     const acceptsProjectId = definition?.inputSchema.properties.projectId !== undefined
     if (defaultProjectId && acceptsProjectId && (args.projectId === undefined || args.projectId === null || args.projectId === '')) {

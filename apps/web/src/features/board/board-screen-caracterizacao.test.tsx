@@ -33,6 +33,7 @@ mockModule('../../components/Toast', () => ({
 mockModule('../../contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => children,
   useAuth: () => ({ user: { id: 'u1', name: 'Ana', email: 'ana@exemplo.test' }, loading: false }),
+  useOptionalAuth: () => null,
 }))
 
 mockModule('../../components/AppShell', () => ({
@@ -262,5 +263,57 @@ describe('BoardScreen — abas de módulo (A1-35)', () => {
     await waitFor(() => expect(cardPorId('task-1')).not.toBeNull())
     expect(cardPorId('task-2')).not.toBeNull()
     expect(screen.queryByRole('tablist', { name: 'como abas' })).toBeNull()
+  })
+})
+
+
+describe('BoardScreen — foco de card (board-card-focus)', () => {
+  test('?focus= rola e destaca o card sem abrir modal', async () => {
+    renderBoard('/projects/p1/board?focus=task-1')
+    await waitFor(() => expect(cardPorId('task-1')?.classList.contains('board-card-focus-target')).toBe(true))
+    expect(document.querySelector('[data-focus-bar]')).toHaveTextContent('1 de 1 em foco')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  test('foco múltiplo permite navegar e fecha com Esc', async () => {
+    renderBoard('/projects/p1/board?focus=task-1,task-2')
+    await waitFor(() => expect(cardPorId('task-1')?.classList.contains('board-card-focus-target')).toBe(true))
+    expect(cardPorId('task-2')?.classList.contains('board-card-focus-target')).toBe(true)
+    expect(document.querySelector('[data-focus-bar]')).toHaveTextContent('1 de 2 em foco')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo' }))
+    await waitFor(() => expect(document.querySelector('[data-focus-bar]')).toHaveTextContent('2 de 2 em foco'))
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(document.querySelector('[data-focus-bar]')).toBeNull())
+    expect(cardPorId('task-1')?.classList.contains('board-card-focus-target')).toBe(false)
+  })
+
+  test('filtro que esconde o card é suspenso temporariamente', async () => {
+    localStorage.setItem('board-filters:p1', JSON.stringify({ moduleId: 'mod-2' }))
+    renderBoard('/projects/p1/board?focus=task-1')
+    await waitFor(() => expect(cardPorId('task-1')?.classList.contains('board-card-focus-target')).toBe(true))
+    expect(document.querySelector('[data-focus-bar]')).toHaveTextContent('Visão ajustada')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(document.querySelector('[data-focus-bar]')).toBeNull())
+    await waitFor(() => expect(cardPorId('task-1')).toBeNull())
+    localStorage.removeItem('board-filters:p1')
+  })
+
+  test('evento de UI aplica o mesmo foco', async () => {
+    renderBoard()
+    await waitFor(() => expect(cardPorId('task-1')).not.toBeNull())
+    act(() => {
+      window.dispatchEvent(new CustomEvent('azyboard:focus-cards', { detail: { itemIds: ['task-1', 'task-2'] } }))
+    })
+    await waitFor(() => expect(cardPorId('task-1')?.classList.contains('board-card-focus-target')).toBe(true))
+    expect(document.querySelector('[data-focus-bar]')).toHaveTextContent('1 de 2 em foco')
+  })
+
+  test('clique fora dispensa o foco', async () => {
+    renderBoard('/projects/p1/board?focus=task-1')
+    await waitFor(() => expect(cardPorId('task-1')?.classList.contains('board-card-focus-target')).toBe(true))
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(document.querySelector('[data-focus-bar]')).toBeNull())
   })
 })

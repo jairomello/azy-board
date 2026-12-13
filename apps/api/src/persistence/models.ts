@@ -1137,3 +1137,266 @@ export interface AssistantEventFullRecord {
 
 // Mapeamentos de exportação usam os contratos compartilhados de @azy-board/domain.
 export type { ExportMappingField, ExportMappingInput, ExportMappingRecord } from '@azy-board/domain'
+
+// ---------------------------------------------------------------------------
+// Notificações — configurações por tenant (change notifications-module)
+// ---------------------------------------------------------------------------
+
+export interface TenantNotificationSettingsRecord {
+  tenantId: string
+  enabled: boolean
+  queueIntervalMinutes: number
+  maxAttempts: number
+  batchSize: number
+  businessDays: string
+  businessStartMinutes: number
+  businessEndMinutes: number
+  digestTimeMinutes: number
+  retentionDays: number
+  purgeIntervalHours: number
+  timezone: string
+  digestItemLimit: number
+  lastPurgeAt: string | null
+  lastPurgeRemoved: number
+  updatedAt: string
+}
+
+export interface TenantEmailSettingsRecord {
+  tenantId: string
+  provider: 'SMTP' | 'MICROSOFT_GRAPH' | null
+  enabled: boolean
+  fromAddress: string | null
+  fromName: string | null
+  replyTo: string | null
+  smtpHost: string | null
+  smtpPort: number | null
+  smtpSecure: boolean
+  smtpUser: string | null
+  graphTenantId: string | null
+  graphClientId: string | null
+  graphSender: string | null
+  secretCiphertext: string | null
+  secretVersion: number | null
+  validationStatus: 'UNVALIDATED' | 'VALID' | 'INVALID'
+  validatedAt: string | null
+  lastTestedAt: string | null
+  pausedAt: string | null
+  pauseReason: string | null
+  updatedAt: string
+}
+
+export type NotificationEventStatus = 'PENDING' | 'EXPANDED' | 'FAILED'
+export type NotificationActorKind = 'USER' | 'AGENT' | 'SYSTEM' | 'API_KEY'
+
+export interface NotificationEventInput {
+  projectId: string | null
+  eventKey: string
+  actorId: string | null
+  actorKind: NotificationActorKind
+  itemId: string | null
+  itemTitleSnapshot: string | null
+  payload: Record<string, unknown>
+  occurredAt: string
+  idempotencyKey: string
+}
+
+export interface NotificationEventRecord {
+  id: string
+  tenantId: string
+  projectId: string | null
+  eventKey: string
+  actorId: string | null
+  actorKind: NotificationActorKind
+  itemId: string | null
+  itemTitleSnapshot: string | null
+  payloadJson: string
+  occurredAt: string
+  idempotencyKey: string
+  status: NotificationEventStatus
+  attempts: number
+  lastError: string | null
+  expandedAt: string | null
+  createdAt: string
+}
+
+export interface NotificationPreferenceRow {
+  userId: string
+  eventKey: string
+  enabled: boolean
+  emailEnabled: boolean
+  emailTiming: 'IMMEDIATE' | 'DIGEST' | 'BOTH'
+}
+
+export interface NotificationCatalogOverrideRow {
+  eventKey: string
+  enabled: boolean
+  mandatory: boolean
+  defaultEnabled: boolean
+  defaultEmailEnabled: boolean
+  defaultEmailTiming: 'IMMEDIATE' | 'DIGEST' | 'BOTH'
+}
+
+export interface NewNotificationRecord {
+  tenantId: string
+  userId: string
+  eventId: string
+  eventKey: string
+  projectId: string | null
+  itemId: string | null
+  title: string
+  body: string
+  payloadJson: string
+  reasonCode: string | null
+  linkUrl: string | null
+  dedupeKey: string
+  expiresAt: string
+  createdAt: string
+}
+
+export interface CreatedNotificationRecord {
+  id: string
+  userId: string
+  eventId: string
+}
+
+export interface NewNotificationDeliveryRecord {
+  tenantId: string
+  notificationId: string
+  userId: string
+  nextAttemptAt: string
+}
+
+export interface NotificationItemSnapshot {
+  id: string
+  projectId: string
+  title: string
+  assigneeId: string | null
+}
+
+export interface NotificationRecord {
+  id: string
+  tenantId: string
+  userId: string
+  eventId: string
+  eventKey: string
+  projectId: string | null
+  itemId: string | null
+  title: string
+  body: string
+  payloadJson: string
+  reasonCode: string | null
+  linkUrl: string | null
+  readAt: string | null
+  expiresAt: string
+  createdAt: string
+}
+
+export interface NotificationListQuery {
+  unread?: boolean
+  projectId?: string | null
+  cursor?: string | null
+  limit: number
+  nowIso: string
+  retentionCutoff: string
+}
+
+export interface NotificationPage {
+  items: NotificationRecord[]
+  nextCursor: string | null
+  unreadCount: number
+}
+
+export interface NotificationDeliveryRecord {
+  id: string
+  tenantId: string
+  notificationId: string
+  userId: string
+  channel: 'EMAIL'
+  status: 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'DEAD_LETTER' | 'SUPPRESSED' | 'PAUSED'
+  attempts: number
+  nextAttemptAt: string
+  leaseOwner: string | null
+  leaseExpiresAt: string | null
+  lastErrorCode: string | null
+  lastErrorAt: string | null
+  sentAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NotificationDeliveryWithContent extends NotificationDeliveryRecord {
+  title: string
+  body: string
+  linkUrl: string | null
+  email: string | null
+  language: string
+  projectId: string | null
+}
+
+export interface NotificationDeliveryStats {
+  pending: number
+  sending: number
+  oldestAgeSeconds: number
+  deadLetters: number
+}
+
+export interface DigestUserRecord {
+  userId: string
+  email: string
+  language: string
+  timezone: string
+}
+
+export type UserInvitationStatus = 'PENDING' | 'SENT' | 'FAILED' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED'
+
+export interface UserInvitationRecord {
+  id: string
+  tenantId: string
+  userId: string
+  email: string
+  tokenHash: string
+  status: UserInvitationStatus
+  expiresAt: string
+  sentAt: string | null
+  acceptedAt: string | null
+  revokedAt: string | null
+  emailAttempts: number
+  emailNextAttemptAt: string | null
+  emailLeaseOwner: string | null
+  emailLeaseExpiresAt: string | null
+  lastError: string | null
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UserInvitationWithUser extends UserInvitationRecord {
+  userName: string
+  language: string
+}
+
+
+export type NotificationIncidentKind = 'DELIVERY_FAILURE' | 'PROVIDER_PAUSED'
+export type NotificationIncidentStatus = 'OPEN' | 'RESOLVED'
+
+export interface NotificationIncidentRecord {
+  id: string
+  tenantId: string
+  kind: NotificationIncidentKind
+  status: NotificationIncidentStatus
+  consecutiveFailures: number
+  causeCode: string | null
+  openedAt: string
+  resolvedAt: string | null
+  lastAlertAt: string | null
+  alertCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NotificationIncidentRecipient {
+  userId: string
+  email: string
+  name: string
+  language: string
+}

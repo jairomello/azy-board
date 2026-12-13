@@ -10,6 +10,7 @@ import i18n from '../i18n'
 const mockModule = (bunTest as unknown as { mock: { module: (specifier: string, factory: () => unknown) => void } }).mock.module
 mockModule('../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', email: 'ana@empresa.com', name: 'Ana' } }),
+  useOptionalAuth: () => null,
 }))
 
 const { default: OAuthAuthorizePage } = await import('./OAuthAuthorizePage')

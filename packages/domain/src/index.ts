@@ -116,3 +116,6 @@ export * from './boardPreferences'
 
 // Catálogo e contratos da exportação (bruta e com mapeamento dinâmico).
 export * from './export'
+
+// Catálogo de notificações, grupos, defaults e resolução de preferências.
+export * from './notifications'

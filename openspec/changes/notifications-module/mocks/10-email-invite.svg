@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1000" viewBox="0 0 900 1000" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+<defs>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#0F172A" flood-opacity="0.14"/>
+  </filter>
+  <filter id="shadowSoft" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+  <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0F766E"/>
+    <stop offset="1" stop-color="#0B3B36"/>
+  </linearGradient>
+</defs>
+<rect x="0" y="0" width="900" height="1000" fill="#E9EEF5"/>
+<text x="100" y="38" font-size="10.5" fill="#64748B" font-weight="650" letter-spacing="0.6">Caixa de entrada</text>
+<rect x="100" y="52" width="700" height="896" rx="16" fill="#FFFFFF" filter="url(#shadowSoft)"/>
+<circle cx="150" cy="100" r="18" fill="#0F766E"/><text x="150" y="106.12" font-size="12.959999999999999" fill="#FFFFFF" font-weight="700" text-anchor="middle">A</text>
+<text x="178" y="96" font-size="12" fill="#0F172A" font-weight="750">Azy Board</text>
+<text x="178" y="112" font-size="10.5" fill="#64748B" font-weight="400">Azy Board &lt;convites@azyboard.com&gt;</text>
+<text x="768" y="96" font-size="10" fill="#94A3B8" font-weight="400" text-anchor="end">há 5 min</text>
+<text x="132" y="158" font-size="21" fill="#0F172A" font-weight="800">Você foi convidado para o Azy Board</text>
+<line x1="132" y1="180" x2="768" y2="180" stroke="#E2E8F0" stroke-width="1"/>
+
+<rect x="132" y="204" width="88" height="20" rx="10" fill="#FFFBEB"/>
+<text x="176" y="218" font-size="8.5" fill="#B45309" font-weight="800" text-anchor="middle" letter-spacing="0.6">CONVITE</text>
+<text x="132" y="256" font-size="25" fill="#0F172A" font-weight="800">Bem-vindo ao Azy Board</text>
+<text x="132" y="286" font-size="13" fill="#475569" font-weight="400">Lincoln Silva convidou você para o workspace NTConsult.</text>
+<rect x="132" y="318" width="636" height="96" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<circle cx="176" cy="358" r="20" fill="#0F766E"/><text x="176" y="364.8" font-size="14.399999999999999" fill="#FFFFFF" font-weight="700" text-anchor="middle">NT</text>
+<text x="204" y="356" font-size="13" fill="#0F172A" font-weight="750">NTConsult</text>
+<text x="204" y="374" font-size="10.5" fill="#64748B" font-weight="400">Workspace · 24 membros · Azy Board</text>
+<rect x="640" y="344" width="104" height="24" rx="12" fill="#F0FDFA"/><text x="692" y="359.42" font-size="9.5" fill="#0F766E" font-weight="700" text-anchor="middle">Azy Board</text>
+<text x="132" y="448" font-size="12" fill="#475569" font-weight="400">Sua conta já foi criada. Falta apenas definir sua senha</text>
+<text x="132" y="468" font-size="12" fill="#475569" font-weight="400">para começar a colaborar com seu time.</text>
+<rect x="132" y="496" width="196" height="42" rx="9" fill="#0F766E"/>
+<text x="230" y="522" font-size="12" fill="#FFFFFF" font-weight="750" text-anchor="middle">Aceitar convite</text>
+<text x="132" y="566" font-size="10" fill="#64748B" font-weight="400">O link expira em 7 dias · 19/12/2026</text>
+<rect x="132" y="596" width="636" height="1" fill="#E2E8F0"/>
+<text x="132" y="626" font-size="10.5" fill="#0F172A" font-weight="700">Como funciona</text>
+<text x="132" y="646" font-size="10.5" fill="#64748B" font-weight="400">1. Abra o link e confirme seu nome e e-mail.</text>
+<text x="132" y="662" font-size="10.5" fill="#64748B" font-weight="400">2. Crie uma senha segura com pelo menos 8 caracteres.</text>
+<text x="132" y="678" font-size="10.5" fill="#64748B" font-weight="400">3. Entre no workspace e comece a colaborar.</text>
+<rect x="132" y="700" width="636" height="54" rx="9" fill="#FFFBEB"/>
+<text x="152" y="722" font-size="10.5" fill="#B45309" font-weight="700">Sua organização usa Microsoft ou Google?</text>
+<text x="152" y="738" font-size="10.5" fill="#92400E" font-weight="400">Nesse caso, o convite abrirá o login corporativo, sem criar senha local.</text>
+<text x="132" y="790" font-size="9.5" fill="#94A3B8" font-weight="400">Se você não esperava este convite, ignore este e-mail.</text>
+
+<line x1="132" y1="790" x2="768" y2="790" stroke="#E2E8F0" stroke-width="1"/>
+<text x="132" y="818" font-size="9.5" fill="#64748B" font-weight="400">Você recebeu este e-mail porque suas preferências de notificação estão ativas.</text>
+<text x="132" y="834" font-size="9.5" fill="#0F766E" font-weight="650">Gerenciar preferências  ·  Central de notificações  ·  Ajuda</text>
+<text x="132" y="858" font-size="9" fill="#94A3B8" font-weight="400">Azy Board · NTConsult · Este é um e-mail transacional.</text>
+<text x="768" y="858" font-size="9" fill="#94A3B8" font-weight="400" text-anchor="end">Powered by Azy Board</text>
+</svg>

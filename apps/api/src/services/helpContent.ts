@@ -6,7 +6,7 @@
 // do código mantém uma lista própria de módulos, páginas ou exclusões.
 //
 // Regras do escopo:
-// - expõe o manual funcional do produto: módulos `00`–`09`;
+// - expõe o manual funcional do produto: módulos `00`–`09` e `11` (notificações, condicionado ao flag);
 // - expõe a capa do manual (`Home.md`), único arquivo fora de módulo;
 // - nunca expõe `controle/` (controle editorial), `modelos/` (padronização de
 //   escrita) nem `.obsidian/` (configuração do cofre de markdown);
@@ -24,7 +24,10 @@ import { join } from 'node:path'
 import { normalizeTerms } from './termNormalization'
 
 /** Módulos da wiki expostos na ajuda e ao Azy Agent (manual funcional). */
-export const HELP_MODULE_IDS = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09'] as const
+export const HELP_MODULE_IDS = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '11'] as const
+
+/** Módulo opcional exposto apenas quando o flag de notificações está ativo. */
+export const NOTIFICATIONS_HELP_MODULE_ID = '11'
 
 /** Único arquivo exposto fora dos módulos: a capa do manual. */
 export const HELP_HOME_PATH = 'Home.md'
@@ -296,6 +299,15 @@ export async function loadHelpContent(options: { dir?: string | null; force?: bo
 }
 
 /** Página do escopo exposto, ou `null` quando o slug não pertence à ajuda. */
+export function filterHelpContent(content: HelpContent, notificationsEnabled: boolean): HelpContent {
+  if (notificationsEnabled) return content
+  const hidden = (moduleId: string | null) => moduleId === NOTIFICATIONS_HELP_MODULE_ID
+  return {
+    index: { ...content.index, modules: content.index.modules.filter(module => !hidden(module.id)) },
+    pages: content.pages.filter(page => !hidden(page.moduleId)),
+  }
+}
+
 export function findHelpPage(content: HelpContent, slug: string): HelpPage | null {
   return content.pages.find(page => page.slug === slug) ?? null
 }

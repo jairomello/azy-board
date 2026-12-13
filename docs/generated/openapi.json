@@ -1421,6 +1421,9 @@
             "type": "string",
             "maxLength": 200
           },
+          "sendInvite": {
+            "type": "boolean"
+          },
           "globalGroup": {
             "type": "string",
             "enum": [

@@ -1,4 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import { createPostgresNotificationExpansionPort } from './notificationExpansion'
+import { createPostgresItemWatchPort } from './itemWatches'
+import { createPostgresNotificationCenterPort } from './notificationCenter'
+import { createPostgresNotificationDeliveryPort } from './notificationDeliveries'
+import { createPostgresNotificationDigestPort } from './notificationDigest'
+import { createPostgresNotificationMaintenancePort } from './notificationMaintenance'
+import { createPostgresNotificationIncidentPort } from './notificationIncidents'
+import { createPostgresUserInvitationPort } from './userInvitations'
+import { createPostgresNotificationPreferencesPort } from './notificationPreferences'
+import { createPostgresNotificationProjectFilterPort } from './notificationProjectFilters'
+import { DEFAULT_NOTIFICATION_SETTINGS } from '@azy-board/domain'
 import type { Pool, PoolClient } from 'pg'
 import type {
   ApiKeyListRecord,
@@ -73,7 +84,10 @@ import type {
   SprintRecord,
   StorageCleanupJobRecord,
   StoredAvatarRecord,
+  NotificationEventRecord,
   TenantAttachmentSettingsRecord,
+  TenantEmailSettingsRecord,
+  TenantNotificationSettingsRecord,
 } from '../../persistence/models'
 import type {
   BatchItemCreateOperation,
@@ -1669,6 +1683,228 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
     // -----------------------------------------------------------------------
     // ApiKeyPort
     // -----------------------------------------------------------------------
+    notifications: {
+      async listEnabledTenants() {
+        const rows = await q('SELECT tenant_id, timezone FROM tenant_notification_settings WHERE enabled = true')
+        return rows.map(row => ({ tenantId: row.tenant_id as string, timezone: row.timezone as string }))
+      },
+      async listConfiguredTenants() {
+        const rows = await q('SELECT tenant_id FROM tenant_notification_settings')
+        return rows.map(row => row.tenant_id as string)
+      },
+      async getTenantSettings(context): Promise<TenantNotificationSettingsRecord | null> {
+        const row = await q1('SELECT * FROM tenant_notification_settings WHERE tenant_id = $1', [context.tenantId])
+        if (!row) return null
+        return {
+          tenantId: row.tenant_id as string,
+          enabled: Boolean(row.enabled),
+          queueIntervalMinutes: Number(row.queue_interval_minutes),
+          maxAttempts: Number(row.max_attempts),
+          batchSize: Number(row.batch_size),
+          businessDays: row.business_days as string,
+          businessStartMinutes: Number(row.business_start_minutes),
+          businessEndMinutes: Number(row.business_end_minutes),
+          digestTimeMinutes: Number(row.digest_time_minutes),
+          retentionDays: Number(row.retention_days),
+          purgeIntervalHours: Number(row.purge_interval_hours),
+          timezone: row.timezone as string,
+          digestItemLimit: Number(row.digest_item_limit),
+          lastPurgeAt: (row.last_purge_at as string | null) ?? null,
+          lastPurgeRemoved: Number(row.last_purge_removed ?? 0),
+          updatedAt: row.updated_at as string,
+        }
+      },
+      async saveTenantSettings(context, input): Promise<TenantNotificationSettingsRecord> {
+        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
+        const value = { ...DEFAULT_NOTIFICATION_SETTINGS, ...patch }
+        const updatedAt = new Date().toISOString()
+        const row = await q1(`INSERT INTO tenant_notification_settings
+          (tenant_id, enabled, queue_interval_minutes, max_attempts, batch_size, business_days,
+           business_start_minutes, business_end_minutes, digest_time_minutes, retention_days,
+           purge_interval_hours, timezone, digest_item_limit, updated_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          ON CONFLICT (tenant_id) DO UPDATE SET
+            enabled=EXCLUDED.enabled, queue_interval_minutes=EXCLUDED.queue_interval_minutes,
+            max_attempts=EXCLUDED.max_attempts, batch_size=EXCLUDED.batch_size,
+            business_days=EXCLUDED.business_days, business_start_minutes=EXCLUDED.business_start_minutes,
+            business_end_minutes=EXCLUDED.business_end_minutes, digest_time_minutes=EXCLUDED.digest_time_minutes,
+            retention_days=EXCLUDED.retention_days, purge_interval_hours=EXCLUDED.purge_interval_hours,
+            timezone=EXCLUDED.timezone, digest_item_limit=EXCLUDED.digest_item_limit,
+            updated_at=EXCLUDED.updated_at RETURNING *`,
+        [context.tenantId, value.enabled, value.queueIntervalMinutes, value.maxAttempts, value.batchSize,
+          value.businessDays, value.businessStartMinutes, value.businessEndMinutes, value.digestTimeMinutes,
+          value.retentionDays, value.purgeIntervalHours, value.timezone, value.digestItemLimit, updatedAt])
+        if (!row) throw new Error('Falha ao salvar configurações de notificações no adapter PostgreSQL.')
+        return {
+          tenantId: row.tenant_id as string,
+          enabled: Boolean(row.enabled),
+          queueIntervalMinutes: Number(row.queue_interval_minutes),
+          maxAttempts: Number(row.max_attempts),
+          batchSize: Number(row.batch_size),
+          businessDays: row.business_days as string,
+          businessStartMinutes: Number(row.business_start_minutes),
+          businessEndMinutes: Number(row.business_end_minutes),
+          digestTimeMinutes: Number(row.digest_time_minutes),
+          retentionDays: Number(row.retention_days),
+          purgeIntervalHours: Number(row.purge_interval_hours),
+          timezone: row.timezone as string,
+          digestItemLimit: Number(row.digest_item_limit),
+          lastPurgeAt: (row.last_purge_at as string | null) ?? null,
+          lastPurgeRemoved: Number(row.last_purge_removed ?? 0),
+          updatedAt: row.updated_at as string,
+        }
+      },
+      async isEnabled(context): Promise<boolean> {
+        const row = await q1('SELECT enabled FROM tenant_notification_settings WHERE tenant_id = $1', [context.tenantId])
+        return Boolean(row?.enabled)
+      },
+      async saveEmailSettings(context, input): Promise<TenantEmailSettingsRecord> {
+        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
+        const current = await this.getEmailSettings(context)
+        const base = current ?? {
+          tenantId: context.tenantId, provider: null, enabled: false, fromAddress: null, fromName: null, replyTo: null,
+          smtpHost: null, smtpPort: null, smtpSecure: true, smtpUser: null, graphTenantId: null, graphClientId: null,
+          graphSender: null, secretCiphertext: null, secretVersion: null, validationStatus: 'UNVALIDATED' as const,
+          validatedAt: null, lastTestedAt: null, pausedAt: null, pauseReason: null, updatedAt: new Date().toISOString(),
+        }
+        const value = { ...base, ...patch }
+        const row = await q1(`INSERT INTO tenant_email_settings
+          (tenant_id, provider, enabled, from_address, from_name, reply_to, smtp_host, smtp_port, smtp_secure, smtp_user,
+           graph_tenant_id, graph_client_id, graph_sender, secret_ciphertext, secret_version, validation_status,
+           validated_at, last_tested_at, paused_at, pause_reason, updated_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+          ON CONFLICT (tenant_id) DO UPDATE SET
+            provider=EXCLUDED.provider, enabled=EXCLUDED.enabled, from_address=EXCLUDED.from_address,
+            from_name=EXCLUDED.from_name, reply_to=EXCLUDED.reply_to, smtp_host=EXCLUDED.smtp_host,
+            smtp_port=EXCLUDED.smtp_port, smtp_secure=EXCLUDED.smtp_secure, smtp_user=EXCLUDED.smtp_user,
+            graph_tenant_id=EXCLUDED.graph_tenant_id, graph_client_id=EXCLUDED.graph_client_id,
+            graph_sender=EXCLUDED.graph_sender, secret_ciphertext=EXCLUDED.secret_ciphertext,
+            secret_version=EXCLUDED.secret_version, validation_status=EXCLUDED.validation_status,
+            validated_at=EXCLUDED.validated_at, last_tested_at=EXCLUDED.last_tested_at,
+            paused_at=EXCLUDED.paused_at, pause_reason=EXCLUDED.pause_reason, updated_at=EXCLUDED.updated_at
+          RETURNING *`,
+        [context.tenantId, value.provider, value.enabled, value.fromAddress, value.fromName, value.replyTo,
+          value.smtpHost, value.smtpPort, value.smtpSecure, value.smtpUser, value.graphTenantId, value.graphClientId,
+          value.graphSender, value.secretCiphertext, value.secretVersion, value.validationStatus, value.validatedAt,
+          value.lastTestedAt, value.pausedAt, value.pauseReason, new Date().toISOString()])
+        if (!row) throw new Error('Falha ao salvar configuração de e-mail no adapter PostgreSQL.')
+        return {
+          tenantId: row.tenant_id as string, provider: (row.provider as 'SMTP' | 'MICROSOFT_GRAPH' | null) ?? null,
+          enabled: Boolean(row.enabled), fromAddress: (row.from_address as string | null) ?? null,
+          fromName: (row.from_name as string | null) ?? null, replyTo: (row.reply_to as string | null) ?? null,
+          smtpHost: (row.smtp_host as string | null) ?? null, smtpPort: row.smtp_port == null ? null : Number(row.smtp_port),
+          smtpSecure: Boolean(row.smtp_secure), smtpUser: (row.smtp_user as string | null) ?? null,
+          graphTenantId: (row.graph_tenant_id as string | null) ?? null, graphClientId: (row.graph_client_id as string | null) ?? null,
+          graphSender: (row.graph_sender as string | null) ?? null, secretCiphertext: (row.secret_ciphertext as string | null) ?? null,
+          secretVersion: row.secret_version == null ? null : Number(row.secret_version),
+          validationStatus: row.validation_status as 'UNVALIDATED' | 'VALID' | 'INVALID',
+          validatedAt: (row.validated_at as string | null) ?? null, lastTestedAt: (row.last_tested_at as string | null) ?? null,
+          pausedAt: (row.paused_at as string | null) ?? null, pauseReason: (row.pause_reason as string | null) ?? null,
+          updatedAt: row.updated_at as string,
+        }
+      },
+      async getEmailSettings(context): Promise<TenantEmailSettingsRecord | null> {
+        const row = await q1('SELECT * FROM tenant_email_settings WHERE tenant_id = $1', [context.tenantId])
+        if (!row) return null
+        return {
+          tenantId: row.tenant_id as string,
+          provider: (row.provider as 'SMTP' | 'MICROSOFT_GRAPH' | null) ?? null,
+          enabled: Boolean(row.enabled),
+          fromAddress: (row.from_address as string | null) ?? null,
+          fromName: (row.from_name as string | null) ?? null,
+          replyTo: (row.reply_to as string | null) ?? null,
+          smtpHost: (row.smtp_host as string | null) ?? null,
+          smtpPort: row.smtp_port == null ? null : Number(row.smtp_port),
+          smtpSecure: Boolean(row.smtp_secure),
+          smtpUser: (row.smtp_user as string | null) ?? null,
+          graphTenantId: (row.graph_tenant_id as string | null) ?? null,
+          graphClientId: (row.graph_client_id as string | null) ?? null,
+          graphSender: (row.graph_sender as string | null) ?? null,
+          secretCiphertext: (row.secret_ciphertext as string | null) ?? null,
+          secretVersion: row.secret_version == null ? null : Number(row.secret_version),
+          validationStatus: row.validation_status as 'UNVALIDATED' | 'VALID' | 'INVALID',
+          validatedAt: (row.validated_at as string | null) ?? null,
+          lastTestedAt: (row.last_tested_at as string | null) ?? null,
+          pausedAt: (row.paused_at as string | null) ?? null,
+          pauseReason: (row.pause_reason as string | null) ?? null,
+          updatedAt: row.updated_at as string,
+        }
+      },
+    },
+    notificationExpansion: createPostgresNotificationExpansionPort(pool),
+    itemWatches: createPostgresItemWatchPort(pool),
+    notificationCenter: createPostgresNotificationCenterPort(pool),
+    notificationDeliveries: createPostgresNotificationDeliveryPort(pool),
+    notificationDigest: createPostgresNotificationDigestPort(pool),
+    notificationMaintenance: createPostgresNotificationMaintenancePort(pool),
+    notificationIncidents: createPostgresNotificationIncidentPort(pool),
+    userInvitations: createPostgresUserInvitationPort(pool),
+    notificationPreferences: createPostgresNotificationPreferencesPort(pool),
+    notificationProjectFilters: createPostgresNotificationProjectFilterPort(pool),
+    notificationEvents: {
+      async append(context, input): Promise<NotificationEventRecord> {
+        const id = randomUUID()
+        const row = await q1(`INSERT INTO notification_events
+          (id, tenant_id, project_id, event_key, actor_id, actor_kind, item_id, item_title_snapshot,
+           payload_json, occurred_at, idempotency_key)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+          ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING *`,
+        [id, context.tenantId, input.projectId, input.eventKey, input.actorId, input.actorKind,
+          input.itemId, input.itemTitleSnapshot, JSON.stringify(input.payload), input.occurredAt, input.idempotencyKey])
+        const stored = row ?? await q1(
+          'SELECT * FROM notification_events WHERE tenant_id = $1 AND idempotency_key = $2',
+          [context.tenantId, input.idempotencyKey],
+        )
+        if (!stored) throw new Error('Falha ao persistir evento de notificação no PostgreSQL.')
+        return {
+          id: stored.id as string,
+          tenantId: stored.tenant_id as string,
+          projectId: (stored.project_id as string | null) ?? null,
+          eventKey: stored.event_key as string,
+          actorId: (stored.actor_id as string | null) ?? null,
+          actorKind: stored.actor_kind as NotificationEventRecord['actorKind'],
+          itemId: (stored.item_id as string | null) ?? null,
+          itemTitleSnapshot: (stored.item_title_snapshot as string | null) ?? null,
+          payloadJson: stored.payload_json as string,
+          occurredAt: stored.occurred_at as string,
+          idempotencyKey: stored.idempotency_key as string,
+          status: stored.status as NotificationEventRecord['status'],
+          attempts: Number(stored.attempts),
+          lastError: (stored.last_error as string | null) ?? null,
+          expandedAt: (stored.expanded_at as string | null) ?? null,
+          createdAt: stored.created_at as string,
+        }
+      },
+      async listPendingForExpansion(limit): Promise<NotificationEventRecord[]> {
+        const rows = await q(`SELECT * FROM notification_events WHERE status = 'PENDING' ORDER BY occurred_at ASC, id ASC LIMIT $1`, [limit])
+        return rows.map(stored => ({
+          id: stored.id as string,
+          tenantId: stored.tenant_id as string,
+          projectId: (stored.project_id as string | null) ?? null,
+          eventKey: stored.event_key as string,
+          actorId: (stored.actor_id as string | null) ?? null,
+          actorKind: stored.actor_kind as NotificationEventRecord['actorKind'],
+          itemId: (stored.item_id as string | null) ?? null,
+          itemTitleSnapshot: (stored.item_title_snapshot as string | null) ?? null,
+          payloadJson: stored.payload_json as string,
+          occurredAt: stored.occurred_at as string,
+          idempotencyKey: stored.idempotency_key as string,
+          status: stored.status as NotificationEventRecord['status'],
+          attempts: Number(stored.attempts),
+          lastError: (stored.last_error as string | null) ?? null,
+          expandedAt: (stored.expanded_at as string | null) ?? null,
+          createdAt: stored.created_at as string,
+        }))
+      },
+      async markExpanded(context, eventId, expandedAt) {
+        await q(`UPDATE notification_events SET status = 'EXPANDED', expanded_at = $1, last_error = NULL WHERE tenant_id = $2 AND id = $3`,
+          [expandedAt, context.tenantId, eventId])
+      },
+      async markFailed(context, eventId, error) {
+        await q(`UPDATE notification_events SET status = 'FAILED', attempts = attempts + 1, last_error = $1 WHERE tenant_id = $2 AND id = $3`,
+          [error, context.tenantId, eventId])
+      },
+    },
     apiKeys: {
       async findByHash(keyHash: string): Promise<ApiKeyRecord | null> {
         const row = await q1('SELECT * FROM api_keys WHERE key_hash = $1', [keyHash])

@@ -1096,3 +1096,34 @@ async function resolveChecklistStep(api: ApiCall, projectId: string, itemId: str
   if (positioned.length !== 1) throw new Error(positioned.length ? `CHECKLIST_ITEM_AMBIGUOUS: use checklistItemId ou position; candidatos: ${positioned.map(step => step.id).join(', ')}` : `CHECKLIST_ITEM_NOT_FOUND: ${text === undefined ? `position "${position}"` : `text "${text}"`} não existe em checklistName "${checklistName}"; liste os passos`)
   return { checklistId: checklistsByName[0]!.id, itemId: positioned[0]!.id }
 }
+
+export type MyNotificationQuery = { unread?: boolean | null; projectId?: string | null; from?: string | null; to?: string | null; limit?: number | null; cursor?: string | null }
+
+export async function toolListMyNotifications(api: ApiCall, args: MyNotificationQuery = {}): Promise<unknown> {
+  const params = new URLSearchParams()
+  if (args.unread) params.set('unread', 'true')
+  if (args.projectId) params.set('projectId', args.projectId)
+  if (args.limit) params.set('limit', String(args.limit))
+  if (args.cursor) params.set('cursor', args.cursor)
+  const query = params.toString()
+  return api(`/notifications${query ? `?${query}` : ''}`)
+}
+
+export async function toolGetMyNotification(api: ApiCall, args: { notificationId: string }): Promise<unknown> {
+  return api(`/notifications/${encodeURIComponent(args.notificationId)}`)
+}
+
+export async function toolGetMyNotificationPreferences(api: ApiCall): Promise<unknown> {
+  return api('/notifications/preferences')
+}
+
+export type NotificationPreferenceItem = { eventKey: string; enabled: boolean; emailEnabled: boolean; emailTiming: 'IMMEDIATE' | 'DIGEST' | 'BOTH' }
+export type NotificationPreferenceChange = { items: NotificationPreferenceItem[]; timezone?: string | null }
+
+export async function toolPreviewMyNotificationPreferences(api: ApiCall, args: NotificationPreferenceChange): Promise<unknown> {
+  return api('/notifications/preferences/preview', 'POST', args)
+}
+
+export async function toolUpdateMyNotificationPreferences(api: ApiCall, args: NotificationPreferenceChange & { token: string }): Promise<unknown> {
+  return api('/notifications/preferences/apply', 'POST', args)
+}

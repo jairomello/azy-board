@@ -269,15 +269,72 @@ export const exportRequestSchema = z.object({
   }
 })
 
-export const createUserSchema = z.object({ email: z.string().trim().email().max(320).optional(), name: z.string().trim().min(1).max(200).optional(), password: z.string().max(200).optional(), globalGroup: z.enum(['TEAM_MEMBER', 'MANAGER', 'ADMIN', 'ROOT']).optional() }).strict().superRefine((value, ctx) => {
+export const createUserSchema = z.object({ email: z.string().trim().email().max(320).optional(), name: z.string().trim().min(1).max(200).optional(), password: z.string().max(200).optional(), sendInvite: z.boolean().optional(), globalGroup: z.enum(['TEAM_MEMBER', 'MANAGER', 'ADMIN', 'ROOT']).optional() }).strict().superRefine((value, ctx) => {
   if (value.password === undefined || value.password === '') return
   const issues = passwordPolicyIssues(value.password, value.email)
   if (issues.length > 0) ctx.addIssue({ code: 'custom', path: ['password'], message: issues.join('; ') })
 })
+
+export const notificationCatalogUpdateSchema = z.object({
+  items: z.array(z.object({
+    eventKey: z.string().trim().min(1).max(120),
+    enabled: z.boolean(),
+    mandatory: z.boolean(),
+  }).strict()).min(1).max(200),
+}).strict()
+
+export const notificationSettingsUpdateSchema = z.object({
+  queueIntervalMinutes: z.number().int().optional(),
+  maxAttempts: z.number().int().optional(),
+  batchSize: z.number().int().optional(),
+  businessDays: z.string().trim().max(40).optional(),
+  businessStartMinutes: z.number().int().optional(),
+  businessEndMinutes: z.number().int().optional(),
+  digestTimeMinutes: z.number().int().optional(),
+  retentionDays: z.number().int().optional(),
+  purgeIntervalHours: z.number().int().optional(),
+  timezone: z.string().trim().max(80).optional(),
+  digestItemLimit: z.number().int().optional(),
+}).strict()
+
+export const invitationAcceptSchema = z.object({ password: z.string().max(200).optional(), confirmPassword: z.string().max(200).optional() }).strict()
 export const groupSchema = z.object({ globalGroup: z.enum(['TEAM_MEMBER', 'MANAGER', 'ADMIN', 'ROOT']) }).strict()
 export const preferencesSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), theme: z.enum(['light', 'dark']).optional(), lightShellTheme: z.enum(LIGHT_SHELL_THEMES).optional(), language: z.enum(['pt-BR', 'en', 'es']).optional(), autoThemeByTime: z.boolean().optional() }).strict()
 
 // change concluidas-recentes — preferências do Board do próprio usuário no projeto.
+export const notificationFeatureToggleSchema = z.object({ enabled: z.boolean() }).strict()
+
+export const emailSettingsSchema = z.object({
+  provider: z.enum(['SMTP', 'MICROSOFT_GRAPH']),
+  fromAddress: z.string().trim().email().max(320),
+  fromName: z.string().trim().max(200).optional(),
+  replyTo: z.string().trim().email().max(320).optional(),
+  smtpHost: z.string().trim().max(255).optional(),
+  smtpPort: z.number().int().min(1).max(65535).optional(),
+  smtpSecure: z.boolean().optional(),
+  smtpUser: z.string().trim().max(320).optional(),
+  graphTenantId: z.string().trim().max(255).optional(),
+  graphClientId: z.string().trim().max(255).optional(),
+  graphSender: z.string().trim().email().max(320).optional(),
+  secret: z.string().min(1).max(5000).optional(),
+}).strict()
+
+export const emailTestSendSchema = z.object({ to: z.string().trim().email().max(320) }).strict()
+
+export const notificationPreferencesUpdateSchema = z.object({
+  items: z.array(z.object({
+    eventKey: z.string().trim().min(1).max(120),
+    enabled: z.boolean(),
+    emailEnabled: z.boolean(),
+    emailTiming: z.enum(['IMMEDIATE', 'DIGEST', 'BOTH']),
+  })).max(200).optional(),
+  timezone: z.string().trim().min(1).max(80).optional(),
+}).strict()
+
+export const notificationProjectFilterSchema = z.object({ enabled: z.boolean() }).strict()
+
+export const notificationPreferenceApplySchema = notificationPreferencesUpdateSchema.extend({ token: z.string().trim().min(10).max(4096) })
+
 export const boardPreferencesSchema = z.object({
   doneColumnView: z.object({ order: z.enum(DONE_COLUMN_ORDERS as [DoneColumnOrder, ...DoneColumnOrder[]]), period: z.enum(DONE_COLUMN_PERIODS as [DoneColumnPeriod, ...DoneColumnPeriod[]]) }).strict(),
 }).strict()

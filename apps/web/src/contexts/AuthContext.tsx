@@ -9,6 +9,10 @@ import { applyTheme, getEffectiveTheme, persistAutoThemeByTime, readAutoThemeByT
 import type { GlobalGroup } from '@azy-board/domain'
 import { DEFAULT_LIGHT_SHELL_THEME, isLightShellTheme, type Language, type LightShellTheme, type Theme } from '@azy-board/ui-contracts'
 
+export interface AuthFeatures {
+  notifications: boolean
+}
+
 export interface User {
   id: string
   email: string
@@ -33,6 +37,7 @@ function normalizeUser(user: User): User {
 
 interface AuthContextValue {
   user: User | null
+  features: AuthFeatures
   loading: boolean
   login: (email: string, password: string, remember?: boolean) => Promise<void>
   logout: () => Promise<void>
@@ -48,6 +53,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
+  const [features, setFeatures] = useState<AuthFeatures>({ notifications: false })
   const [loading, setLoading] = useState(true)
   const [showHiddenProjects, setShowHiddenProjectsState] = useState(lerMostrarProjetosOcultos)
 
@@ -104,9 +110,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Verificar sessão existente ao carregar
-    api.get<{ user: User }>('/auth/me')
+    api.get<{ user: User; features?: AuthFeatures }>('/auth/me')
       .then(async data => {
         const normalized = normalizeUser(data.user)
+        setFeatures({ notifications: data.features?.notifications === true })
         // PB2 — o idioma salvo no servidor pode ainda não estar baixado: a tela
         // de carregamento segue até ele chegar (no máximo LANGUAGE_WAIT_MS), para
         // não abrir em português e trocar logo depois.
@@ -118,13 +125,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   async function login(email: string, password: string, remember = false) {
-    const data = await api.post<{ user: User }>('/auth/login', { email, password, remember })
+    const data = await api.post<{ user: User; features?: AuthFeatures }>('/auth/login', { email, password, remember })
     // Card T31: lembrar o e-mail só quando o usuário pede o dispositivo lembrado.
     if (remember) gravarEmailLembrado(email)
     else limparEmailLembrado()
     const normalized = normalizeUser(data.user)
     // Todo login começa sem mostrar projetos ocultos.
     resetarProjetosOcultos()
+    setFeatures({ notifications: data.features?.notifications === true })
     setUser(normalized)
     // PB2 — o login não espera o idioma da conta: se o chunk dele vier de um
     // deploy anterior, a recuperação de build obsoleto recarrega a página, e isso
@@ -138,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Descarta rascunhos de descrição do usuário para não deixar texto de trabalho no navegador.
     clearAllItemDrafts()
     setUser(null)
+    setFeatures({ notifications: false })
     // Isolamento entre identidades: descarta o cache da conta anterior.
     queryClient.clear()
   }
@@ -176,10 +185,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, updatePreferences, updateName, updateAvatar, removeAvatar, showHiddenProjects, setShowHiddenProjects }}>
+    <AuthContext.Provider value={{
+      features, user, loading, login, logout, updatePreferences, updateName, updateAvatar, removeAvatar, showHiddenProjects, setShowHiddenProjects }}>
       {children}
     </AuthContext.Provider>
   )
+}
+
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext)
 }
 
 export function useAuth() {

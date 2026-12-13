@@ -1,0 +1,319 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Arquitetura do módulo de notificações",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1240,
+      720
+    ]
+  },
+  "components": [
+    {
+      "id": "flag",
+      "type": "security",
+      "label": "Feature flag por tenant",
+      "sublabel": "default desligado",
+      "pos": [
+        40,
+        120
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Azy Board Web",
+      "sublabel": "sino, conta, admin",
+      "pos": [
+        40,
+        300
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "help",
+      "type": "frontend",
+      "label": "Central de ajuda",
+      "sublabel": "módulo condicionado",
+      "pos": [
+        40,
+        480
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "API REST",
+      "sublabel": "RBAC + gate do flag",
+      "pos": [
+        250,
+        300
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "capture",
+      "type": "backend",
+      "label": "Captura transacional",
+      "sublabel": "evento + idempotência",
+      "pos": [
+        460,
+        300
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Notificações e prefs",
+      "sublabel": "tenant_id + retenção",
+      "pos": [
+        670,
+        180
+      ],
+      "size": [
+        160,
+        64
+      ]
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "Fila de entregas",
+      "sublabel": "lease + retry",
+      "pos": [
+        670,
+        340
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "admin",
+      "type": "backend",
+      "label": "Admin e convites",
+      "sublabel": "catálogo, e-mail, incidentes",
+      "pos": [
+        460,
+        120
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "Azy Agent + MCP",
+      "sublabel": "tools do usuário",
+      "pos": [
+        880,
+        182
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "dispatcher",
+      "type": "backend",
+      "label": "Dispatcher",
+      "sublabel": "5 min + boletim + expurgo",
+      "pos": [
+        880,
+        340
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "providers",
+      "type": "external",
+      "label": "SMTP / Microsoft Graph",
+      "sublabel": "provedor ativo do tenant",
+      "pos": [
+        1090,
+        340
+      ],
+      "size": [
+        140,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Backend do tenant",
+      "wraps": [
+        "flag",
+        "api",
+        "capture",
+        "store",
+        "queue",
+        "admin",
+        "agent",
+        "dispatcher"
+      ],
+      "pad": 28
+    }
+  ],
+  "connections": [
+    {
+      "id": "web-api",
+      "from": "web",
+      "to": "api",
+      "label": "HTTPS",
+      "variant": "emphasis",
+      "labelAt": [
+        220,
+        352
+      ]
+    },
+    {
+      "id": "api-capture",
+      "from": "api",
+      "to": "capture",
+      "label": "mutação + evento",
+      "labelAt": [
+        430,
+        292
+      ]
+    },
+    {
+      "id": "capture-queue",
+      "from": "capture",
+      "to": "queue",
+      "label": "entrega"
+    },
+    {
+      "id": "queue-dispatcher",
+      "from": "queue",
+      "to": "dispatcher",
+      "label": "claim 5 min"
+    },
+    {
+      "id": "dispatcher-providers",
+      "from": "dispatcher",
+      "to": "providers",
+      "label": "SMTP/Graph"
+    },
+    {
+      "id": "capture-store",
+      "from": "capture",
+      "to": "store",
+      "label": "snapshot",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        750,
+        272
+      ]
+    },
+    {
+      "id": "admin-store",
+      "from": "admin",
+      "to": "store",
+      "label": "catálogo/config",
+      "labelAt": [
+        645,
+        116
+      ]
+    },
+    {
+      "id": "agent-store",
+      "from": "agent",
+      "to": "store",
+      "label": "leitura/prefs",
+      "labelAt": [
+        855,
+        254
+      ]
+    },
+    {
+      "id": "flag-api",
+      "from": "flag",
+      "to": "api",
+      "label": "gate",
+      "variant": "dashed",
+      "labelAt": [
+        200,
+        245
+      ]
+    },
+    {
+      "id": "flag-web",
+      "from": "flag",
+      "to": "web",
+      "label": "oculta UI",
+      "variant": "dashed",
+      "labelAt": [
+        178,
+        242
+      ]
+    },
+    {
+      "id": "web-help",
+      "from": "web",
+      "to": "help",
+      "label": "manual",
+      "labelAt": [
+        160,
+        420
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Flag e ausência limpa",
+      "items": [
+        "Default desligado por tenant, escolhido no setup",
+        "Sem sino, rotas, workers, MCP, convites ou ajuda quando off",
+        "Ativação posterior em Admin > Recursos"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Entrega",
+      "items": [
+        "Rodadas de 5 min dentro da janela comercial",
+        "Lease, retry, backoff e dead-letter",
+        "Boletim diário, retenção e expurgo"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Segurança",
+      "items": [
+        "tenant_id e destinatário em toda leitura",
+        "Agente/MCP restritos ao próprio usuário",
+        "Prévia + token de confirmação para escrita"
+      ]
+    }
+  ]
+}

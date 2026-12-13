@@ -5,6 +5,7 @@ import { isGlobalGroup, verifyJwt, signJwt, SESSION_COOKIE, sessionCookieOptions
 import { hasGlobalGroup, isValidApiKeyPermissionScope, parseApiKeyScope } from '../services/authorization'
 import { persistence } from '../persistence/runtime'
 import { authorizeProjectRole } from '../services/projectAuthorization'
+import { isNotificationsEnabled } from '../services/notificationFlag'
 import type { RequestContext } from '@azy-board/api-contracts'
 import type { GlobalGroup, MemberRole } from '@azy-board/domain'
 
@@ -117,6 +118,7 @@ export async function authMiddleware(c: Context<HonoEnv>, next: Next) {
     c.set('apiKeyName', principal.clientName)
     c.set('apiKeyProjectScope', projectScope)
     c.set('apiKeyPermissionScope', principal.permissionScope)
+    c.set('notificationsEnabled', await isNotificationsEnabled(principal.ctx.tenantId))
     await next()
     return
   }
@@ -171,6 +173,7 @@ export async function authMiddleware(c: Context<HonoEnv>, next: Next) {
 
   // Injeta contexto na requisição para uso nos handlers
   c.set('ctx', ctx)
+  c.set('notificationsEnabled', await isNotificationsEnabled(ctx.tenantId))
   await next()
 }
 

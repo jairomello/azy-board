@@ -86,6 +86,29 @@ import type {
   StorageCleanupJobRecord,
   StoredAvatarRecord,
   TenantAttachmentSettingsRecord,
+  CreatedNotificationRecord,
+  NewNotificationDeliveryRecord,
+  NotificationDeliveryRecord,
+  NotificationDeliveryStats,
+  NotificationDeliveryWithContent,
+  UserInvitationRecord,
+  NotificationIncidentKind,
+  NotificationIncidentRecord,
+  NotificationIncidentRecipient,
+  UserInvitationStatus,
+  UserInvitationWithUser,
+  DigestUserRecord,
+  NewNotificationRecord,
+  NotificationListQuery,
+  NotificationPage,
+  NotificationRecord,
+  NotificationCatalogOverrideRow,
+  NotificationEventInput,
+  NotificationEventRecord,
+  NotificationItemSnapshot,
+  NotificationPreferenceRow,
+  TenantEmailSettingsRecord,
+  TenantNotificationSettingsRecord,
   TagRecord,
   TenantRecord,
   UserCredentialRecord,
@@ -828,10 +851,162 @@ export interface OAuthPort {
   deleteToken(tokenHash: string): Promise<void>
 }
 
+export interface NotificationEventPort {
+  /** Grava o evento na transação atual; idempotente por (tenant, idempotency_key). */
+  append(context: PersistenceContext, input: NotificationEventInput): Promise<NotificationEventRecord>
+  listPendingForExpansion(limit: number): Promise<NotificationEventRecord[]>
+  markExpanded(context: PersistenceContext, eventId: string, expandedAt: string): Promise<void>
+  markFailed(context: PersistenceContext, eventId: string, error: string): Promise<void>
+}
+
+export interface UserInvitationPort {
+  create(context: PersistenceContext, input: { userId: string; email: string; tokenHash: string; expiresAt: string; createdBy: string | null; nowIso: string }): Promise<UserInvitationRecord>
+  findByTokenHash(tokenHash: string): Promise<UserInvitationWithUser | null>
+  findPendingForUser(context: PersistenceContext, userId: string): Promise<UserInvitationRecord | null>
+  latestForUsers(context: PersistenceContext, userIds: string[]): Promise<Map<string, UserInvitationRecord>>
+  updateToken(context: PersistenceContext, invitationId: string, tokenHash: string, updatedAt: string): Promise<void>
+  markSent(context: PersistenceContext, invitationId: string, sentAt: string): Promise<void>
+  markFailed(context: PersistenceContext, invitationId: string, error: string, attempts: number, nextAttemptAt: string, updatedAt: string): Promise<void>
+  revoke(context: PersistenceContext, invitationId: string, revokedAt: string): Promise<boolean>
+  accept(context: PersistenceContext, invitationId: string, acceptedAt: string, passwordHash: string | null): Promise<boolean>
+  acceptByEmail(tenantId: string, email: string, acceptedAt: string): Promise<boolean>
+  listDueForEmail(nowIso: string, limit: number): Promise<UserInvitationWithUser[]>
+}
+
+export interface NotificationDigestPort {
+  listDigestUsers(tenantId: string): Promise<DigestUserRecord[]>
+  listDigestNotifications(tenantId: string, userId: string, sinceIso: string, nowIso: string): Promise<Array<{ id: string; title: string; body: string; projectId: string | null; itemId: string | null; linkUrl: string | null; createdAt: string; projectArchived: boolean | null }>>
+  lastDigestAt(tenantId: string, userId: string): Promise<string | null>
+  claimRun(tenantId: string, userId: string, localDate: string, nowIso: string): Promise<string | null>
+  markRunSent(tenantId: string, runId: string, itemCount: number, sentAt: string): Promise<void>
+  markRunEmpty(tenantId: string, runId: string, sentAt: string): Promise<void>
+  markRunFailed(tenantId: string, runId: string, error: string, updatedAt: string): Promise<void>
+}
+
+export interface NotificationDeliveryPort {
+  listDue(nowIso: string, limit: number): Promise<NotificationDeliveryWithContent[]>
+  claim(tenantId: string, deliveryId: string, workerId: string, leaseExpiresAt: string, nowIso: string): Promise<boolean>
+  markSent(tenantId: string, deliveryId: string, workerId: string, sentAt: string): Promise<boolean>
+  markRetry(tenantId: string, deliveryId: string, workerId: string, attempts: number, errorCode: string, nextAttemptAt: string, updatedAt: string): Promise<boolean>
+  markDeadLetter(tenantId: string, deliveryId: string, workerId: string, attempts: number, errorCode: string, updatedAt: string): Promise<boolean>
+  markSuppressed(tenantId: string, deliveryId: string, workerId: string, errorCode: string, updatedAt: string): Promise<boolean>
+  suppressPendingForProject(tenantId: string, projectId: string, errorCode: string, updatedAt: string): Promise<number>
+  markPaused(tenantId: string, deliveryId: string, workerId: string, errorCode: string, updatedAt: string): Promise<boolean>
+  listDeadLetters(tenantId: string, limit: number): Promise<NotificationDeliveryWithContent[]>
+  requeueDeadLetter(tenantId: string, deliveryId: string, nextAttemptAt: string): Promise<boolean>
+  stats(tenantId: string, nowIso: string): Promise<NotificationDeliveryStats>
+}
+
+export interface NotificationProjectFilterItem {
+  projectId: string
+  name: string
+  enabled: boolean
+}
+
+export interface NotificationProjectFilterPageResult {
+  items: NotificationProjectFilterItem[]
+  total: number
+}
+
+export interface NotificationProjectFilterPort {
+  listEligibleProjects(tenantId: string, userId: string, page: { limit: number; offset: number }): Promise<NotificationProjectFilterPageResult>
+  isEligibleProject(tenantId: string, userId: string, projectId: string): Promise<boolean>
+  setExcluded(context: PersistenceContext, projectId: string, excluded: boolean): Promise<void>
+  listExclusions(tenantId: string): Promise<Array<{ userId: string; projectId: string }>>
+}
+
+export interface NotificationPreferencesPort {
+  getUserPreferences(tenantId: string, userId: string): Promise<NotificationPreferenceRow[]>
+  saveUserPreference(tenantId: string, userId: string, eventKey: string, input: { enabled: boolean; emailEnabled: boolean; emailTiming: 'IMMEDIATE' | 'DIGEST' | 'BOTH' }): Promise<void>
+  deleteUserPreferences(tenantId: string, userId: string): Promise<void>
+  getUserTimezone(tenantId: string, userId: string): Promise<string | null>
+  saveUserTimezone(tenantId: string, userId: string, timezone: string): Promise<void>
+}
+
+export interface NotificationCenterPort {
+  list(context: PersistenceContext, query: NotificationListQuery): Promise<NotificationPage>
+  get(context: PersistenceContext, notificationId: string, nowIso: string): Promise<NotificationRecord | null>
+  countUnread(context: PersistenceContext, nowIso: string, retentionCutoff: string): Promise<number>
+  markRead(context: PersistenceContext, notificationId: string, readAt: string): Promise<boolean>
+  markAllRead(context: PersistenceContext, readAt: string, nowIso: string, retentionCutoff: string): Promise<number>
+}
+
+export interface ItemWatchPort {
+  isWatching(tenantId: string, itemId: string, userId: string): Promise<boolean>
+  watch(context: PersistenceContext, projectId: string, itemId: string, userId: string): Promise<void>
+  unwatch(context: PersistenceContext, projectId: string, itemId: string, userId: string): Promise<void>
+}
+
+export interface NotificationCatalogOverrideInput {
+  eventKey: string
+  enabled: boolean
+  mandatory: boolean
+  defaultEnabled: boolean
+  defaultEmailEnabled: boolean
+  defaultEmailTiming: 'IMMEDIATE' | 'DIGEST' | 'BOTH'
+}
+
+export interface NotificationExpansionPort {
+  getItem(tenantId: string, projectId: string, itemId: string): Promise<NotificationItemSnapshot | null>
+  getProjectNotificationState(tenantId: string, projectId: string): Promise<{ isArchived: boolean } | null>
+  listItemWatchers(tenantId: string, itemId: string): Promise<string[]>
+  listProjectRecipients(tenantId: string, projectId: string): Promise<string[]>
+  findUserByEmailInProject(tenantId: string, projectId: string, email: string): Promise<string | null>
+  listUserPreferences(tenantId: string): Promise<NotificationPreferenceRow[]>
+  listCatalogOverrides(tenantId: string): Promise<NotificationCatalogOverrideRow[]>
+  saveCatalogOverrides(context: PersistenceContext, entries: NotificationCatalogOverrideInput[]): Promise<void>
+  getUserEmail(tenantId: string, userId: string): Promise<string | null>
+  listDueItems(tenantId: string, horizonDate: string): Promise<Array<{ id: string; projectId: string; title: string; dueDate: string; assigneeId: string | null }>>
+  createNotifications(inputs: NewNotificationRecord[]): Promise<CreatedNotificationRecord[]>
+  createDeliveries(inputs: NewNotificationDeliveryRecord[]): Promise<void>
+}
+
+export type TenantNotificationSettingsPatch = Partial<Omit<TenantNotificationSettingsRecord, 'tenantId' | 'updatedAt'>>
+
+export interface NotificationSettingsPort {
+  listEnabledTenants(): Promise<Array<{ tenantId: string; timezone: string }>>
+  listConfiguredTenants(): Promise<string[]>
+
+  getTenantSettings(context: PersistenceContext): Promise<TenantNotificationSettingsRecord | null>
+  saveTenantSettings(context: PersistenceContext, input: TenantNotificationSettingsPatch): Promise<TenantNotificationSettingsRecord>
+  isEnabled(context: PersistenceContext): Promise<boolean>
+  getEmailSettings(context: PersistenceContext): Promise<TenantEmailSettingsRecord | null>
+  saveEmailSettings(context: PersistenceContext, input: Partial<Omit<TenantEmailSettingsRecord, 'tenantId' | 'updatedAt'>>): Promise<TenantEmailSettingsRecord>
+}
+
+export interface NotificationIncidentPort {
+  findOpen(tenantId: string, kind: NotificationIncidentKind): Promise<NotificationIncidentRecord | null>
+  create(tenantId: string, kind: NotificationIncidentKind, causeCode: string | null, nowIso: string): Promise<NotificationIncidentRecord>
+  increment(tenantId: string, incidentId: string, causeCode: string | null, nowIso: string): Promise<NotificationIncidentRecord | null>
+  markAlert(tenantId: string, incidentId: string, alertAt: string, cooldownCutoffIso: string): Promise<boolean>
+  resolve(tenantId: string, incidentId: string, resolvedAt: string): Promise<boolean>
+  remove(tenantId: string, incidentId: string): Promise<void>
+  list(tenantId: string, limit: number): Promise<NotificationIncidentRecord[]>
+  listAlertRecipients(tenantId: string): Promise<NotificationIncidentRecipient[]>
+}
+
+export interface NotificationMaintenancePort {
+  purgeNotifications(tenantId: string, cutoffIso: string, limit: number): Promise<number>
+  purgeEvents(tenantId: string, cutoffIso: string, limit: number): Promise<number>
+  purgeDeliveries(tenantId: string, cutoffIso: string, limit: number): Promise<number>
+}
+
 export interface PersistencePorts extends PersistenceTransaction {
   health: HealthPort
   domainEvents: DomainEventPort
   attachmentSettings: TenantAttachmentSettingsPort
+  notifications: NotificationSettingsPort
+  notificationEvents: NotificationEventPort
+  notificationExpansion: NotificationExpansionPort
+  itemWatches: ItemWatchPort
+  notificationCenter: NotificationCenterPort
+  notificationPreferences: NotificationPreferencesPort
+  notificationProjectFilters: NotificationProjectFilterPort
+  notificationDeliveries: NotificationDeliveryPort
+  notificationDigest: NotificationDigestPort
+  notificationMaintenance: NotificationMaintenancePort
+  notificationIncidents: NotificationIncidentPort
+  userInvitations: UserInvitationPort
   tenants: TenantPort
   apiKeys: ApiKeyPort
   loginAttempts: LoginAttemptPort

@@ -8,7 +8,7 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { HonoEnv } from '../types/hono'
 import { authMiddleware } from '../middleware/auth'
-import { findHelpPage, loadHelpContent } from '../services/helpContent'
+import { filterHelpContent, findHelpPage, loadHelpContent } from '../services/helpContent'
 
 export const helpRouter = new Hono<HonoEnv>()
 
@@ -29,14 +29,16 @@ function unavailable(c: Context<HonoEnv>) {
 helpRouter.get('/index', async (c) => {
   const result = await loadHelpContent()
   if (!result.ok) return unavailable(c)
-  const { version, home, modules } = result.content.index
+  const content = filterHelpContent(result.content, c.get('notificationsEnabled') === true)
+  const { version, home, modules } = content.index
   return c.json({ version, home, modules }, 200, PRIVATE_HEADERS)
 })
 
 helpRouter.get('/pages/:slug', async (c) => {
   const result = await loadHelpContent()
   if (!result.ok) return unavailable(c)
-  const page = findHelpPage(result.content, c.req.param('slug'))
+  const content = filterHelpContent(result.content, c.get('notificationsEnabled') === true)
+  const page = findHelpPage(content, c.req.param('slug'))
   if (!page) {
     return c.json({
       error: 'Página de ajuda não encontrada',
@@ -45,7 +47,7 @@ helpRouter.get('/pages/:slug', async (c) => {
     }, 404, PRIVATE_HEADERS)
   }
   return c.json({
-    version: result.content.index.version,
+    version: content.index.version,
     slug: page.slug,
     title: page.title,
     order: page.order,

@@ -288,7 +288,24 @@
       "manager": "Manager",
       "admin": "Admin",
       "root": "Root"
-    }
+    },
+    "inviteToggle": "Send invitation by e-mail",
+    "inviteHint": "The user receives a link to create their own password. The invitation is valid for 7 days.",
+    "inviteCreated": "Invitation sent to {{email}}.",
+    "invitationColumn": "Invitation",
+    "invitationStatus": {
+      "PENDING": "Pending",
+      "SENT": "Sent",
+      "FAILED": "Send failed",
+      "ACCEPTED": "Accepted",
+      "EXPIRED": "Expired",
+      "REVOKED": "Revoked"
+    },
+    "resendInvite": "Resend invitation",
+    "revokeInvite": "Revoke invitation",
+    "inviteResent": "Invitation resent to {{name}}.",
+    "inviteRevoked": "Invitation for {{name}} revoked.",
+    "inviteActionFailed": "Could not complete the invitation action"
   },
   "tree": {
     "collapseNode": "Collapse {{label}}",
@@ -358,5 +375,139 @@
     "error": "Could not load the documentation.",
     "retry": "Try again",
     "empty": "No topics available."
+  },
+  "adminFeatures": {
+    "heading": "Tenant features",
+    "description": "Enable or disable optional modules without changing the installation profile.",
+    "notifications": "Notifications",
+    "notificationsDescription": "Bell, emails, digest, invitations, MCP tools and notification help.",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "activate": "Enable module",
+    "deactivate": "Disable module",
+    "confirmDisable": "Disabling hides the bell, emails, invitations, MCP tools and help. Existing data is preserved. Continue?",
+    "whenDisabled": "Nothing from the module appears in the product while disabled.",
+    "whenEnabled": "The module is available. Configure email to start sending notifications.",
+    "saveFailed": "Could not change the module.",
+    "accessDenied": "Access denied"
+  },
+  "acceptInvite": {
+    "loading": "Validating invitation…",
+    "invalidTitle": "Invalid invitation",
+    "invalidBody": "This invitation expired, was already used or was revoked. Ask the administrator for a new invitation.",
+    "goToLogin": "Go to login",
+    "title": "Welcome, {{name}}",
+    "subtitle": "Confirm your e-mail {{email}} and set a password. The invitation expires on {{date}}.",
+    "oauthBody": "This invitation is accepted through corporate {{provider}} login. Sign in to activate your account.",
+    "oauthAction": "Sign in with corporate account",
+    "password": "New password",
+    "confirmPassword": "Confirm new password",
+    "passwordHint": "At least 8 characters, with an uppercase letter, a number and a symbol.",
+    "passwordInvalid": "The password does not meet the requirements.",
+    "rateLimited": "Too many attempts. Wait a few minutes and try again.",
+    "acceptFailed": "Could not accept the invitation.",
+    "submit": "Create password and sign in",
+    "successTitle": "Invitation accepted",
+    "successBody": "Your account is active. Redirecting to projects…"
+  },
+  "adminNotifications": {
+    "heading": "Notifications",
+    "description": "Tenant catalog, e-mail, parameters, queue and incidents.",
+    "accessDenied": "Access denied",
+    "sections": {
+      "status": "Status",
+      "email": "E-mail account",
+      "settings": "Operation",
+      "catalog": "Event catalog",
+      "incidents": "Incidents",
+      "deadLetters": "Dead letters"
+    },
+    "status": {
+      "module": "Module",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "workers": "Workers",
+      "workersOn": "Running",
+      "workersOff": "Stopped",
+      "email": "E-mail",
+      "emailActive": "Active",
+      "emailInactive": "Incomplete configuration",
+      "queue": "Queue (pending / dead)",
+      "oldest": "Oldest delivery",
+      "lastPurge": "Last purge",
+      "never": "Never",
+      "incidents": "Open incidents",
+      "confirmDisable": "Disabling notifications hides the UI, sending and tools. Continue?",
+      "toggleOk": "Module state updated.",
+      "enable": "Enable",
+      "disable": "Disable"
+    },
+    "email": {
+      "state": "State: {{status}} · Provider: {{provider}} · Validation: {{validation}}",
+      "paused": "Paused: {{reason}}",
+      "provider": "Provider",
+      "fromAddress": "Sender",
+      "fromName": "Display name",
+      "replyTo": "Reply-to",
+      "smtpHost": "SMTP host",
+      "smtpPort": "Port",
+      "smtpUser": "SMTP user",
+      "smtpSecure": "Secure connection",
+      "graphTenant": "Graph tenant",
+      "graphClient": "Client ID",
+      "graphSender": "Sender mailbox",
+      "secret": "Secret",
+      "secretKept": "Kept — enter only to replace",
+      "testTo": "Test recipient",
+      "testSendPlaceholder": "you@example.com",
+      "save": "Save e-mail",
+      "test": "Test connection",
+      "activate": "Activate",
+      "testSend": "Send test",
+      "sent": "Test e-mail sent.",
+      "saveOk": "E-mail configuration saved.",
+      "testOk": "Connection validated.",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "settings": {
+      "queueInterval": "Queue interval (min)",
+      "maxAttempts": "Max attempts",
+      "batchSize": "Batch size",
+      "retentionDays": "Retention (days)",
+      "purgeIntervalHours": "Purge (hours)",
+      "digestItemLimit": "Digest items",
+      "timezone": "Default timezone",
+      "businessDays": "Days (1=Mon … 7=Sun)",
+      "businessStart": "Business start",
+      "businessEnd": "Business end",
+      "digestTime": "Digest time",
+      "save": "Save parameters",
+      "saveOk": "Parameters updated."
+    },
+    "catalog": {
+      "enabled": "Active",
+      "mandatory": "Mandatory",
+      "save": "Save catalog",
+      "saveOk": "Catalog updated."
+    },
+    "incidents": {
+      "open": "Open",
+      "resolved": "Resolved",
+      "openedAt": "Opened at",
+      "lastAlert": "Last alert",
+      "retry": "Reprocess",
+      "retryOk": "Incident reprocessed.",
+      "empty": "No incidents."
+    },
+    "deadLetters": {
+      "retry": "Reprocess",
+      "retryOk": "Delivery returned to the queue.",
+      "empty": "No dead-letter deliveries."
+    },
+    "errors": {
+      "load": "Could not load administration.",
+      "save": "Could not save."
+    }
   }
 }

@@ -75,6 +75,11 @@ type ToolClassification = {
 
 const classifications: Record<string, ToolClassification> = {
   list_projects: { domain: 'projects', scope: 'global', operation: 'read' },
+  list_my_notifications: { domain: 'account', scope: 'global', operation: 'read' },
+  get_my_notification: { domain: 'account', scope: 'global', operation: 'read' },
+  get_my_notification_preferences: { domain: 'account', scope: 'global', operation: 'read' },
+  preview_my_notification_preferences: { domain: 'account', scope: 'global', operation: 'read', risk: 'READ' },
+  update_my_notification_preferences: { domain: 'account', scope: 'global', operation: 'update', risk: 'MEDIUM' },
   get_project: { domain: 'projects', scope: 'project', operation: 'read' },
   create_project: { domain: 'projects', scope: 'global', operation: 'create' },
   create_project_structure: { domain: 'projects', scope: 'global', operation: 'create' },
@@ -403,6 +408,23 @@ function schemaFor(field: string, isRequired: boolean, toolName?: string): Recor
   if (field === 'color') return { ...nullable({ type: 'string' }), description: 'Cor hex no formato #RRGGBB.' }
   if (field === 'code') return { ...nullable({ type: 'string' }), description: 'Código do centro de custo (único por projeto).' }
   if (field === 'limit' && toolName === 'query_planning_gaps') return { ...nullable({ type: 'integer', minimum: 1, maximum: PLANNING_GAP_LIMITS.maxPageSize }), description: `Tamanho da página (padrão ${PLANNING_GAP_LIMITS.defaultPageSize}, máximo ${PLANNING_GAP_LIMITS.maxPageSize}).` }
+  if (field === 'unread') return { type: ['boolean', 'null'], description: 'Filtra apenas não lidas.' }
+  if (field === 'from' || field === 'to') return nullable({ type: 'string', description: 'Data ISO inicial/final do período.' })
+  if (field === 'notificationId') return { type: 'string', description: 'ID da notificação do próprio usuário.' }
+  if (field === 'token') return { type: 'string', description: 'Token de confirmação devolvido pela prévia.' }
+  if (field === 'items' && (toolName === 'preview_my_notification_preferences' || toolName === 'update_my_notification_preferences')) return {
+    type: 'array', minItems: 1, maxItems: 200,
+    items: {
+      type: 'object', additionalProperties: false, required: ['eventKey', 'enabled', 'emailEnabled', 'emailTiming'],
+      properties: {
+        eventKey: { type: 'string' },
+        enabled: { type: 'boolean' },
+        emailEnabled: { type: 'boolean' },
+        emailTiming: { type: 'string', enum: ['IMMEDIATE', 'DIGEST', 'BOTH'] },
+      },
+    },
+  }
+  if (field === 'timezone' && (toolName === 'preview_my_notification_preferences' || toolName === 'update_my_notification_preferences')) return nullable({ type: 'string', description: 'Fuso IANA (ex.: America/Sao_Paulo).' })
   if (field === 'limit' || field === 'points' || field === 'offset') return nullable({ type: 'number' })
   if (field === 'tokensInput' || field === 'tokensOutput') return { ...nullable({ type: 'number' }), description: 'Tokens de IA consumidos (inteiro não negativo); o total é derivado da soma.' }
   if (field === 'status' && toolName === 'move_task') return { type: ['string', 'null'], enum: ['NOT_STARTED', 'PLANNED', 'IN_PROGRESS', 'IN_HOMOLOGATION', 'BLOCKED', 'DONE', 'CANCELLED', null], description: 'Status dentro da coluna de destino (coluna com vários status, modo mapeado). Precisa ser um dos status da coluna; omitir mantém o status atual quando aceito, senão usa o padrão da coluna.' }
@@ -570,6 +592,9 @@ export function applyOptionalFields(inputSchema: ToolDefinition['inputSchema'], 
 
 const friendlyNames: Record<string, string> = {
   update_items: 'Atualizar itens', update_item: 'Atualizar item', batch: 'Cadastrar estrutura', batch_move: 'Mover itens em lote',
+  list_my_notifications: 'Minhas notificações', get_my_notification: 'Detalhe da notificação',
+  get_my_notification_preferences: 'Minhas preferências de notificação',
+  preview_my_notification_preferences: 'Prévia de preferências', update_my_notification_preferences: 'Aplicar preferências',
   list_projects: 'Listar projetos', get_project: 'Consultar projeto', get_board: 'Consultar board', get_tree: 'Consultar hierarquia', list_tasks: 'Listar itens',
   get_screen_overview: 'Resumo do board', get_dashboard_metrics: 'Métricas do Dashboard', query_planning_gaps: 'Consultar lacunas de planejamento',
   prepare_structure_duplication: 'Preparar duplicação', duplicate_structure: 'Duplicar estrutura',
@@ -606,6 +631,11 @@ const toolDescriptions: Record<string, string> = {
   create_checklist: 'Create a named checklist on a board card. itemId is the parent card ID, not a checklist or checklist item ID.',
   list_checklists: 'List checklists and their steps for a board card. itemId is the parent card ID. Returns dueDate, assigneeId and description on steps when the project enables advancedChecklists.',
   batch_move: 'Move up to 500 leaf items to a column in one atomic operation. Requires itemIds and the exact destination column name (or column ID). Prefer this over multiple move_task calls when moving several cards at once. For filter-based bulk moves without explicit IDs, use update_items.',
+  list_my_notifications: 'Lista as notificações do próprio usuário autenticado, com filtros unread, projectId, from, to, limit e cursor. Não aceita identificador de usuário; respeita retenção e acesso ao projeto.',
+  get_my_notification: 'Abre uma notificação do próprio usuário pelo notificationId, com snapshot seguro, motivo e link do card quando disponível.',
+  get_my_notification_preferences: 'Consulta as preferências efetivas do próprio usuário: itens ativos, e-mail, momento, obrigatórios e fuso.',
+  preview_my_notification_preferences: 'Calcula a prévia (diff e efeito) de mudanças nas próprias preferências e devolve um token de confirmação de curta duração. Não altera nada.',
+  update_my_notification_preferences: 'Aplica exatamente a prévia aprovada, com token, itens e timezone idênticos aos da prévia. O token é de uso único e vinculado ao usuário/tenant.',
   list_projects: 'Lista os projetos acessíveis à credencial. Use para descobrir projectId; aceita paginação com limit/cursor.',
   get_project: 'Consulta os dados de um projeto por projectId (ID ou nome exato).',
   get_board: 'Retorna colunas, módulos e itens do board do projeto. As descrições longas vêm resumidas por padrão; includeDetails=true devolve os campos pesados e includeDescriptions=true o texto completo. Em projetos grandes, prefira list_tasks com filtros.',

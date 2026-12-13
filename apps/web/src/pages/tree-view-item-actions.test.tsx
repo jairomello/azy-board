@@ -54,6 +54,7 @@ function installFetchStub() {
 const mockModule = (bunTest as unknown as { mock: { module: (specifier: string, factory: () => unknown) => void } }).mock.module
 mockModule('../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-1' } }),
+  useOptionalAuth: () => null,
 }))
 
 const { TreeViewPage } = await import('./TreeViewPage')

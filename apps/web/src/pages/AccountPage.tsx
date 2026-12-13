@@ -7,13 +7,14 @@ import { McpConnectionsSection } from '../components/McpConnectionsSection'
 import { ProfilePhotoSection } from '../components/ProfilePhotoSection'
 import { PasswordSection } from '../components/PasswordSection'
 import { ShowHiddenProjectsSwitch } from '../components/ShowHiddenProjectsSwitch'
+import { NotificationPreferencesSection } from '../components/NotificationPreferencesSection'
 import { useToast } from '../components/Toast'
 import { AppShell } from '../components/AppShell'
 import { SHELL_THEMES } from '../lib/shellThemes'
 
 export default function AccountPage() {
   const { t } = useTranslation('settings')
-  const { user, updatePreferences } = useAuth()
+  const { user, features, updatePreferences } = useAuth()
   const { toast } = useToast()
   const selectedTheme = user?.lightShellTheme ?? 'petroleum'
 
@@ -167,6 +168,8 @@ export default function AccountPage() {
             </div>
           </div>
         </section>
+
+        {features?.notifications === true && <NotificationPreferencesSection />}
 
         <section className="bg-card border border-border rounded-xl px-5 py-5 mb-5 shadow-sm">
           <div className="flex items-start gap-3 mb-3">

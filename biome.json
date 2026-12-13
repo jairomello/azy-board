@@ -17,6 +17,8 @@
       "!**/*.d.ts",
       "!**/.claude",
       "!**/openspec/changes/archive",
+      "!**/openspec/changes/**/diagrams/**",
+      "!**/openspec/changes/**/mocks/**",
       "!docs/architecture"
     ]
   },

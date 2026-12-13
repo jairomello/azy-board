@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="720" viewBox="0 0 1000 720" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+<defs>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#0F172A" flood-opacity="0.14"/>
+  </filter>
+  <filter id="shadowSoft" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+  <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0F766E"/>
+    <stop offset="1" stop-color="#0B3B36"/>
+  </linearGradient>
+</defs>
+<rect x="0" y="0" width="1000" height="720" fill="#F4F7FA"/>
+<rect x="0" y="0" width="420" height="720" fill="url(#brandGrad)"/>
+<rect x="40" y="40" width="34" height="34" rx="9" fill="#FFFFFF"/>
+<text x="57" y="62" font-size="18" fill="#0F766E" font-weight="800" text-anchor="middle">A</text>
+<text x="86" y="63" font-size="18" fill="#FFFFFF" font-weight="750">Azy Board</text>
+<text x="48" y="210" font-size="30" fill="#FFFFFF" font-weight="750">Colaboração entre</text>
+<text x="48" y="248" font-size="30" fill="#CCFBF1" font-weight="750">pessoas e agentes.</text>
+<text x="48" y="290" font-size="13" fill="#A7F3D0" font-weight="400">Um só lugar para planejar, executar e</text>
+<text x="48" y="310" font-size="13" fill="#A7F3D0" font-weight="400">acompanhar o trabalho do seu time.</text>
+<rect x="48" y="362" width="30" height="30" rx="8" fill="#0F5F59" stroke="#2DD4BF" stroke-width="1"/><text x="63" y="382" font-size="10" fill="#5EEAD4" font-weight="800" text-anchor="middle">01</text><text x="92" y="382" font-size="12" fill="#D1FAE5" font-weight="400">Entre no workspace da sua organização</text>,<rect x="48" y="420" width="30" height="30" rx="8" fill="#0F5F59" stroke="#2DD4BF" stroke-width="1"/><text x="63" y="440" font-size="10" fill="#5EEAD4" font-weight="800" text-anchor="middle">02</text><text x="92" y="440" font-size="12" fill="#D1FAE5" font-weight="400">Crie sua senha com segurança</text>,<rect x="48" y="478" width="30" height="30" rx="8" fill="#0F5F59" stroke="#2DD4BF" stroke-width="1"/><text x="63" y="498" font-size="10" fill="#5EEAD4" font-weight="800" text-anchor="middle">03</text><text x="92" y="498" font-size="12" fill="#D1FAE5" font-weight="400">Comece a colaborar com seu time</text>
+<rect x="48" y="604" width="324" height="64" rx="12" fill="#0B3B36" stroke="#115E59" stroke-width="1"/>
+<text x="68" y="630" font-size="11" fill="#A7F3D0" font-weight="400">“A régua de notificações ficou clara e</text>
+<text x="68" y="648" font-size="11" fill="#A7F3D0" font-weight="400">o boletim diário reduziu muito o ruído.”</text>
+<text x="68" y="664" font-size="9.5" fill="#5EEAD4" font-weight="400">— Maria Silva · Produto</text>
+<rect x="420" y="0" width="580" height="720" fill="#F4F7FA"/>
+<rect x="500" y="54" width="420" height="612" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#shadowSoft)"/>
+<text x="532" y="102" font-size="22" fill="#0F172A" font-weight="800">Aceitar convite</text>
+<text x="532" y="128" font-size="12" fill="#64748B" font-weight="400">Você foi convidado para o workspace NTConsult.</text>
+<text x="532" y="170" font-size="10.5" fill="#475569" font-weight="650">Nome</text>
+<rect x="532" y="180" width="356" height="38" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="548" y="204" font-size="12" fill="#475569" font-weight="400">Ana Costa</text>
+<text x="532" y="240" font-size="10.5" fill="#475569" font-weight="650">E-mail</text>
+<rect x="532" y="250" width="356" height="38" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="548" y="274" font-size="12" fill="#475569" font-weight="400">ana@ntc.com</text>
+<text x="532" y="314" font-size="10.5" fill="#475569" font-weight="650">Crie sua senha</text>
+<rect x="532" y="324" width="356" height="38" rx="8" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.4"/>
+<text x="548" y="348" font-size="12" fill="#0F172A" font-weight="400">••••••••••••</text>
+<text x="870" y="348" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle">👁</text>
+<rect x="532" y="374" width="356" height="38" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<text x="548" y="398" font-size="11.5" fill="#94A3B8" font-weight="400">Repita a senha</text>
+<rect x="532" y="430" width="356" height="86" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<g transform="translate(544 442) scale(1)" fill="none" stroke="#047857" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16.5 9"/></g><text x="574" y="454" font-size="10" fill="#475569" font-weight="400">Pelo menos 8 caracteres</text>
+<g transform="translate(544 462) scale(1)" fill="none" stroke="#047857" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16.5 9"/></g><text x="574" y="474" font-size="10" fill="#475569" font-weight="400">Uma letra maiúscula e um número</text>
+<g transform="translate(544 482) scale(1)" fill="none" stroke="#047857" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16.5 9"/></g><text x="574" y="494" font-size="10" fill="#475569" font-weight="400">Um símbolo especial</text>
+<rect x="532" y="534" width="356" height="42" rx="9" fill="#0F766E"/>
+<text x="710" y="560" font-size="12" fill="#FFFFFF" font-weight="750" text-anchor="middle">Criar senha e entrar</text>
+<line x1="532" y1="594" x2="888" y2="594" stroke="#E2E8F0" stroke-width="1"/>
+<text x="560" y="618" font-size="10" fill="#94A3B8" font-weight="400" text-anchor="middle">ou</text>
+<rect x="532" y="628" width="356" height="38" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<text x="710" y="652" font-size="11.5" fill="#475569" font-weight="650" text-anchor="middle">Continuar com Microsoft</text>
+<text x="532" y="700" font-size="9.5" fill="#94A3B8" font-weight="400">Este convite é válido até 19/12/2026 · Uso único</text>
+<rect x="500" y="634" width="420" height="0" fill="none"/>
+</svg>

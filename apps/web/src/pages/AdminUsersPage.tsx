@@ -11,7 +11,8 @@ import { queryKeys } from '../lib/queryKeys'
 import { useAuth } from '../contexts/AuthContext'
 import type { GlobalGroup } from '@azy-board/domain'
 
-interface ManagedUser { id: string; name: string; email: string; globalGroup: GlobalGroup; avatarUrl: string | null }
+interface ManagedInvitation { status: string; expiresAt: string; createdAt: string }
+interface ManagedUser { id: string; name: string; email: string; globalGroup: GlobalGroup; avatarUrl: string | null; invitation?: ManagedInvitation | null }
 interface ManagedUsersPage { data: ManagedUser[]; page: number; limit: number; total: number; hasMore: boolean }
 const groups: GlobalGroup[] = ['TEAM_MEMBER', 'MANAGER', 'ADMIN', 'ROOT']
 const PAGE_SIZES = [25, 50, 100]
@@ -21,7 +22,7 @@ const ACCEPTED_TYPES = 'image/png,image/jpeg,image/webp,image/gif,image/avif,ima
 
 export default function AdminUsersPage() {
   const { t } = useTranslation()
-  const { user, updateAvatar, removeAvatar } = useAuth()
+  const { user, updateAvatar, removeAvatar, features } = useAuth()
   const queryClient = useQueryClient()
   const key = queryKeys.adminUsers(user?.id)
   // Filtros e paginação no servidor: a lista pode crescer muito e não deve vir inteira.
@@ -44,7 +45,7 @@ export default function AdminUsersPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1
   const to = total === 0 ? 0 : from + users.length - 1
-  const [form, setForm] = useState({ name: '', email: '', password: '', globalGroup: 'TEAM_MEMBER' as GlobalGroup })
+  const [form, setForm] = useState({ name: '', email: '', password: '', sendInvite: false, globalGroup: 'TEAM_MEMBER' as GlobalGroup })
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   // Reset de senha (somente ROOT): confirmação → senha temporária exibida uma vez.
@@ -62,6 +63,7 @@ export default function AdminUsersPage() {
   const photoInputRef = useRef<HTMLInputElement>(null)
   const photoTriggerRef = useRef<HTMLButtonElement | null>(null)
   const canUseRoot = user?.globalGroup === 'ROOT'
+  const invitesEnabled = features?.notifications === true
   const canResetPassword = user?.globalGroup === 'ROOT'
   // Mutações no padrão reconciliado: o cache só muda após o sucesso (invalidação + refetch).
   async function invalidate() { await queryClient.invalidateQueries({ queryKey: key }) }
@@ -74,8 +76,27 @@ export default function AdminUsersPage() {
   }, [search])
   async function create(e: React.FormEvent) {
     e.preventDefault(); setError(''); setMessage('')
-     try { await api.post('/users', form); setForm({ name: '', email: '', password: '', globalGroup: 'TEAM_MEMBER' }); await invalidate(); setMessage(t('adminUsers.userCreated')) }
+    const invite = form.sendInvite && invitesEnabled
+    const email = form.email
+     try {
+      await api.post('/users', invite
+        ? { name: form.name, email: form.email, globalGroup: form.globalGroup, sendInvite: true }
+        : { name: form.name, email: form.email, password: form.password, globalGroup: form.globalGroup })
+      setForm({ name: '', email: '', password: '', sendInvite: false, globalGroup: 'TEAM_MEMBER' })
+      await invalidate()
+      setMessage(invite ? t('adminUsers.inviteCreated', { email }) : t('adminUsers.userCreated'))
+     }
      catch (e) { if (!isAbortError(e)) setError(e instanceof Error ? e.message : t('adminUsers.createFailed')) }
+  }
+  async function resendInvite(item: ManagedUser) {
+    setError(''); setMessage('')
+    try { await api.post(`/users/${item.id}/invitation/resend`, {}); await invalidate(); setMessage(t('adminUsers.inviteResent', { name: item.name })) }
+    catch (e) { if (!isAbortError(e)) setError(e instanceof Error ? e.message : t('adminUsers.inviteActionFailed')) }
+  }
+  async function revokeInvite(item: ManagedUser) {
+    setError(''); setMessage('')
+    try { await api.delete(`/users/${item.id}/invitation`); await invalidate(); setMessage(t('adminUsers.inviteRevoked', { name: item.name })) }
+    catch (e) { if (!isAbortError(e)) setError(e instanceof Error ? e.message : t('adminUsers.inviteActionFailed')) }
   }
   async function changeGroup(id: string, globalGroup: GlobalGroup) {
     setError(''); setMessage('')
@@ -197,7 +218,7 @@ export default function AdminUsersPage() {
   return <AppShell sectionLabel={t('admin')} contextLabel={t('adminUsers.context')} contentClassName="overflow-y-auto"><div className="max-w-5xl mx-auto py-6 sm:py-9 space-y-5">
      <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{t('adminUsers.heading')}</p><h2 className="text-2xl font-bold text-foreground mt-1">{t('users')}</h2><p className="text-sm text-muted-foreground mt-1">{t('adminUsers.description')}</p></div>
      {message && <p role="status" className="rounded-lg bg-emerald-50 text-emerald-700 p-3 text-sm">{message}</p>}{(error || loadError) && <p role="alert" className="rounded-lg bg-red-50 text-red-700 p-3 text-sm">{error || loadError}</p>}
-     <form onSubmit={create} autoComplete="off" className="bg-card border border-border rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"><input required name="new-user-name" autoComplete="off" aria-label={t('adminUsers.name')} placeholder={t('adminUsers.name')} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="rounded-lg border border-input bg-background px-3 py-2 text-sm" /><input required type="email" name="new-user-email" autoComplete="off" aria-label={t('adminUsers.email')} placeholder={t('adminUsers.email')} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="rounded-lg border border-input bg-background px-3 py-2 text-sm" /><input required type="password" name="new-user-password" autoComplete="new-password" aria-label={t('adminUsers.password')} placeholder={t('adminUsers.password')} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="rounded-lg border border-input bg-background px-3 py-2 text-sm" /><div className="flex gap-2"><select aria-label={t('adminUsers.group')} value={form.globalGroup} onChange={e => setForm({ ...form, globalGroup: e.target.value as GlobalGroup })} className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm">{groups.filter(g => canUseRoot || g !== 'ROOT').map(g => <option key={g} value={g}>{groupLabels[g]}</option>)}</select><button className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">{t('adminUsers.register')}</button></div></form>
+     <form onSubmit={create} autoComplete="off" className="bg-card border border-border rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"><input required name="new-user-name" autoComplete="off" aria-label={t('adminUsers.name')} placeholder={t('adminUsers.name')} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="rounded-lg border border-input bg-background px-3 py-2 text-sm" /><input required type="email" name="new-user-email" autoComplete="off" aria-label={t('adminUsers.email')} placeholder={t('adminUsers.email')} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="rounded-lg border border-input bg-background px-3 py-2 text-sm" />{!form.sendInvite && <input required type="password" name="new-user-password" autoComplete="new-password" aria-label={t('adminUsers.password')} placeholder={t('adminUsers.password')} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="rounded-lg border border-input bg-background px-3 py-2 text-sm" />}<div className="flex gap-2"><select aria-label={t('adminUsers.group')} value={form.globalGroup} onChange={e => setForm({ ...form, globalGroup: e.target.value as GlobalGroup })} className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm">{groups.filter(g => canUseRoot || g !== 'ROOT').map(g => <option key={g} value={g}>{groupLabels[g]}</option>)}</select><button className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">{t('adminUsers.register')}</button></div>{invitesEnabled && <label className="sm:col-span-2 lg:col-span-4 flex items-start gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={form.sendInvite} onChange={e => setForm({ ...form, sendInvite: e.target.checked, password: e.target.checked ? '' : form.password })} className="mt-0.5 h-4 w-4 rounded border-input accent-primary" /><span><span className="font-medium text-foreground">{t('adminUsers.inviteToggle')}</span><span className="block text-xs">{t('adminUsers.inviteHint')}</span></span></label>}</form>
      <div className="bg-card border border-border rounded-xl p-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_14rem_12rem] gap-3">
        <input type="search" aria-label={t('adminUsers.searchUsers')} placeholder={t('adminUsers.searchUsers')} value={search} onChange={e => setSearch(e.target.value)} className="rounded-lg border border-input bg-background px-3 py-2 text-sm" />
        <select aria-label={t('adminUsers.filterGroup')} value={groupFilter} onChange={e => { setGroupFilter(e.target.value as '' | GlobalGroup); setPage(1) }} className="rounded-lg border border-input bg-background px-3 py-2 text-sm">
@@ -208,10 +229,10 @@ export default function AdminUsersPage() {
          {PAGE_SIZES.map(size => <option key={size} value={size}>{t('adminUsers.pageSizeOption', { count: size })}</option>)}
        </select>
      </div>
-     <div className="bg-card border border-border rounded-xl overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-border text-left text-muted-foreground"><th className="p-4 w-12"><span className="sr-only">{t('adminUsers.photo')}</span></th><th className="p-4">{t('users')}</th><th className="p-4">{t('adminUsers.email')}</th><th className="p-4">{t('adminUsers.group')}</th>{canResetPassword && <th className="p-4">{t('adminUsers.actions')}</th>}</tr></thead><tbody>
-       {usersQuery.isLoading && <tr><td colSpan={canResetPassword ? 5 : 4} className="p-4 text-muted-foreground">{t('loading')}</td></tr>}
-       {!usersQuery.isLoading && users.length === 0 && <tr><td colSpan={canResetPassword ? 5 : 4} className="p-4 text-muted-foreground">{t('adminUsers.usersEmpty')}</td></tr>}
-       {users.map(item => <tr key={item.id} className="border-b border-border last:border-0"><td className="p-4 pr-0 w-12"><button type="button" onClick={event => openPhotoDialog(item, event.currentTarget)} aria-label={t('adminUsers.photoOf', { name: item.name })} className="inline-flex rounded-full transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"><UserAvatar user={item} size="sm" /></button></td><td className="p-4 font-medium">{item.name}</td><td className="p-4 text-muted-foreground">{item.email}</td><td className="p-4"><select aria-label={t('adminUsers.userGroup', { name: item.name })} disabled={item.id === user?.id} value={item.globalGroup} onChange={e => void changeGroup(item.id, e.target.value as GlobalGroup)} className="rounded-lg border border-input bg-background px-2 py-1">{groups.filter(g => canUseRoot || g !== 'ROOT').map(g => <option key={g} value={g}>{groupLabels[g]}</option>)}</select></td>{canResetPassword && <td className="p-4"><button type="button" onClick={() => { setCopied(false); setResetTarget(item) }} className="rounded-lg border border-input px-3 py-1.5 text-xs font-semibold hover:bg-accent">{t('adminUsers.resetPassword')}</button></td>}</tr>)}
+     <div className="bg-card border border-border rounded-xl overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-border text-left text-muted-foreground"><th className="p-4 w-12"><span className="sr-only">{t('adminUsers.photo')}</span></th><th className="p-4">{t('users')}</th><th className="p-4">{t('adminUsers.email')}</th><th className="p-4">{t('adminUsers.group')}</th>{invitesEnabled && <th className="p-4">{t('adminUsers.invitationColumn')}</th>}{canResetPassword && <th className="p-4">{t('adminUsers.actions')}</th>}</tr></thead><tbody>
+       {usersQuery.isLoading && <tr><td colSpan={4 + (invitesEnabled ? 1 : 0) + (canResetPassword ? 1 : 0)} className="p-4 text-muted-foreground">{t('loading')}</td></tr>}
+       {!usersQuery.isLoading && users.length === 0 && <tr><td colSpan={4 + (invitesEnabled ? 1 : 0) + (canResetPassword ? 1 : 0)} className="p-4 text-muted-foreground">{t('adminUsers.usersEmpty')}</td></tr>}
+       {users.map(item => <tr key={item.id} className="border-b border-border last:border-0"><td className="p-4 pr-0 w-12"><button type="button" onClick={event => openPhotoDialog(item, event.currentTarget)} aria-label={t('adminUsers.photoOf', { name: item.name })} className="inline-flex rounded-full transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"><UserAvatar user={item} size="sm" /></button></td><td className="p-4 font-medium">{item.name}</td><td className="p-4 text-muted-foreground">{item.email}</td><td className="p-4"><select aria-label={t('adminUsers.userGroup', { name: item.name })} disabled={item.id === user?.id} value={item.globalGroup} onChange={e => void changeGroup(item.id, e.target.value as GlobalGroup)} className="rounded-lg border border-input bg-background px-2 py-1">{groups.filter(g => canUseRoot || g !== 'ROOT').map(g => <option key={g} value={g}>{groupLabels[g]}</option>)}</select></td>{invitesEnabled && <td className="p-4 align-top">{item.invitation ? <div className="space-y-1.5"><span className="inline-block rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-semibold">{t(`adminUsers.invitationStatus.${item.invitation.status}`, { defaultValue: item.invitation.status })}</span>{(item.invitation.status === 'PENDING' || item.invitation.status === 'SENT' || item.invitation.status === 'FAILED') && <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void resendInvite(item)} className="rounded-md border border-input px-2 py-1 text-xs font-semibold hover:bg-accent">{t('adminUsers.resendInvite')}</button><button type="button" onClick={() => void revokeInvite(item)} className="rounded-md border border-input px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent">{t('adminUsers.revokeInvite')}</button></div>}</div> : <span className="text-muted-foreground">—</span>}</td>}{canResetPassword && <td className="p-4"><button type="button" onClick={() => { setCopied(false); setResetTarget(item) }} className="rounded-lg border border-input px-3 py-1.5 text-xs font-semibold hover:bg-accent">{t('adminUsers.resetPassword')}</button></td>}</tr>)}
      </tbody></table></div>
      <div className="flex flex-wrap items-center justify-between gap-3">
        <p className="text-sm text-muted-foreground">{t('adminUsers.showing', { from, to, total })}</p>

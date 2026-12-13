@@ -60,6 +60,114 @@ async function createProject(cookie: string, name: string): Promise<string> {
   return (await json<{ id: string }>(response)).id
 }
 
+// change notifications-module: valida ausência limpa e habilitação do módulo.
+async function smokeNotifications(cookie: string, projectId: string) {
+  const features = async () => json<{ notifications: { enabled: boolean } }>(await expectStatus(webUrl, '/api/tenant/features', 200, { cookie }))
+  const help = async () => json<{ modules: Array<{ id: string }> }>(await expectStatus(webUrl, '/api/help/index', 200, { cookie }))
+
+  if ((await features()).notifications.enabled) {
+    await expectStatus(webUrl, '/api/tenant/features/notifications', 200, { method: 'PATCH', cookie, body: { enabled: false } })
+  }
+  await expectStatus(webUrl, '/api/notifications/unread-count', 404, { cookie })
+  await expectStatus(webUrl, '/api/tenant/notifications/status', 404, { cookie })
+  assert(!(await help()).modules.some(module => module.id === '11'), 'ajuda expôs notificações com o flag desligado')
+  const blockedInvite = await call(webUrl, '/api/users', {
+    method: 'POST', cookie,
+    body: { name: 'Convite bloqueado', email: `blocked-${crypto.randomUUID()}@smoke.invalid`, sendInvite: true },
+  })
+  equal(blockedInvite.status, 400, 'convite foi aceito com o flag desligado')
+  console.log('OK notificações ausentes com o flag desligado')
+
+  await expectStatus(webUrl, '/api/tenant/features/notifications', 200, { method: 'PATCH', cookie, body: { enabled: true } })
+  assert((await features()).notifications.enabled, 'flag não ficou ativo após o toggle')
+  await expectStatus(webUrl, '/api/notifications/unread-count', 200, { cookie })
+  await expectStatus(webUrl, '/api/notifications/preferences', 200, { cookie })
+  assert((await help()).modules.some(module => module.id === '11'), 'ajuda não expôs o módulo de notificações')
+
+  const seeded = Bun.spawnSync({
+    cmd: ['bun', 'run', '--cwd', 'apps/api', 'src/scripts/seed-notification-incident.ts'],
+    env: { ...Bun.env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  assert(seeded.exitCode === 0, `seed de incidente falhou: ${seeded.stderr.toString().slice(0, 500)}`)
+  const incidents = await json<{ data: Array<{ status: string; causeCode: string | null }> }>(
+    await expectStatus(webUrl, '/api/tenant/notifications/incidents', 200, { cookie }),
+  )
+  assert(incidents.data.some(item => item.status === 'OPEN'), 'incidente não foi aberto no smoke')
+  const unread = await json<{ data: Array<{ eventKey: string }> }>(
+    await expectStatus(webUrl, '/api/notifications?unread=true&limit=20', 200, { cookie }),
+  )
+  assert(unread.data.some(item => item.eventKey === 'system.incident'), 'alerta de incidente não chegou ao sino')
+
+  const keyResponse = await expectStatus(webUrl, `/api/projects/${projectId}/api-keys`, 201, {
+    method: 'POST', cookie, body: { name: `smoke-mcp-${crypto.randomUUID()}` },
+  })
+  const apiKey = (await json<{ key: string }>(keyResponse)).key
+  assert((await mcpToolNames(apiKey)).includes('list_my_notifications'), 'MCP não expôs as tools de notificação')
+  console.log('OK incidente no sino e tools de notificação no MCP')
+
+  const projectFilters = await json<{ data: Array<{ projectId: string; enabled: boolean }> }>(
+    await expectStatus(webUrl, '/api/notifications/project-filters', 200, { cookie }),
+  )
+  assert(projectFilters.data.some(project => project.projectId === projectId && project.enabled), 'projeto principal não apareceu habilitado no filtro')
+  await expectStatus(webUrl, `/api/notifications/project-filters/${projectId}`, 200, { method: 'PUT', cookie, body: { enabled: false } })
+  const disabledFilter = await json<{ data: Array<{ projectId: string; enabled: boolean }> }>(
+    await expectStatus(webUrl, '/api/notifications/project-filters', 200, { cookie }),
+  )
+  assert(disabledFilter.data.some(project => project.projectId === projectId && !project.enabled), 'filtro não desligou o projeto')
+  await expectStatus(webUrl, `/api/notifications/project-filters/${projectId}`, 200, { method: 'PUT', cookie, body: { enabled: true } })
+  console.log('OK filtro de projetos liga/desliga pelo smoke')
+
+  const archivedProject = await createProject(cookie, `Smoke arquivado ${crypto.randomUUID()}`)
+  await expectStatus(webUrl, `/api/projects/${archivedProject}/archive`, 200, { method: 'POST', cookie })
+  const archivedCheck = Bun.spawnSync({
+    cmd: ['bun', 'run', '--cwd', 'apps/api', 'src/scripts/seed-notification-archived-project.ts'],
+    env: { ...Bun.env, SMOKE_PROJECT_ID: archivedProject },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  assert(archivedCheck.exitCode === 0, `projeto arquivado gerou notificação: ${archivedCheck.stderr.toString().slice(0, 500)}`)
+  console.log('OK projeto arquivado não gera notificação')
+
+  const inviteEmail = `invite-${crypto.randomUUID()}@smoke.invalid`
+  const invited = await expectStatus(webUrl, '/api/users', 201, {
+    method: 'POST', cookie, body: { name: 'Convidado Smoke', email: inviteEmail, sendInvite: true },
+  })
+  const invitation = await json<{ id: string; invitation: { status: string } | null }>(invited)
+  assert(['PENDING', 'SENT', 'FAILED'].includes(invitation.invitation?.status ?? ''), `convite não ficou pendente (status=${invitation.invitation?.status})`)
+  const listed = await json<{ data: Array<{ id: string; invitation?: { status: string } | null }> }>(
+    await expectStatus(webUrl, `/api/users?q=${encodeURIComponent(inviteEmail)}`, 200, { cookie }),
+  )
+  assert(listed.data.some(user => user.id === invitation.id && ['PENDING', 'SENT', 'FAILED'].includes(user.invitation?.status ?? '')), 'listagem não mostrou o convite pendente')
+  await expectStatus(webUrl, `/api/users/${invitation.id}/invitation/resend`, 200, { method: 'POST', cookie, body: {} })
+  await expectStatus(webUrl, `/api/users/${invitation.id}/invitation`, 200, { method: 'DELETE', cookie })
+  console.log('OK notificações ativas: sino, ajuda e convite')
+
+  await expectStatus(webUrl, '/api/tenant/features/notifications', 200, { method: 'PATCH', cookie, body: { enabled: false } })
+  await expectStatus(webUrl, '/api/notifications/unread-count', 404, { cookie })
+  assert(!(await mcpToolNames(apiKey)).includes('list_my_notifications'), 'MCP manteve tools de notificação com o flag desligado')
+  console.log('OK notificações desabilitadas novamente sem resíduo de rota nem tool MCP')
+}
+
+async function mcpToolNames(apiKey: string): Promise<string[]> {
+  const response = await fetch(`${webUrl}/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  assert(response.ok, `MCP tools/list falhou com HTTP ${response.status}`)
+  const text = await response.text()
+  const dataLine = text.split('\n').find(line => line.startsWith('data: '))
+  const payload = JSON.parse(dataLine ? dataLine.slice(6) : text) as { result?: { tools?: Array<{ name: string }> } }
+  return (payload.result?.tools ?? []).map(tool => tool.name)
+}
+
 async function smokeAgent(cookie: string, projectId: string) {
   const created = await expectStatus(webUrl, '/api/assistant/conversations', 201, {
     method: 'POST', cookie, body: { projectId, title: 'Smoke determinístico' },
@@ -192,4 +300,6 @@ console.log('OK arquivamento/restauração de projeto, filtro includeArchived e 
 
 await smokeAgent(adminCookie, projectId)
 console.log('OK jornada do Azy Agent com provider determinístico e worker do perfil')
+
+if (Bun.env.SMOKE_NOTIFICATIONS === '1') await smokeNotifications(adminCookie, projectId)
 console.log(`Smoke de negócio concluído: perfil=${Bun.env.AZYBOARD_INSTALL_PROFILE ?? 'desconhecido'} web=${webUrl} api=${apiUrl}`)

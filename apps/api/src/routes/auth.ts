@@ -13,6 +13,9 @@ import { userPersistenceContext } from '../persistence/context'
 import { resolveAuthConfig } from '../services/authConfig'
 import { publicBaseUrl } from '../services/mcpOAuth'
 import { createOauthState, createPkce, oauthAuthorizeUrl, exchangeAuthorizationCode, base64urlEncode } from '../services/oauth'
+import { isNotificationsEnabled } from '../services/notificationFlag'
+import { markInvitationAcceptedByEmail } from '../services/notifications/invitations'
+import { logger } from '../services/logger'
 
 export const authRouter = new Hono<HonoEnv>()
 
@@ -132,6 +135,7 @@ authRouter.post('/login', async (c) => {
       autoThemeByTime: user.autoThemeByTime,
       globalGroup: user.globalGroup,
     },
+    features: { notifications: await isNotificationsEnabled(user.tenantId) },
   })
 })
 
@@ -206,6 +210,17 @@ authRouter.get('/oauth/:provider/callback', async (c) => {
   }
   await recordLoginAttempt('oauth', emailCanonical, 'SUCCESS')
 
+  // Convite aceito pelo login corporativo: marca o convite pendente do e-mail.
+  if (await isNotificationsEnabled(user.tenantId)) {
+    try {
+      if (await markInvitationAcceptedByEmail(user.tenantId, user.email)) {
+        logger.info('convite aceito', { tenantId: user.tenantId, targetUserId: user.id, email: user.email, method: 'OAUTH' })
+      }
+    } catch (error) {
+      logger.warn('convite: falha ao marcar aceite via OAuth', { error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   const ttlSeconds = sessionTtlSeconds(false)
   const token = await signJwt({
     sub: user.id, tenantId: user.tenantId, email: user.email, role: 'user', globalGroup: user.globalGroup,
@@ -245,7 +260,7 @@ authRouter.get('/me', authMiddleware, async (c) => {
 
   if (!persisted) return c.json({ error: 'Usuário não encontrado' }, 404)
   const { passwordHash: _passwordHash, ...user } = persisted
-  return c.json({ user })
+  return c.json({ user, features: { notifications: c.get('notificationsEnabled') === true } })
 })
 
 // POST /auth/logout

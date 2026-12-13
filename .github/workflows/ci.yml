@@ -66,6 +66,10 @@ jobs:
         run: bun run test:agent-skill
       - name: Migrations
         run: bun run test:migrations
+      - name: Módulo de notificações (flag, convites, fila, expurgo, incidentes, MCP, ajuda)
+        run: |
+          bun test --isolate apps/api/src/notification-*.test.ts apps/api/src/user-invitations.test.ts apps/api/src/help-notifications.test.ts
+          bun test --isolate apps/web/src/components/notification-bell.test.tsx apps/web/src/components/notification-preferences-section.test.tsx apps/web/src/components/watch-card-button.test.tsx apps/web/src/components/notifications-absence.test.tsx apps/web/src/pages/admin-notifications-page.test.tsx apps/web/src/pages/accept-invite-page.test.tsx apps/web/src/pages/admin-users-invitations.test.tsx
       - name: OpenSpec
         run: bun run openspec:validate
       - name: Integridade da documentação
@@ -97,6 +101,7 @@ jobs:
       SMOKE_ADMIN_PASSWORD: CiSmokePass123!
       SMOKE_SECONDARY_ADMIN_EMAIL: secondary-admin@simple.test
       SMOKE_SECONDARY_ADMIN_PASSWORD: CiOtherPass123!
+      SMOKE_NOTIFICATIONS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -276,6 +281,7 @@ jobs:
       SMOKE_ADMIN_PASSWORD: SenhaForte123!
       SMOKE_SECONDARY_ADMIN_EMAIL: secondary-admin@ci-advanced.test
       SMOKE_SECONDARY_ADMIN_PASSWORD: CiOtherPass123!
+      SMOKE_NOTIFICATIONS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -301,6 +307,8 @@ jobs:
         run: bun test apps/api/src/db/postgres/parity.test.ts
       - name: Jornada HTTP ADVANCED (dois tenants, RBAC)
         run: bun test apps/api/src/advanced-http.test.ts
+      - name: Notificações ADVANCED (flag off/on, convite e claim concorrente)
+        run: bun test apps/api/src/advanced-notifications.test.ts
       - name: OAuth do MCP ADVANCED (registro, consentimento, tokens, MCP de projeto)
         run: bun test apps/api/src/advanced-mcp-oauth.test.ts
       - name: Agente ADVANCED (provider determinístico, tool/aprovação/SSE)

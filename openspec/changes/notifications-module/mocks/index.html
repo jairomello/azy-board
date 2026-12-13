@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Mocks — Módulo de Notificações</title>
+<style>
+  :root { --bg:#F4F7FA; --card:#fff; --border:#E2E8F0; --ink:#0F172A; --muted:#64748B; --primary:#0F766E; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  header { padding:40px 48px 16px; }
+  h1 { margin:0 0 8px; font-size:28px; letter-spacing:-.02em; }
+  p { margin:0; color:var(--muted); font-size:14px; }
+  main { padding:16px 48px 64px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.12em; color:var(--primary); margin:32px 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; text-decoration:none; color:inherit; transition:.15s ease; }
+  .card:hover { transform:translateY(-2px); box-shadow:0 12px 28px rgba(15,23,42,.10); }
+  .thumb { display:block; width:100%; aspect-ratio:16/10; object-fit:cover; object-position:top; background:#EEF2F7; border-bottom:1px solid var(--border); }
+  .meta { padding:14px 16px 16px; }
+  .meta h3 { margin:0 0 6px; font-size:14px; }
+  .meta p { font-size:12px; line-height:1.45; }
+  .tag { display:inline-block; margin-bottom:8px; padding:3px 8px; border-radius:99px; background:#F0FDFA; color:var(--primary); font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+  footer { padding:0 48px 48px; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Módulo de Notificações — mocks</h1>
+  <p>Artefatos de planejamento da change <code>notifications-module</code>. Telas e e-mails em pt-BR, tema claro, com foco em hierarquia, densidade e redação.</p>
+</header>
+<main>
+  <h2>Telas principais</h2>
+  <div class="grid">
+    <a class="card" href="01-bell-popover.svg"><img class="thumb" src="01-bell-popover.svg" alt="Sino e popover"/><div class="meta"><span class="tag">Tela</span><h3>Sino e popover</h3><p>Board com o sino aberto, contador de não lidas, abas e atalho para a lista completa.</p></div></a>
+    <a class="card" href="02-notifications-list.svg"><img class="thumb" src="02-notifications-list.svg" alt="Lista e detalhe"/><div class="meta"><span class="tag">Tela</span><h3>Lista e detalhe</h3><p>Lista completa com filtros, paginação, aviso de retenção e painel de detalhe com snapshot.</p></div></a>
+    <a class="card" href="03-notification-preferences.svg"><img class="thumb" src="03-notification-preferences.svg" alt="Preferências na conta"/><div class="meta"><span class="tag">Tela</span><h3>Preferências na conta</h3><p>Seção dentro de Configurações da conta, com submenu, régua agrupada, obrigatório e resumo.</p></div></a>
+    <a class="card" href="04-assistant-help.svg"><img class="thumb" src="04-assistant-help.svg" alt="Azy Agent"/><div class="meta"><span class="tag">Tela</span><h3>Azy Agent</h3><p>Explicação de uma notificação e proposta de mudança com aprovação explícita.</p></div></a>
+    <a class="card" href="05-admin-notifications.svg"><img class="thumb" src="05-admin-notifications.svg" alt="Administração"/><div class="meta"><span class="tag">Tela</span><h3>Administração</h3><p>Status da fila, incidente persistente, dead-letters, catálogo e parâmetros.</p></div></a>
+    <a class="card" href="06-admin-invite-user.svg"><img class="thumb" src="06-admin-invite-user.svg" alt="Convite de usuário"/><div class="meta"><span class="tag">Tela</span><h3>Convite de usuário</h3><p>Modal de cadastro com a opção de enviar convite e prévia do e-mail.</p></div></a>
+    <a class="card" href="07-invite-accept.svg"><img class="thumb" src="07-invite-accept.svg" alt="Aceite do convite"/><div class="meta"><span class="tag">Tela</span><h3>Aceite do convite</h3><p>Página pública com definição de senha, política e alternativa OAuth.</p></div></a>
+    <a class="card" href="11-help-center-notifications.svg"><img class="thumb" src="11-help-center-notifications.svg" alt="Ajuda: Notificações"/><div class="meta"><span class="tag">Tela</span><h3>Ajuda: Notificações</h3><p>Módulo Notificações na central de ajuda, com preferências na conta e solução de problemas.</p></div></a>
+    <a class="card" href="12-admin-features-flag.svg"><img class="thumb" src="12-admin-features-flag.svg" alt="Flag do módulo"/><div class="meta"><span class="tag">Tela</span><h3>Flag do módulo</h3><p>Controle neutro em Admin > Recursos com o módulo desabilitado e o que muda ao ativar.</p></div></a>
+  </div>
+  <h2>E-mails</h2>
+  <div class="grid">
+    <a class="card" href="08-email-immediate.svg"><img class="thumb" src="08-email-immediate.svg" alt="Notificação imediata"/><div class="meta"><span class="tag">E-mail</span><h3>Notificação imediata</h3><p>Menção com comentário, ator, CTA e explicação de por que recebeu.</p></div></a>
+    <a class="card" href="09-email-digest.svg"><img class="thumb" src="09-email-digest.svg" alt="Boletim diário"/><div class="meta"><span class="tag">E-mail</span><h3>Boletim diário</h3><p>Resumo agrupado por projeto e card, com atalho para o painel.</p></div></a>
+    <a class="card" href="10-email-invite.svg"><img class="thumb" src="10-email-invite.svg" alt="Convite"/><div class="meta"><span class="tag">E-mail</span><h3>Convite</h3><p>Onboarding, validade, passos e orientação para OAuth.</p></div></a>
+  </div>
+  <h2>Arquitetura</h2>
+  <div class="grid">
+    <a class="card" href="../diagrams/notifications-architecture.html">
+      <div style="height:214px;background:linear-gradient(135deg,#0B1220,#0F766E);display:flex;align-items:center;justify-content:center;color:#CCFBF1;font-size:15px;font-weight:700;letter-spacing:.04em">Diagrama interativo</div>
+      <div class="meta"><span class="tag">Arquitetura</span><h3>Módulo de notificações</h3><p>Captura, central, preferências, fila, boletim, convites, incidentes, agente/MCP, flag e ajuda.</p></div>
+    </a>
+  </div>
+</main>
+<footer>Mocks estáticos para validação de UX e redação. Não representam pixel-perfect da implementação final.</footer>
+</body>
+</html>

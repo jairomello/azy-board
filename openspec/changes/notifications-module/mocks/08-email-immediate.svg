@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="940" viewBox="0 0 900 940" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+<defs>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#0F172A" flood-opacity="0.14"/>
+  </filter>
+  <filter id="shadowSoft" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+  <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0F766E"/>
+    <stop offset="1" stop-color="#0B3B36"/>
+  </linearGradient>
+</defs>
+<rect x="0" y="0" width="900" height="940" fill="#E9EEF5"/>
+<text x="100" y="38" font-size="10.5" fill="#64748B" font-weight="650" letter-spacing="0.6">Caixa de entrada</text>
+<rect x="100" y="52" width="700" height="836" rx="16" fill="#FFFFFF" filter="url(#shadowSoft)"/>
+<circle cx="150" cy="100" r="18" fill="#0F766E"/><text x="150" y="106.12" font-size="12.959999999999999" fill="#FFFFFF" font-weight="700" text-anchor="middle">A</text>
+<text x="178" y="96" font-size="12" fill="#0F172A" font-weight="750">Azy Board</text>
+<text x="178" y="112" font-size="10.5" fill="#64748B" font-weight="400">Azy Board &lt;notificacoes@azyboard.com&gt;</text>
+<text x="768" y="96" font-size="10" fill="#94A3B8" font-weight="400" text-anchor="end">agora</text>
+<text x="132" y="158" font-size="21" fill="#0F172A" font-weight="800">Maria mencionou você em AZY-142</text>
+<line x1="132" y1="180" x2="768" y2="180" stroke="#E2E8F0" stroke-width="1"/>
+
+<rect x="132" y="204" width="52" height="20" rx="10" fill="#F0FDFA"/>
+<text x="158" y="218" font-size="8.5" fill="#0F766E" font-weight="800" text-anchor="middle" letter-spacing="0.6">MENÇÃO</text>
+<text x="132" y="256" font-size="25" fill="#0F172A" font-weight="800">Maria mencionou você</text>
+<text x="132" y="286" font-size="15" fill="#475569" font-weight="400">em AZY-142 · Revisar régua de e-mail</text>
+<text x="132" y="326" font-size="12" fill="#475569" font-weight="400">Olá, Jairo. Maria Silva mencionou você em um comentário no card</text>
+<text x="132" y="346" font-size="12" fill="#475569" font-weight="400">“Revisar régua de e-mail” do projeto Azy Board · Produto.</text>
+<rect x="132" y="376" width="636" height="102" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="152" y="404" font-size="12.5" fill="#0F172A" font-weight="600">“Jairo, pode revisar a régua de e-mail antes da demo de</text>
+<text x="152" y="424" font-size="12.5" fill="#0F172A" font-weight="600">amanhã? O boletim parece ótimo, mas quero confirmar os</text>
+<text x="152" y="444" font-size="12.5" fill="#0F172A" font-weight="600">e-mails de menção e de prazo.”</text>
+<circle cx="164" cy="466" r="12" fill="#E2E8F0"/><text x="164" y="470.08" font-size="8.64" fill="#475569" font-weight="700" text-anchor="middle">MS</text>
+<text x="182" y="470" font-size="9.5" fill="#64748B" font-weight="400">Maria Silva · há 2 minutos</text>
+<rect x="132" y="510" width="176" height="42" rx="9" fill="#0F766E"/>
+<text x="220" y="536" font-size="12" fill="#FFFFFF" font-weight="750" text-anchor="middle">Abrir card</text>
+<rect x="320" y="510" width="220" height="42" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<text x="430" y="536" font-size="12" fill="#475569" font-weight="650" text-anchor="middle">Ver no sino</text>
+<rect x="132" y="584" width="636" height="1" fill="#E2E8F0"/>
+<text x="132" y="616" font-size="10.5" fill="#0F172A" font-weight="700">Por que recebi este e-mail?</text>
+<text x="132" y="636" font-size="10.5" fill="#64748B" font-weight="400">Menções estão ativas no sino e com e-mail imediato. Você pode</text>
+<text x="132" y="652" font-size="10.5" fill="#64748B" font-weight="400">desativar o e-mail ou mudar para boletim nas preferências.</text>
+<rect x="132" y="674" width="636" height="56" rx="10" fill="#F0FDFA"/>
+<text x="152" y="698" font-size="10.5" fill="#115E59" font-weight="600">Dica: o boletim diário agrupa atividades de cards seguidos e</text>
+<text x="152" y="714" font-size="10.5" fill="#115E59" font-weight="600">reduz a quantidade de e-mails. Ajuste em um clique.</text>
+
+<line x1="132" y1="730" x2="768" y2="730" stroke="#E2E8F0" stroke-width="1"/>
+<text x="132" y="758" font-size="9.5" fill="#64748B" font-weight="400">Você recebeu este e-mail porque suas preferências de notificação estão ativas.</text>
+<text x="132" y="774" font-size="9.5" fill="#0F766E" font-weight="650">Gerenciar preferências  ·  Central de notificações  ·  Ajuda</text>
+<text x="132" y="798" font-size="9" fill="#94A3B8" font-weight="400">Azy Board · NTConsult · Este é um e-mail transacional.</text>
+<text x="768" y="798" font-size="9" fill="#94A3B8" font-weight="400" text-anchor="end">Powered by Azy Board</text>
+</svg>

@@ -167,7 +167,7 @@ export async function executeAssistantRun(
     // Card T26 — abertura da população fixada do resultado de lacunas.
     openPlanningResult,
     // Documentação do produto: consulta somente leitura resolvida no servidor.
-    readDocs: (_context, name, args) => resolveDocTool(name, args),
+    readDocs: (context, name, args) => resolveDocTool(name, args, { tenantId: context.tenantId }),
     assertAvailable: async () => {
       // [T37] Posse perdida bloqueia novos efeitos antes de qualquer novo dispatch.
       if (fence?.signal.aborted) throw new Error('LEASE_LOST')

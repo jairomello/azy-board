@@ -5,7 +5,9 @@ const write: McpPolicy = { globalGroup: 'TEAM_MEMBER', localRole: 'MEMBER' }
 const admin: McpPolicy = { globalGroup: 'MANAGER', localRole: 'ADMIN' }
 
 export const MCP_TOOL_POLICIES: Readonly<Record<string, McpPolicy>> = {
-  list_projects: { globalGroup: 'TEAM_MEMBER' }, create_project: { globalGroup: 'MANAGER' }, create_project_structure: { globalGroup: 'MANAGER' },
+  list_projects: { globalGroup: 'TEAM_MEMBER' },
+  list_my_notifications: read, get_my_notification: read, get_my_notification_preferences: read,
+  preview_my_notification_preferences: read, update_my_notification_preferences: write, create_project: { globalGroup: 'MANAGER' }, create_project_structure: { globalGroup: 'MANAGER' },
   get_project: read, get_board: read, get_tree: read, get_shadow_markdown: read,
   get_screen_overview: read, get_dashboard_metrics: read, query_planning_gaps: read,
   prepare_structure_duplication: read,

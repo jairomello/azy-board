@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 const mockModule = (bunTest as unknown as { mock: { module: (specifier: string, factory: () => unknown) => void } }).mock.module
 mockModule('../../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', globalGroup: 'ADMIN' } }),
+  useOptionalAuth: () => null,
 }))
 
 const { useMemberCandidates, MEMBER_CANDIDATES_PAGE_SIZE } = await import('./useMemberCandidates')

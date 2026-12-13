@@ -13,6 +13,11 @@ export const OPERATION_ARGS_REQUIRED = ['ref', 'title', 'type'] as const
 
 export const toolFields: Record<string, ToolFields> = {
   list_projects: { fields: ['limit', 'cursor'], required: [] },
+  list_my_notifications: { fields: ['unread', 'projectId', 'from', 'to', 'limit', 'cursor'], required: [] },
+  get_my_notification: { fields: ['notificationId'], required: ['notificationId'] },
+  get_my_notification_preferences: { fields: [], required: [] },
+  preview_my_notification_preferences: { fields: ['items', 'timezone'], required: ['items'] },
+  update_my_notification_preferences: { fields: ['token', 'items', 'timezone'], required: ['token', 'items'] },
   get_project: { fields: ['projectId'], required: ['projectId'] },
   get_board: { fields: ['projectId', 'includeDescriptions', 'includeDetails'], required: ['projectId'] },
   get_tree: { fields: ['projectId', 'onlyLeaves', 'includeDescriptions', 'includeDetails'], required: ['projectId'] },

@@ -288,7 +288,24 @@
       "manager": "Gerente",
       "admin": "Admin",
       "root": "Root"
-    }
+    },
+    "inviteToggle": "Enviar convite por e-mail",
+    "inviteHint": "O usuário recebe um link para criar a própria senha. O convite vale por 7 dias.",
+    "inviteCreated": "Convite enviado para {{email}}.",
+    "invitationColumn": "Convite",
+    "invitationStatus": {
+      "PENDING": "Pendente",
+      "SENT": "Enviado",
+      "FAILED": "Falha no envio",
+      "ACCEPTED": "Aceito",
+      "EXPIRED": "Expirado",
+      "REVOKED": "Revogado"
+    },
+    "resendInvite": "Reenviar convite",
+    "revokeInvite": "Revogar convite",
+    "inviteResent": "Convite reenviado para {{name}}.",
+    "inviteRevoked": "Convite de {{name}} revogado.",
+    "inviteActionFailed": "Não foi possível concluir a ação do convite"
   },
   "tree": {
     "collapseNode": "Recolher {{label}}",
@@ -358,5 +375,139 @@
     "error": "Não foi possível carregar a documentação.",
     "retry": "Tentar novamente",
     "empty": "Nenhum tópico disponível."
+  },
+  "adminFeatures": {
+    "heading": "Recursos do tenant",
+    "description": "Ative ou desative módulos opcionais sem alterar o perfil da instalação.",
+    "notifications": "Notificações",
+    "notificationsDescription": "Sino, e-mails, boletim, convites, tools MCP e ajuda de notificações.",
+    "enabled": "Ativado",
+    "disabled": "Desativado",
+    "activate": "Ativar módulo",
+    "deactivate": "Desativar módulo",
+    "confirmDisable": "Ao desativar, sino, e-mails, convites, tools MCP e ajuda desaparecem. Dados existentes são preservados. Deseja continuar?",
+    "whenDisabled": "Nada do módulo aparece no produto enquanto estiver desativado.",
+    "whenEnabled": "O módulo está disponível. Configure o e-mail para enviar notificações.",
+    "saveFailed": "Não foi possível alterar o módulo.",
+    "accessDenied": "Acesso negado"
+  },
+  "acceptInvite": {
+    "loading": "Validando convite…",
+    "invalidTitle": "Convite inválido",
+    "invalidBody": "Este convite expirou, já foi usado ou foi revogado. Peça um novo convite ao administrador.",
+    "goToLogin": "Ir para o login",
+    "title": "Bem-vindo(a), {{name}}",
+    "subtitle": "Confirme seu e-mail {{email}} e defina uma senha. O convite expira em {{date}}.",
+    "oauthBody": "Este convite é aceito pelo login corporativo com {{provider}}. Entre para ativar sua conta.",
+    "oauthAction": "Entrar com a conta corporativa",
+    "password": "Nova senha",
+    "confirmPassword": "Confirmar nova senha",
+    "passwordHint": "Mínimo de 8 caracteres, com letra maiúscula, número e símbolo.",
+    "passwordInvalid": "A senha não atende aos requisitos.",
+    "rateLimited": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
+    "acceptFailed": "Não foi possível aceitar o convite.",
+    "submit": "Criar senha e entrar",
+    "successTitle": "Convite aceito",
+    "successBody": "Sua conta está ativa. Redirecionando para os projetos…"
+  },
+  "adminNotifications": {
+    "heading": "Notificações",
+    "description": "Catálogo, e-mail, parâmetros, fila e incidentes do tenant.",
+    "accessDenied": "Acesso negado",
+    "sections": {
+      "status": "Status",
+      "email": "Conta de e-mail",
+      "settings": "Operação",
+      "catalog": "Catálogo de eventos",
+      "incidents": "Incidentes",
+      "deadLetters": "Dead-letters"
+    },
+    "status": {
+      "module": "Módulo",
+      "enabled": "Habilitado",
+      "disabled": "Desabilitado",
+      "workers": "Workers",
+      "workersOn": "Ativos",
+      "workersOff": "Parados",
+      "email": "E-mail",
+      "emailActive": "Ativo",
+      "emailInactive": "Configuração incompleta",
+      "queue": "Fila (pendentes / dead)",
+      "oldest": "Entrega mais antiga",
+      "lastPurge": "Último expurgo",
+      "never": "Nunca",
+      "incidents": "Incidentes abertos",
+      "confirmDisable": "Desabilitar notificações oculta interface, envios e tools. Continuar?",
+      "toggleOk": "Estado do módulo atualizado.",
+      "enable": "Habilitar",
+      "disable": "Desabilitar"
+    },
+    "email": {
+      "state": "Estado: {{status}} · Provedor: {{provider}} · Validação: {{validation}}",
+      "paused": "Pausado: {{reason}}",
+      "provider": "Provedor",
+      "fromAddress": "Remetente",
+      "fromName": "Nome de exibição",
+      "replyTo": "Responder para",
+      "smtpHost": "Servidor SMTP",
+      "smtpPort": "Porta",
+      "smtpUser": "Usuário SMTP",
+      "smtpSecure": "Conexão segura",
+      "graphTenant": "Tenant do Graph",
+      "graphClient": "Client ID",
+      "graphSender": "Caixa remetente",
+      "secret": "Segredo",
+      "secretKept": "Mantido — informe apenas para trocar",
+      "testTo": "Destinatário do teste",
+      "testSendPlaceholder": "voce@exemplo.com",
+      "save": "Salvar e-mail",
+      "test": "Testar conexão",
+      "activate": "Ativar",
+      "testSend": "Enviar teste",
+      "sent": "E-mail de teste enviado.",
+      "saveOk": "Configuração de e-mail salva.",
+      "testOk": "Conexão validada.",
+      "yes": "Sim",
+      "no": "Não"
+    },
+    "settings": {
+      "queueInterval": "Intervalo da fila (min)",
+      "maxAttempts": "Tentativas máximas",
+      "batchSize": "Tamanho do lote",
+      "retentionDays": "Retenção (dias)",
+      "purgeIntervalHours": "Expurgo (horas)",
+      "digestItemLimit": "Itens no boletim",
+      "timezone": "Fuso padrão",
+      "businessDays": "Dias (1=seg … 7=dom)",
+      "businessStart": "Início comercial",
+      "businessEnd": "Fim comercial",
+      "digestTime": "Horário do boletim",
+      "save": "Salvar parâmetros",
+      "saveOk": "Parâmetros atualizados."
+    },
+    "catalog": {
+      "enabled": "Ativo",
+      "mandatory": "Obrigatório",
+      "save": "Salvar catálogo",
+      "saveOk": "Catálogo atualizado."
+    },
+    "incidents": {
+      "open": "Aberto",
+      "resolved": "Resolvido",
+      "openedAt": "Aberto em",
+      "lastAlert": "Último alerta",
+      "retry": "Reprocessar",
+      "retryOk": "Incidente reprocessado.",
+      "empty": "Nenhum incidente."
+    },
+    "deadLetters": {
+      "retry": "Reprocessar",
+      "retryOk": "Entrega devolvida à fila.",
+      "empty": "Nenhuma entrega em dead-letter."
+    },
+    "errors": {
+      "load": "Não foi possível carregar a administração.",
+      "save": "Não foi possível salvar."
+    }
   }
 }

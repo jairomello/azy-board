@@ -5,7 +5,9 @@ import type { RequestContext } from '@azy-board/api-contracts'
 import type { GlobalGroup } from '@azy-board/domain'
 import { isLightShellTheme, type Language, type LightShellTheme, type Theme } from '@azy-board/ui-contracts'
 import { authMiddleware, requireGlobalGroup } from '../middleware/auth'
+import { requireNotificationsEnabled } from '../middleware/notificationsGate'
 import { hasGlobalGroup, hashPassword, isGlobalGroup, verifyPassword } from '../services/auth'
+import { createInvitationForUser, revokeInvitationForUser, sendInvitationEmailNow } from '../services/notifications/invitations'
 import { normalizeEmail } from '../utils/email'
 import { changePasswordSchema, createUserSchema, groupSchema, parseJson, preferencesSchema } from '../validation'
 import { avatarStore } from '../services/avatarStore'
@@ -46,13 +48,27 @@ usersRouter.get('/', requireGlobalGroup('ADMIN'), async (c) => {
   // [TENANT] Lista paginada no banco e ordenada por nome (com dobra de acentos).
   const result = await persistence.identity.listUsersPage(userPersistenceContext(ctx), { q, globalGroup, limit, offset })
   const end = offset + result.items.length
+  const invitations = c.get('notificationsEnabled') === true
+    ? await persistence.userInvitations.latestForUsers(userPersistenceContext(ctx), result.items.map(user => user.id))
+    : null
   return c.json({
     data: result.items.map(user => ({
       id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl, globalGroup: user.globalGroup,
+      ...(invitations ? { invitation: invitationSummary(invitations.get(user.id) ?? null) } : {}),
     })),
     page, limit, total: result.total, hasMore: end < result.total,
   })
 })
+
+function invitationSummary(invitation: { status: string; expiresAt: string; createdAt: string; sentAt: string | null } | null) {
+  if (!invitation) return null
+  // Expirado é derivado da data: o registro permanece pendente no banco até um
+  // novo convite ou limpeza, mas a administração mostra o estado real.
+  const status = ['PENDING', 'SENT', 'FAILED'].includes(invitation.status) && invitation.expiresAt <= new Date().toISOString()
+    ? 'EXPIRED'
+    : invitation.status
+  return { status, expiresAt: invitation.expiresAt, createdAt: invitation.createdAt, sentAt: invitation.sentAt }
+}
 
 usersRouter.post('/', requireGlobalGroup('ADMIN'), async (c) => {
   const ctx = c.get('ctx') as RequestContext
@@ -60,7 +76,13 @@ usersRouter.post('/', requireGlobalGroup('ADMIN'), async (c) => {
   if (!parsed.ok) return parsed.response
   const body = parsed.data
   const group = body.globalGroup ?? 'TEAM_MEMBER'
-  if (!body.email?.trim() || !body.name?.trim() || !body.password) return c.json({ error: 'Nome, e-mail e senha são obrigatórios' }, 400)
+  const sendInvite = body.sendInvite === true
+  if (!body.email?.trim() || !body.name?.trim() || (!sendInvite && !body.password)) {
+    return c.json({ error: sendInvite ? 'Nome e e-mail são obrigatórios' : 'Nome, e-mail e senha são obrigatórios' }, 400)
+  }
+  if (sendInvite && c.get('notificationsEnabled') !== true) {
+    return c.json({ error: 'Convites indisponíveis: o módulo de notificações está desabilitado', code: 'NOTIFICATIONS_DISABLED', retryable: false }, 400)
+  }
   const email = normalizeEmail(body.email)
   const name = body.name.trim()
   if (!isGlobalGroup(group)) return c.json({ error: 'Grupo inválido' }, 400)
@@ -70,12 +92,60 @@ usersRouter.post('/', requireGlobalGroup('ADMIN'), async (c) => {
     // Identidade global: o e-mail pertence a um único usuário, em qualquer tenant.
     return c.json({ error: existing.tenantId === ctx.tenantId ? 'E-mail já cadastrado neste tenant' : 'E-mail já cadastrado em outro tenant' }, 409)
   }
-  const created = await persistence.identity.createUser(userPersistenceContext(ctx), {
-    email, name, passwordHash: await hashPassword(body.password), globalGroup: group,
+  const context = userPersistenceContext(ctx)
+  // Convite: o usuário nasce com hash inutilizável (ninguém sabe a senha) e só
+  // passa a ter credencial válida ao aceitar o convite. Sem convite, fluxo antigo.
+  const passwordHash = sendInvite
+    ? await hashPassword(randomBytes(32).toString('base64url'))
+    : await hashPassword(body.password!)
+  const created = await persistence.identity.createUser(context, {
+    email, name, passwordHash, globalGroup: group,
   })
   const { passwordHash: _passwordHash, ...publicCreated } = created
   const publicUser = { id: publicCreated.id, email: publicCreated.email, name: publicCreated.name, avatarUrl: publicCreated.avatarUrl, globalGroup: publicCreated.globalGroup }
-  return c.json(publicUser, 201)
+  if (!sendInvite) return c.json(publicUser, 201)
+
+  const { invitation } = await createInvitationForUser(context, created, ctx.userId)
+  await sendInvitationEmailNow(context, invitation, created)
+  const latest = await persistence.userInvitations.findPendingForUser(context, created.id)
+  logger.info('convite de usuário criado', { actorUserId: ctx.userId, targetUserId: created.id, email })
+  return c.json({ ...publicUser, invitation: invitationSummary(latest ?? invitation) }, 201)
+})
+
+// POST /users/:userId/invitation/resend — invalida o token anterior e reenvia.
+usersRouter.post('/:userId/invitation/resend', requireGlobalGroup('ADMIN'), requireNotificationsEnabled, async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const userId = c.req.param('userId')
+  if (!userId) return c.json({ error: 'Usuário não especificado' }, 400)
+  const context = userPersistenceContext(ctx)
+  const target = await persistence.identity.findUser(context, userId)
+  if (!target) return c.json({ error: 'Usuário não encontrado' }, 404)
+  const latest = (await persistence.userInvitations.latestForUsers(context, [userId])).get(userId)
+  // Usuário já ativo (convite aceito ou sem convite pendente) não recebe novo convite.
+  if (latest?.status === 'ACCEPTED') {
+    return c.json({ error: 'Usuário já está ativo', code: 'USER_ALREADY_ACTIVE', retryable: false }, 409)
+  }
+  if (!latest) {
+    return c.json({ error: 'Usuário não possui convite para reenviar', code: 'INVITATION_NOT_FOUND', retryable: false }, 409)
+  }
+  const { invitation } = await createInvitationForUser(context, target, ctx.userId)
+  await sendInvitationEmailNow(context, invitation, target)
+  const refreshed = await persistence.userInvitations.findPendingForUser(context, userId)
+  logger.info('convite de usuário reenviado', { actorUserId: ctx.userId, targetUserId: userId, email: target.email })
+  return c.json({ ok: true, invitation: invitationSummary(refreshed ?? invitation) })
+})
+
+// DELETE /users/:userId/invitation — revoga o convite pendente.
+usersRouter.delete('/:userId/invitation', requireGlobalGroup('ADMIN'), requireNotificationsEnabled, async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const userId = c.req.param('userId')
+  if (!userId) return c.json({ error: 'Usuário não especificado' }, 400)
+  const target = await persistence.identity.findUser(userPersistenceContext(ctx), userId)
+  if (!target) return c.json({ error: 'Usuário não encontrado' }, 404)
+  const revoked = await revokeInvitationForUser(userPersistenceContext(ctx), userId)
+  if (!revoked) return c.json({ error: 'Convite pendente não encontrado', code: 'NOT_FOUND', retryable: false }, 404)
+  logger.info('convite de usuário revogado', { actorUserId: ctx.userId, targetUserId: userId, email: target.email })
+  return c.json({ ok: true })
 })
 
 usersRouter.patch('/:userId/group', requireGlobalGroup('ADMIN'), async (c) => {

@@ -9,7 +9,8 @@
 //
 // Busca lexical, sem embeddings e sem acesso a fonte externa: a documentação é
 // pequena o bastante para uma varredura por termos normalizados.
-import { findHelpPage, loadHelpContent, searchHelpContent, type HelpSearchHit } from './helpContent'
+import { filterHelpContent, findHelpPage, loadHelpContent, searchHelpContent, type HelpSearchHit } from './helpContent'
+import { isNotificationsEnabled } from './notificationFlag'
 import type { ModelTool } from './openaiProvider'
 
 export const DOC_TOOL_NAMES = ['search_docs', 'read_doc'] as const
@@ -61,20 +62,22 @@ export function getDocToolModels(): ModelTool[] {
 const UNAVAILABLE_MESSAGE = 'A documentação do produto não está disponível nesta instalação.'
 
 /** Resolve a consulta do agente no servidor, sobre o índice da central de ajuda. */
-export async function resolveDocTool(name: string, args: Record<string, unknown>): Promise<DocsResolution> {
+export async function resolveDocTool(name: string, args: Record<string, unknown>, options: { tenantId?: string } = {}): Promise<DocsResolution> {
   const loaded = await loadHelpContent()
   if (!loaded.ok) return { ok: false, code: 'HELP_UNAVAILABLE', message: UNAVAILABLE_MESSAGE }
+  const notificationsEnabled = options.tenantId ? await isNotificationsEnabled(options.tenantId) : false
+  const content = filterHelpContent(loaded.content, notificationsEnabled)
 
   if (name === 'search_docs') {
     const query = typeof args.query === 'string' ? args.query.trim() : ''
     if (!query) return { ok: false, code: 'INVALID_ARGUMENTS', message: 'Informe o que você quer procurar na documentação.' }
-    return { ok: true, tool: 'search_docs', query, results: searchHelpContent(loaded.content, query) }
+    return { ok: true, tool: 'search_docs', query, results: searchHelpContent(content, query) }
   }
 
   if (name === 'read_doc') {
     const slug = typeof args.slug === 'string' ? args.slug.trim() : ''
     if (!slug) return { ok: false, code: 'INVALID_ARGUMENTS', message: 'Informe o slug da página.' }
-    const page = findHelpPage(loaded.content, slug)
+    const page = findHelpPage(content, slug)
     if (!page) {
       return {
         ok: false,

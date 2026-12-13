@@ -1,10 +1,12 @@
 import type { Database } from 'bun:sqlite'
-import type { ItemRecord, MutationContext, StructureDuplicationPlan, StructureDuplicationResult } from '../../persistence/models'
+import type { ItemRecord, MutationContext, PersistenceContext, StructureDuplicationPlan, StructureDuplicationResult } from '../../persistence/models'
 import type { BatchItemCreateOperation, BatchItemCreateResult, BatchItemUpdate, ItemPatch, ItemRelationsMutation, NewItemRecord } from '../../persistence/ports'
+import { extractMentionEmails } from '@azy-board/domain'
 import { generateId } from '../../utils/id'
 import { nextSequenceCode as computeNextSequenceCode, sequencePrefix } from '../../utils/sequenceCode'
 import { fingerprintSource, validateDuplicationDestination, StructureDuplicationError, type SourceChecklistFact, type SourceFacts, type SourceLinkFact } from '../../services/structureDuplication'
 import { runSqliteAtomic } from './atomicTransaction'
+import { appendNotificationEventSync } from './notificationEvents'
 import { assertJournalAvailable, reserveJournal } from './idempotencyJournal'
 import { appendDomainEventSync } from './domainEventOutbox'
 import { DOMAIN_EVENT_TYPES } from '../../persistence/domainEvents'
@@ -71,6 +73,68 @@ function touchAncestorsOnly(database: Database, tenantId: string, projectId: str
   const placeholders = ids.map(() => '?').join(', ')
   database.query(`UPDATE items SET updated_at = ? WHERE tenant_id = ? AND project_id = ? AND id IN (${placeholders})`)
     .run(now, tenantId, projectId, ...ids)
+}
+
+export function captureItemNotification(
+  database: Database,
+  context: PersistenceContext | MutationContext,
+  input: { projectId: string; itemId: string; eventKey: string; title: string | null; payload: Record<string, unknown>; suffix: string },
+): void {
+  const mutation = 'mutation' in context ? context.mutation : null
+  const idempotency = 'idempotency' in context ? context.idempotency : undefined
+  const correlation = idempotency?.key ?? mutation?.correlationId ?? generateId()
+  const title = input.title ?? database.query<{ title: string }, [string, string]>(
+    'SELECT title FROM items WHERE tenant_id = ? AND id = ?',
+  ).get(context.tenantId, input.itemId)?.title ?? null
+  appendNotificationEventSync(database, context.tenantId, {
+    projectId: input.projectId,
+    eventKey: input.eventKey,
+    actorId: context.actorUserId,
+    actorKind: context.actorKind,
+    itemId: input.itemId,
+    itemTitleSnapshot: title,
+    payload: input.payload,
+    occurredAt: new Date().toISOString(),
+    idempotencyKey: `${input.eventKey}:${input.itemId}:${correlation}:${input.suffix}`,
+  })
+}
+
+export function captureProjectNotification(
+  database: Database,
+  context: PersistenceContext | MutationContext,
+  input: { projectId: string; eventKey: string; payload: Record<string, unknown>; suffix: string },
+): void {
+  const mutation = 'mutation' in context ? context.mutation : null
+  const idempotency = 'idempotency' in context ? context.idempotency : undefined
+  const correlation = idempotency?.key ?? mutation?.correlationId ?? generateId()
+  appendNotificationEventSync(database, context.tenantId, {
+    projectId: input.projectId,
+    eventKey: input.eventKey,
+    actorId: context.actorUserId,
+    actorKind: context.actorKind,
+    itemId: null,
+    itemTitleSnapshot: null,
+    payload: input.payload,
+    occurredAt: new Date().toISOString(),
+    idempotencyKey: `${input.eventKey}:${input.projectId}:${correlation}:${input.suffix}`,
+  })
+}
+
+export function captureMentionNotifications(
+  database: Database,
+  context: PersistenceContext | MutationContext,
+  input: { projectId: string; itemId: string; text: string | null | undefined; source: 'log' | 'description' },
+): void {
+  for (const email of extractMentionEmails(input.text)) {
+    captureItemNotification(database, context, {
+      projectId: input.projectId,
+      itemId: input.itemId,
+      eventKey: 'mention.created',
+      title: null,
+      payload: { mentionedEmail: email, source: input.source },
+      suffix: `mention:${email}`,
+    })
+  }
 }
 
 const itemColumns = {
@@ -650,7 +714,15 @@ export function createSqliteItemUnitOfWork(database: Database) {
           correlationId: context.mutation.correlationId ?? null,
           operationId,
         })
-        return toItem(inserted)
+        const created = toItem(inserted)
+        captureMentionNotifications(database, context, { projectId: input.projectId, itemId: id, text: input.description, source: 'description' })
+        if (created.assigneeId && created.assigneeId !== context.actorUserId) {
+          captureItemNotification(database, context, {
+            projectId: input.projectId, itemId: id, eventKey: 'card.assigned',
+            title: created.title, payload: { assigneeId: created.assigneeId }, suffix: 'created',
+          })
+        }
+        return created
       })
     },
 
@@ -742,7 +814,26 @@ export function createSqliteItemUnitOfWork(database: Database) {
             })
           }
         }
-        return updated ? toItem(updated) : null
+        if (!updated) return null
+        const updatedRecord = toItem(updated)
+        const assigneeChanged = patch.assigneeId !== undefined && patch.assigneeId !== current.assignee_id
+        if (patch.description !== undefined && patch.description !== current.description) {
+          captureMentionNotifications(database, context, { projectId, itemId, text: patch.description, source: 'description' })
+        }
+        if (assigneeChanged) {
+          captureItemNotification(database, context, {
+            projectId, itemId, eventKey: updatedRecord.assigneeId ? 'card.assigned' : 'card.unassigned',
+            title: updatedRecord.title,
+            payload: { fromAssigneeId: current.assignee_id, toAssigneeId: updatedRecord.assigneeId },
+            suffix: 'assignee',
+          })
+        } else if (before) {
+          captureItemNotification(database, context, {
+            projectId, itemId, eventKey: 'card.followed.activity', title: updatedRecord.title,
+            payload: { fields: Object.keys(patch) }, suffix: 'update',
+          })
+        }
+        return updatedRecord
       })
     },
 
@@ -810,12 +901,17 @@ export function createSqliteItemUnitOfWork(database: Database) {
       return runSqliteAtomic(database, () => {
         const before = readItemSnapshot(database, context.tenantId, projectId, itemId)
         if (!before) return false
+        const current = itemById(database, context.tenantId, projectId, itemId)
         const result = database.query(`UPDATE items SET assignee_id = ?, assignee_api_key_id = ?, assignee_oauth_grant_id = ?, column_id = ?, status = ?, updated_at = ?
           WHERE tenant_id = ? AND project_id = ? AND id = ? AND assignee_id IS NULL`)
           .run(assigneeId, apiKeyId ?? null, oauthGrantId ?? null, columnId ?? null, status ?? 'IN_PROGRESS', new Date().toISOString(), context.tenantId, projectId, itemId)
         if (!result.changes) return false
         insertActivity(database, context, itemId, context.mutation.activity ?? 'Card assumido para trabalho')
         recordItemEvent(database, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after: readItemSnapshot(database, context.tenantId, projectId, itemId) })
+        captureItemNotification(database, context, {
+          projectId, itemId, eventKey: 'card.assigned', title: current?.title ?? null,
+          payload: { assigneeId }, suffix: 'claim',
+        })
         return true
       })
     },
@@ -823,6 +919,7 @@ export function createSqliteItemUnitOfWork(database: Database) {
     releaseItem(context: MutationContext, projectId: string, itemId: string, activity = 'Trabalho liberado', status?: string): void {
       runSqliteAtomic(database, () => {
         const before = readItemSnapshot(database, context.tenantId, projectId, itemId)
+        const current = itemById(database, context.tenantId, projectId, itemId)
         // O status acompanha o baseStatus da coluna atual; sem coluna, volta a NOT_STARTED.
         // Modo MAPPED: o status resolvido pela coluna (o atual, se aceito) vem informado.
         database.query(`UPDATE items SET assignee_id = NULL, assignee_api_key_id = NULL, assignee_oauth_grant_id = NULL,
@@ -834,6 +931,10 @@ export function createSqliteItemUnitOfWork(database: Database) {
         if (before) {
           insertActivity(database, context, itemId, context.mutation.activity ?? activity)
           recordItemEvent(database, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after: readItemSnapshot(database, context.tenantId, projectId, itemId) })
+          captureItemNotification(database, context, {
+            projectId, itemId, eventKey: 'card.unassigned', title: current?.title ?? null,
+            payload: { fromAssigneeId: current?.assignee_id ?? null }, suffix: 'release',
+          })
         }
       })
     },
@@ -845,6 +946,7 @@ export function createSqliteItemUnitOfWork(database: Database) {
         // [T38] Reserva/replay idempotente na MESMA transação do movimento.
         assertJournalAvailable(database, context)
         const before = readItemSnapshot(database, context.tenantId, projectId, itemId)
+        const current = itemById(database, context.tenantId, projectId, itemId)
         database.query('UPDATE items SET column_id = ?, status = ?, updated_at = ? WHERE tenant_id = ? AND project_id = ? AND id = ?')
           .run(column.id, finalStatus, new Date().toISOString(), context.tenantId, projectId, itemId)
         // [T57] Mover o card marca seus ancestrais como alterados.
@@ -852,6 +954,10 @@ export function createSqliteItemUnitOfWork(database: Database) {
         if (before) {
           insertActivity(database, context, itemId, context.mutation.activity ?? `Movido de '${fromColumnName}' para '${column.name}'`)
           recordItemEvent(database, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after: readItemSnapshot(database, context.tenantId, projectId, itemId) })
+          captureItemNotification(database, context, {
+            projectId, itemId, eventKey: 'card.followed.activity', title: current?.title ?? null,
+            payload: { fromColumnName, toColumnName: column.name, status: finalStatus }, suffix: 'move',
+          })
         }
         reserveJournal(database, context, JSON.stringify({ status: 200, body: { itemId, columnId: column.id, status: finalStatus } }))
       })
@@ -943,10 +1049,16 @@ export function createSqliteItemUnitOfWork(database: Database) {
             WHERE tenant_id = ? AND project_id = ? AND id = ?`)
             .run(current.status, now, context.tenantId, projectId, currentId)
           insertActivity(database, context, currentId, context.mutation.activity ?? 'Card arquivado', now)
-          if (before) recordItemEvent(database, context, {
-            projectId, itemId: currentId, eventType: 'ITEM_ARCHIVED', before,
-            after: { ...before, status: 'ARCHIVED' },
-          })
+          if (before) {
+            recordItemEvent(database, context, {
+              projectId, itemId: currentId, eventType: 'ITEM_ARCHIVED', before,
+              after: { ...before, status: 'ARCHIVED' },
+            })
+            captureItemNotification(database, context, {
+              projectId, itemId: currentId, eventKey: 'card.archived', title: current.title,
+              payload: { status: 'ARCHIVED' }, suffix: 'archive',
+            })
+          }
         }
         return itemIds
       })
@@ -990,10 +1102,16 @@ export function createSqliteItemUnitOfWork(database: Database) {
           database.query('UPDATE items SET status = ?, status_before_archive = NULL, updated_at = ? WHERE tenant_id = ? AND project_id = ? AND id = ?')
             .run(current.status_before_archive ?? 'NOT_STARTED', now, context.tenantId, projectId, currentId)
           insertActivity(database, context, currentId, context.mutation.activity ?? 'Card restaurado', now)
-          if (before) recordItemEvent(database, context, {
-            projectId, itemId: currentId, eventType: 'ITEM_UNARCHIVED', before,
-            after: readItemSnapshot(database, context.tenantId, projectId, currentId),
-          })
+          if (before) {
+            recordItemEvent(database, context, {
+              projectId, itemId: currentId, eventType: 'ITEM_UNARCHIVED', before,
+              after: readItemSnapshot(database, context.tenantId, projectId, currentId),
+            })
+            captureItemNotification(database, context, {
+              projectId, itemId: currentId, eventKey: 'card.followed.activity', title: current.title,
+              payload: { status: 'UNARCHIVED' }, suffix: 'unarchive',
+            })
+          }
         }
         return allIds
       })

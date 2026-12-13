@@ -16,6 +16,7 @@ import type { NewProjectMembership, ProjectPatch } from '../persistence/ports'
 import { COMMAND_NAMESPACES } from '../persistence/idempotency'
 import { runMetadataMutation } from '../services/metadataIdempotency'
 import { logger } from '../services/logger'
+import { suppressPendingDeliveriesForProject } from '../services/notifications/projectEligibility'
 
 // Card T25 — erros de pré-condição/conflito das mutações de cadastros.
 function metadataMutationError(c: { json: (body: unknown, status: ContentfulStatusCode) => Response }, error: unknown): Response | null {
@@ -306,6 +307,14 @@ projectsRouter.post('/:id/archive', requireRole('ADMIN'), async (c) => {
 
   const updated = await persistence.projects.updateProject(persistenceContext, id, { isArchived: true })
   if (!updated) return c.json({ error: 'Projeto não encontrado' }, 404)
+  // Projeto arquivado não deve mais enviar e-mail; falha aqui não desfaz o arquivamento.
+  try {
+    await suppressPendingDeliveriesForProject(ctx.tenantId, id)
+  } catch (error) {
+    logger.error('notificações: falha ao suprimir entregas do projeto arquivado', {
+      tenantId: ctx.tenantId, projectId: id, error: error instanceof Error ? error.message : String(error),
+    })
+  }
   return c.json({ ...updated, role: c.get('memberRole') })
 })
 

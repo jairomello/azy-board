@@ -440,5 +440,12 @@
   "filterAdd": "Agregar filtro",
   "filterAddShort": "Filtro",
   "filterRemovedToast": "Filtro {{field}} eliminado.",
-  "filtersClearedToast": "Filtros limpiados."
+  "filtersClearedToast": "Filtros limpiados.",
+  "focusBar": "{{current}} de {{total}} en foco",
+  "focusAdjusted": "Vista ajustada para localizar la tarjeta.",
+  "focusMissing": "{{count}} no encontrado(s) en el tablero actual.",
+  "focusPrev": "Anterior",
+  "focusNext": "Siguiente",
+  "focusClose": "Cerrar foco",
+  "focusNotFound": "Tarjeta no encontrada en el tablero actual."
 }

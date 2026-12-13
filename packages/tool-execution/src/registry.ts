@@ -9,6 +9,8 @@ import {
   toolDeleteChecklist, toolDeleteChecklistItem, toolDeleteItem, toolDeleteItemLink, toolDeleteProject,
   toolGetBoard, toolGetCurrentSprint, toolGetDashboardMetrics, toolGetProject, toolGetScreenOverview, toolGetShadowMarkdown, toolGetTree,
   toolListAttachments, toolListChecklists, toolListColumns, toolListCostCenters, toolListItemLinks, toolListItemLogs, toolListItemDependencies,
+  toolListMyNotifications, toolGetMyNotification, toolGetMyNotificationPreferences,
+  toolPreviewMyNotificationPreferences, toolUpdateMyNotificationPreferences,
   toolReadAttachment,
   toolListMembers, toolListModules, toolListProjects, toolListSprints, toolListSquads,
   toolListTags, toolListTasks, toolListVersions, toolMoveTask, toolPrepareStructureDuplication, toolDuplicateStructure, toolPrepareSprintTransition, toolApplySprintTransition, toolQueryPlanningGaps, toolReorderColumns,
@@ -170,6 +172,11 @@ export async function executeSharedTool(name: string, args: Record<string, unkno
     case 'get_dashboard_metrics': return toolGetDashboardMetrics(api, args as unknown as Parameters<typeof toolGetDashboardMetrics>[1], execution.context)
     case 'get_shadow_markdown': return toolGetShadowMarkdown(api, args.projectId as string)
     case 'list_tasks': return toolListTasks(api, args as Parameters<typeof toolListTasks>[1])
+    case 'list_my_notifications': return toolListMyNotifications(api, args as Parameters<typeof toolListMyNotifications>[1])
+    case 'get_my_notification': return toolGetMyNotification(api, args as Parameters<typeof toolGetMyNotification>[1])
+    case 'get_my_notification_preferences': return toolGetMyNotificationPreferences(api)
+    case 'preview_my_notification_preferences': return toolPreviewMyNotificationPreferences(api, args as Parameters<typeof toolPreviewMyNotificationPreferences>[1])
+    case 'update_my_notification_preferences': return toolUpdateMyNotificationPreferences(api, args as Parameters<typeof toolUpdateMyNotificationPreferences>[1])
     case 'query_planning_gaps': return toolQueryPlanningGaps(api, args as Parameters<typeof toolQueryPlanningGaps>[1])
     case 'prepare_structure_duplication': return toolPrepareStructureDuplication(api, args as Parameters<typeof toolPrepareStructureDuplication>[1])
     case 'duplicate_structure': return toolDuplicateStructure(api, args as Parameters<typeof toolDuplicateStructure>[1])

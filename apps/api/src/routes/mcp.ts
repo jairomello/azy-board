@@ -27,6 +27,7 @@ import { persistence } from '../persistence/runtime'
 import { authorizeProjectRole } from '../services/projectAuthorization'
 import { isGlobalGroup } from '../services/auth'
 import { logger } from '../services/logger'
+import { isNotificationsEnabled } from '../services/notificationFlag'
 import {
   ACCESS_TOKEN_PREFIX, generalMcpResource, hashSecret, isUuid, projectMcpResource, protectedResourceMetadataUrl, publicBaseUrl,
 } from '../services/mcpOAuth'
@@ -153,6 +154,7 @@ async function handleMcp(c: Context<HonoEnv>, routeProjectId: string | undefined
     defaultProjectId: projectId,
     projectLock: routeProjectId,
     context: { userId: ctx.userId, tenantId: ctx.tenantId, globalGroup: ctx.globalGroup },
+    notificationsEnabled: await isNotificationsEnabled(ctx.tenantId),
   })
   if (viaApiKey) {
     logger.warn('mcp.api_key_deprecated', { apiKeyId: c.get('apiKeyId'), tenantId: ctx.tenantId })

@@ -64,7 +64,16 @@ export async function startStdioServer(): Promise<void> {
   const apiUrl = process.env.EASYBOARD_URL ?? 'http://localhost:3000'
   const defaultProjectId = process.env.AZYBOARD_PROJECT_ID?.trim() || undefined
   const apiCall = await makeApiCall(apiUrl, apiKey)
-  const server = createMcpServer(apiCall, { defaultProjectId })
+  // O catálogo de notificações segue o flag do tenant; falha na descoberta
+  // mantém as tools ocultas (fail-closed).
+  let notificationsEnabled = false
+  try {
+    const session = await apiCall('/auth/me') as { features?: { notifications?: boolean } } | null
+    notificationsEnabled = session?.features?.notifications === true
+  } catch {
+    notificationsEnabled = false
+  }
+  const server = createMcpServer(apiCall, { defaultProjectId, notificationsEnabled })
   const transport = new StdioServerTransport()
   await server.connect(transport)
 }
