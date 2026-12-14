@@ -312,6 +312,31 @@ História: Projetos`
     expect(toolsForMessage('Adicione um link https://example.com no card T1')).toContain('create_item_link')
   })
 
+  test('roteia leitura e mutações de comentários por intenção com dependências', () => {
+    const read = toolsForMessage('Quais são os comentários deste card?')
+    expect(read).toContain('list_item_comments')
+    expect(read).toContain('list_comment_replies')
+    expect(read).not.toContain('create_item_comment')
+
+    const create = toolsForMessage('Comente neste card: revisado com @Ana')
+    expect(create).toContain('create_item_comment')
+    expect(create).toContain('list_members')
+    expect(create).toContain('list_item_comments')
+
+    const reply = toolsForMessage('Responda ao comentário c1 do card T1')
+    expect(reply).toContain('create_item_comment')
+    expect(reply).toContain('list_comment_replies')
+
+    const like = toolsForMessage('Curta o comentário c1 do card T1')
+    expect(like).toContain('like_item_comment')
+    expect(like).toContain('unlike_item_comment')
+    expect(like).toContain('list_item_comments')
+
+    const remove = toolsForMessage('Exclua o comentário c1 do card T1')
+    expect(remove).toContain('delete_item_comment')
+    expect(remove).toContain('list_item_comments')
+  })
+
   test('prioriza movimentação atual sobre criação mencionada no histórico', () => {
     const tools = toolsForMessage("mova a tarefa 'Criar formulário' para 'Fazendo'", 'Cadastre a estrutura abaixo com EPIC, STORY e TASK em lote')
     expect(tools).toEqual(['list_tasks', 'list_columns', 'move_task'])

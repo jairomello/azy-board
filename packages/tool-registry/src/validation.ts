@@ -2,7 +2,7 @@ import { isRegisteredTool, PROJECTION_FIELDS, requiredFieldsFor, toolFields } fr
 import { normalizeDurationArguments } from './duration.js'
 import { PLANNING_GAP_LIMITS, TOOL_TEXT_LIMITS } from './limits.js'
 import { isIconName } from '@azy-board/ui-contracts'
-import { UPDATED_WITHIN_VALUES } from '@azy-board/domain'
+import { parseCommentBody, UPDATED_WITHIN_VALUES } from '@azy-board/domain'
 
 // Campos internos injetados por harness/executores que não fazem parte do schema
 // exposto (ex.: assistantHarness adiciona atomic: true em batch; T25 injeta as
@@ -194,6 +194,19 @@ function validatePlanningChanges(changes: unknown, allowedFields: readonly strin
   }
 }
 
+function assertCommentBody(value: unknown): void {
+  if (typeof value !== 'string') throw new Error('body deve ser um texto simples')
+  const parsed = parseCommentBody(value)
+  if (!parsed.visibleText.trim()) throw new Error('body não pode estar vazio')
+  if (parsed.invalidTokens.length > 0) throw new Error('body contém menção inválida')
+  if (parsed.segments.some(segment => segment.type === 'mention')) {
+    throw new Error('body deve ser texto simples com @Nome; declare as menções no campo mentions')
+  }
+  if (parsed.visibleLength > TOOL_TEXT_LIMITS.commentBody) {
+    throw new Error(`body excede o limite de ${TOOL_TEXT_LIMITS.commentBody} caracteres visíveis`)
+  }
+}
+
 export function validateToolArguments(name: string, args: Record<string, unknown> | undefined): void {
   // Fonte única: os obrigatórios vêm do registry (mesma definição que gera o
   // schema exposto), eliminando a tabela paralela que já divergiu no passado.
@@ -216,7 +229,16 @@ export function validateToolArguments(name: string, args: Record<string, unknown
       throw new Error(`Campo desconhecido: ${key} em ${name}; campos aceitos: ${declaredFields.join(', ')}`)
     }
   }
-  for (const field of ['projectId', 'itemId', 'taskId', 'sprintId', 'tagId', 'versionId', 'userId', 'columnId', 'moduleId', 'checklistId', 'checklistItemId', 'assigneeId', 'linkId']) if (field in input && input[field] != null) assertNonEmptyString(input[field], field, 128)
+  for (const field of ['projectId', 'itemId', 'taskId', 'sprintId', 'tagId', 'versionId', 'userId', 'columnId', 'moduleId', 'checklistId', 'checklistItemId', 'assigneeId', 'linkId', 'commentId', 'parentId']) if (field in input && input[field] != null) assertNonEmptyString(input[field], field, 128)
+  if (input.page != null && (typeof input.page !== 'number' || !Number.isInteger(input.page) || input.page < 1 || input.page > 1_000_000)) {
+    throw new Error('page, quando informado, deve ser um inteiro entre 1 e 1000000')
+  }
+  if (input.body != null) assertCommentBody(input.body)
+  if (input.mentions != null) {
+    if (!Array.isArray(input.mentions) || input.mentions.length > TOOL_TEXT_LIMITS.commentMentionMax || input.mentions.some(item => typeof item !== 'string' || !item.trim() || item.trim().length > 320)) {
+      throw new Error(`mentions deve ser uma lista de até ${TOOL_TEXT_LIMITS.commentMentionMax} seletores não vazios (ID, e-mail ou nome exato)`)
+    }
+  }
   // null é tratado como "não informado" (clients strict enviam todos os campos).
   if (input.name != null) assertNonEmptyString(input.name, 'name', TOOL_TEXT_LIMITS.name)
   if (input.title != null) assertNonEmptyString(input.title, 'title', TOOL_TEXT_LIMITS.title)

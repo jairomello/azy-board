@@ -329,6 +329,45 @@ describe('contrato de fonte única do catálogo MCP', () => {
     expect(byName.get('delete_item_link')!.policy).toEqual({ globalGroup: 'TEAM_MEMBER', localRole: 'MEMBER' })
   })
 
+  test('ferramentas de comentários têm schema, policies, routing e dependências do design', () => {
+    expect(new Set(requiredFieldsFor('list_item_comments'))).toEqual(new Set(['projectId', 'itemId']))
+    expect(new Set(requiredFieldsFor('list_comment_replies'))).toEqual(new Set(['projectId', 'itemId', 'commentId']))
+    expect(new Set(requiredFieldsFor('create_item_comment'))).toEqual(new Set(['projectId', 'itemId', 'body']))
+    expect(new Set(requiredFieldsFor('update_item_comment'))).toEqual(new Set(['projectId', 'itemId', 'commentId', 'body']))
+    for (const name of ['delete_item_comment', 'like_item_comment', 'unlike_item_comment']) {
+      expect(new Set(requiredFieldsFor(name))).toEqual(new Set(['projectId', 'itemId', 'commentId']))
+    }
+    expect(byName.get('list_item_comments')!.policy).toEqual({ globalGroup: 'TEAM_MEMBER', localRole: 'VIEWER' })
+    expect(byName.get('list_comment_replies')!.policy).toEqual({ globalGroup: 'TEAM_MEMBER', localRole: 'VIEWER' })
+    for (const name of ['create_item_comment', 'update_item_comment', 'delete_item_comment', 'like_item_comment', 'unlike_item_comment']) {
+      expect(byName.get(name)!.policy).toEqual({ globalGroup: 'TEAM_MEMBER', localRole: 'MEMBER' })
+    }
+    expect(byName.get('list_item_comments')!.namespace).toBe('discovery')
+    expect(byName.get('list_comment_replies')!.namespace).toBe('discovery')
+    expect(byName.get('create_item_comment')!.namespace).toBe('mutation')
+    expect(byName.get('list_item_comments')!.routing).toMatchObject({ domain: 'collaboration', scope: 'item', operation: 'read' })
+    expect(byName.get('create_item_comment')!.routing).toMatchObject({ domain: 'collaboration', scope: 'item', operation: 'create', dependencyTools: ['list_item_comments', 'list_members'] })
+    expect(byName.get('delete_item_comment')!.routing).toMatchObject({ domain: 'collaboration', scope: 'item', operation: 'delete', risk: 'DESTRUCTIVE' })
+    expect(byName.get('like_item_comment')!.routing).toMatchObject({ domain: 'collaboration', scope: 'item', operation: 'update' })
+    expect(byName.get('unlike_item_comment')!.routing).toMatchObject({ domain: 'collaboration', scope: 'item', operation: 'update' })
+    const createSchema = byName.get('create_item_comment')!.inputSchema.properties as Record<string, { type?: unknown; maxLength?: number; items?: unknown; maxItems?: number }>
+    expect(createSchema.body).toMatchObject({ type: 'string', maxLength: 2000 })
+    expect(createSchema.mentions).toMatchObject({ type: ['array', 'null'], maxItems: 20 })
+    expect(byName.get('list_item_comments')!.inputSchema.properties.limit).toMatchObject({ maximum: 100 })
+  })
+
+  test('validação de comentários rejeita corpo vazio/longo/token manual, menções inválidas e campos de identidade', () => {
+    expect(() => validateToolArguments('create_item_comment', { projectId: 'p', itemId: 'i', body: 'Oi @[Ana](mention:u1)' })).toThrow('texto simples')
+    expect(() => validateToolArguments('create_item_comment', { projectId: 'p', itemId: 'i', body: '' })).toThrow()
+    expect(() => validateToolArguments('create_item_comment', { projectId: 'p', itemId: 'i', body: 'x'.repeat(2001) })).toThrow('2000')
+    expect(() => validateToolArguments('create_item_comment', { projectId: 'p', itemId: 'i', body: '@[Ana](mention:) oi' })).toThrow()
+    expect(() => validateToolArguments('create_item_comment', { projectId: 'p', itemId: 'i', body: 'Oi @Ana', mentions: ['u1'] })).not.toThrow()
+    expect(() => validateToolArguments('create_item_comment', { projectId: 'p', itemId: 'i', body: 'Oi', mentions: [''] })).toThrow('mentions')
+    expect(() => validateToolArguments('list_item_comments', { projectId: 'p', itemId: 'i', page: 0 })).toThrow('page')
+    expect(() => validateToolArguments('list_item_comments', { projectId: 'p', itemId: 'i', limit: 101 })).toThrow('limit')
+    expect(() => validateToolArguments('like_item_comment', { projectId: 'p', itemId: 'i', commentId: 'c', tenantId: 't' })).toThrow('Campo desconhecido: tenantId')
+  })
+
   test('create_item_link valida URL HTTP/HTTPS e update_item_link exige ao menos um campo', () => {
     expect(() => validateToolArguments('create_item_link', { projectId: 'p', itemId: 'i', name: 'Figma', url: 'https://figma.com/file' })).not.toThrow()
     expect(() => validateToolArguments('create_item_link', { projectId: 'p', itemId: 'i', name: 'X', url: 'ftp://figma.com' })).toThrow('URL HTTP ou HTTPS')

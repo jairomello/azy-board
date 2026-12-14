@@ -142,6 +142,7 @@ Logo abaixo da descrição, um resumo mostra o total de comentários, respostas 
 - As respostas começam fechadas com a contagem; acione **Ver N respostas** para carregá-las e **Responder** para participar do thread.
 - Quem pode escrever curte e descurte, responde, edita o próprio comentário e exclui o próprio comentário; um `Admin` pode excluir comentários de terceiros. Publicar ou curtir não exige clicar em **Salvar** do card.
 - Comentários ficam separados da auditoria automática e do diário de trabalho. Em cards arquivados, a leitura continua disponível, mas sem escrita.
+- Agentes também podem consultar e participar dos comentários pelo MCP ou pelo Azy Agent usando as tools `list_item_comments`, `list_comment_replies`, `create_item_comment`, `update_item_comment`, `delete_item_comment`, `like_item_comment` e `unlike_item_comment`; menções exigem `@Nome` no corpo e o membro em `mentions`.
 
 ## Salvar ou cancelar
 

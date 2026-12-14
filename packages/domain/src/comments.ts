@@ -84,6 +84,38 @@ export function serializeCommentBody(segments: readonly CommentSegment[]): strin
     .join('')
 }
 
+/**
+ * Serializa texto simples contendo `@Nome` + menções selecionadas para o
+ * formato canônico com tokens estáveis. Usado pela web e pelas tools de agente
+ * para manter uma única regra de conversão.
+ */
+export function serializeCommentTextWithMentions(text: string, mentions: readonly CommentMention[]): string {
+  const candidates = [...mentions]
+    .filter((mention, index, all) => mention.userId && mention.name.trim() && all.findIndex(item => item.userId === mention.userId) === index)
+    .sort((a, b) => b.name.length - a.name.length)
+  const segments: CommentSegment[] = []
+  let buffer = ''
+  let index = 0
+  while (index < text.length) {
+    if (text[index] === '@') {
+      const match = candidates.find(mention => text.startsWith(`@${mention.name}`, index))
+      if (match) {
+        if (buffer) {
+          segments.push({ type: 'text', text: buffer })
+          buffer = ''
+        }
+        segments.push({ type: 'mention', userId: match.userId, name: match.name })
+        index += 1 + match.name.length
+        continue
+      }
+    }
+    buffer += text[index]
+    index += 1
+  }
+  if (buffer) segments.push({ type: 'text', text: buffer })
+  return serializeCommentBody(segments)
+}
+
 export function extractCommentMentionIds(body: string | null | undefined): string[] {
   return parseCommentBody(body).mentionIds
 }

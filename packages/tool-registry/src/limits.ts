@@ -10,6 +10,8 @@ export const TOOL_TEXT_LIMITS = {
   columnName: 128,
   tagColor: 30,
   url: 2_048,
+  commentBody: 2_000,
+  commentMentionMax: 20,
 } as const
 
 // Card T28 — limites da duplicação de estrutura de trabalho.

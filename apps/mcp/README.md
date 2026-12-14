@@ -73,7 +73,7 @@ curl -sS "https://azyboard.exemplo.com/mcp" \
 <!-- BEGIN GENERATED: mcp-catalog -->
 <!-- GERADO AUTOMATICAMENTE por scripts/generate-docs.ts — não editar; rode `bun run generate:docs`. -->
 
-Catálogo com 89 ferramentas, derivado de `packages/tool-registry/src/registry.ts`.
+Catálogo com 96 ferramentas, derivado de `packages/tool-registry/src/registry.ts`.
 
 | Ferramenta | Descrição |
 |---|---|
@@ -93,6 +93,7 @@ Catálogo com 89 ferramentas, derivado de `packages/tool-registry/src/registry.t
 | `create_checklist` | Create a named checklist on a board card. itemId is the parent card ID, not a checklist or checklist item ID. |
 | `create_column` | Cria uma coluna no board com name e baseStatus (NOT_STARTED, PLANNED, IN_PROGRESS, IN_HOMOLOGATION, BLOCKED, DONE ou CANCELLED). A coluna nasce no fim do fluxo; use reorder_columns para posicioná-la. |
 | `create_cost_center` | Cria um centro de custo no projeto com code e description opcional. |
+| `create_item_comment` | Cria um comentário em texto simples no card, ou uma resposta quando parentId é informado (resposta a resposta é agrupada no raiz). Para mencionar membros, escreva @Nome no body e liste cada membro em mentions (ID, e-mail ou nome exato); somente mentions declaradas geram notificação. Corpo vazio, acima de 2000 caracteres visíveis, menção inválida ou card arquivado são rejeitados. Exige MEMBER. |
 | `create_item_dependency` | Cria uma dependência no item de origem: dependsOnItemId é obrigatório; dependsOnProjectId (opcional) permite dependência cross-project e defaults para o projeto atual; dependencyType tem default FS e lagDays default 0 (inteiro, positivo ou negativo). Rejeita auto-dependência, par duplicado e ciclos. |
 | `create_item_link` | Cria um link externo no item. Requer name e url (HTTP/HTTPS sem credenciais); description é opcional. Apenas persiste os metadados: não lê nem acessa o conteúdo da URL. |
 | `create_item_log` | Registra um apontamento de trabalho no item. activity é texto curto (até 20000 caracteres); durationMin é a duração em minutos (inteiro não negativo) e duration aceita formato humano-legível (ex.: 1h30), normalizado para minutos. A data do registro é o momento atual; não há suporte a data retroativa. |
@@ -107,6 +108,7 @@ Catálogo com 89 ferramentas, derivado de `packages/tool-registry/src/registry.t
 | `delete_checklist` | Exclui uma checklist do item. |
 | `delete_checklist_item` | Exclui um passo da checklist. |
 | `delete_item` | Exclui um item. Ação destrutiva; suporta dryRun. |
+| `delete_item_comment` | Exclui um comentário do próprio autor, ou qualquer comentário quando o usuário é ADMIN. Excluir um comentário raiz remove também respostas e curtidas do thread. Ação destrutiva; exige MEMBER. |
 | `delete_item_dependency` | Remove uma dependência existente do item. Requer dependencyId (obtido em list_item_dependencies). |
 | `delete_item_link` | Remove um link externo do item. Requer linkId. |
 | `delete_project` | Exclui um projeto e os registros dependentes. Ação destrutiva; suporta dryRun. |
@@ -120,10 +122,13 @@ Catálogo com 89 ferramentas, derivado de `packages/tool-registry/src/registry.t
 | `get_screen_overview` | Digest do board em um único passo: contagens por coluna (total, TASK, BUG), sprint/filtro ativo e amostra de referências. Prefira sobre get_board para perguntas de contagem/recorte; scope=SCREEN reflete o recorte capturado na tela do usuário, scope=PROJECT o estado atual do banco. |
 | `get_shadow_markdown` | Retorna o board do projeto em Markdown (board.md) para leitura rápida. |
 | `get_tree` | Retorna a hierarquia de itens (EPIC > STORY > TASK/BUG), filtrável por moduleId, assigneeId e sprintId. Descrições resumidas por padrão; includeDetails=true devolve os campos pesados e includeDescriptions=true o texto completo. |
+| `like_item_comment` | Curte um comentário do card em nome do usuário autenticado. Operação idempotente; retorna commentId, likesCount e likedByMe. Exige MEMBER e card não arquivado. |
 | `list_attachments` | Lista os anexos de um item, incluindo metadados opcionais (label, referenceDate, description). Requer projectId e itemId. |
 | `list_checklists` | List checklists and their steps for a board card. itemId is the parent card ID. Returns dueDate, assigneeId and description on steps when the project enables advancedChecklists. |
 | `list_columns` | Lista as colunas do board com o status base (padrão) e, no modo mapeado, a lista statuses de status aceitos (cada status fica em uma única coluna; categorias A fazer, Em andamento e Concluído). |
+| `list_comment_replies` | Lista as respostas de um comentário raiz do card em ordem cronológica, paginadas por page/limit. Requer projectId, itemId e commentId (o raiz obtido em list_item_comments). |
 | `list_cost_centers` | Lista os centros de custo do projeto. |
+| `list_item_comments` | Lista comentários raiz de um card com resumo total (comentários, respostas e curtidas), paginados por page/limit. Cada raiz traz autor, curtidas, likedByMe e replyCount; use list_comment_replies para abrir as respostas e descobrir commentId para editar, excluir ou curtir. |
 | `list_item_dependencies` | Lista as dependências de um item (itemId de origem). Cada dependência referencia o item do qual ele depende (dependsOnItemId), o tipo (FS/SS/SF/FF) e o retardo em dias. Use para descobrir o dependencyId antes de editar ou remover. |
 | `list_item_links` | Lista os links externos associados a um item do board. Requer projectId e itemId; use para descobrir o linkId antes de editar ou remover. |
 | `list_item_logs` | Lista os logs de trabalho de um item do board. |
@@ -150,10 +155,12 @@ Catálogo com 89 ferramentas, derivado de `packages/tool-registry/src/registry.t
 | `set_item_tokens` | Registra tokens de IA (entrada/saída) de vários cards em uma única chamada. items é a lista { itemId, tokensInput, tokensOutput }; cada entrada é aplicada de forma independente e o total é derivado. Prefira esta ferramenta ao registrar tokens de muitos cards (ex.: backfill a partir dos logs de sessão). |
 | `set_member_squad` | Define, troca ou limpa o squad de um membro existente do projeto sem alterar o papel. squadId é o ID do squad (SET) ou null para limpar (CLEAR). Exige ADMIN e não adiciona a pessoa ao projeto. |
 | `unarchive_item` | Desarquiva um item. |
+| `unlike_item_comment` | Remove a curtida do usuário autenticado em um comentário do card. Operação idempotente; retorna commentId, likesCount e likedByMe. Exige MEMBER e card não arquivado. |
 | `update_checklist` | Atualiza nome/posição de uma checklist do item. |
 | `update_checklist_item` | Atualiza o texto/estado de um passo da checklist. changes aceita text, checked, dueDate, assigneeId e description (os três últimos exigem checklists detalhados no projeto). |
 | `update_cost_center` | Edita o código e/ou a descrição de um centro de custo do projeto. O código é único por projeto. Exige ADMIN. |
 | `update_item` | Atualiza um item específico. changes aceita a lista {field, operation, value}; as operações CLEAR, TODAY, OFFSET_DAYS e COPY_CREATED_DATE dependem do campo. Os campos tokensInput/tokensOutput registram o consumo de tokens de IA (inteiro não negativo); o total é derivado. |
+| `update_item_comment` | Edita o texto de um comentário do próprio autor e substitui suas menções. O body é o texto completo do comentário: para manter uma menção, inclua @Nome no body e o membro em mentions; apenas menções novas notificam. Exige MEMBER e autoria. |
 | `update_item_dependency` | Atualiza uma dependência existente. Requer dependencyId e ao menos um de dependsOnItemId/dependsOnProjectId/dependencyType/lagDays. Revalida auto-dependência, unicidade do par e ciclos no servidor. |
 | `update_item_link` | Atualiza nome, URL ou descrição de um link do item. Requer linkId e ao menos um de name/url/description. |
 | `update_item_log` | Atualiza o texto e/ou a duração de um log de trabalho. |

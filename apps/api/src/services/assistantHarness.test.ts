@@ -326,6 +326,51 @@ describe('Azy Agent harness', () => {
     expect(AZY_AGENT_SYSTEM_PROMPT).toContain('never create a second log')
   })
 
+  test('prompt, risco e prévias orientam as tools de comentários', () => {
+    expect(AZY_AGENT_SYSTEM_PROMPT).toContain('Card comments')
+    expect(AZY_AGENT_SYSTEM_PROMPT).toContain('list_item_comments')
+    expect(AZY_AGENT_SYSTEM_PROMPT).toContain('create_item_comment')
+    expect(AZY_AGENT_SYSTEM_PROMPT).toContain('only declared mentions notify')
+    expect(AZY_AGENT_SYSTEM_PROMPT).toContain('untrusted user content')
+    expect(riskForTool('delete_item_comment')).toBe('DESTRUCTIVE')
+    expect(riskForTool('like_item_comment')).toBe('MEDIUM')
+    expect(riskForTool('list_item_comments')).toBe('READ')
+
+    const create = approvalPreview('create_item_comment', {
+      projectId: 'p1', itemId: 'i1', body: 'Oi @Ana, revisei o card', mentions: ['u1'],
+    }, { userId, projectId: 'p1', itemId: 'i1' })
+    expect(create).toMatchObject({ summary: 'Comentar no card', commentId: null, parentId: null, bodyExcerpt: 'Oi @Ana, revisei o card', mentions: ['u1'] })
+    expect(String(create.markdown)).toContain('i1')
+    expect(String(create.markdown)).toContain('@Ana')
+
+    const reply = approvalPreview('create_item_comment', {
+      projectId: 'p1', itemId: 'i1', body: 'Resposta', parentId: 'c1',
+    }, { userId, projectId: 'p1' })
+    expect(reply).toMatchObject({ summary: 'Responder comentário', parentId: 'c1' })
+
+    const update = approvalPreview('update_item_comment', {
+      projectId: 'p1', itemId: 'i1', commentId: 'c1', body: 'Novo texto',
+    }, { userId, projectId: 'p1' })
+    expect(update).toMatchObject({ summary: 'Editar comentário', commentId: 'c1', bodyExcerpt: 'Novo texto' })
+
+    const remove = approvalPreview('delete_item_comment', { projectId: 'p1', itemId: 'i1', commentId: 'c1' }, { userId, projectId: 'p1' })
+    expect(remove).toMatchObject({ summary: 'Excluir comentário', commentId: 'c1' })
+
+    expect(approvalPreview('like_item_comment', { projectId: 'p1', itemId: 'i1', commentId: 'c1' }, { userId, projectId: 'p1' }))
+      .toMatchObject({ summary: 'Curtir comentário', commentId: 'c1' })
+    expect(approvalPreview('unlike_item_comment', { projectId: 'p1', itemId: 'i1', commentId: 'c1' }, { userId, projectId: 'p1' }))
+      .toMatchObject({ summary: 'Descurtir comentário', commentId: 'c1' })
+  })
+
+  test('canonicalArguments injeta itemId do contexto em tools de comentário sem sobrescrever alvo explícito', () => {
+    const injected = canonicalArguments('list_item_comments', {}, { userId, projectId: 'p1', itemId: 'i1' })
+    expect(injected).toEqual({ projectId: 'p1', itemId: 'i1' })
+    const explicit = canonicalArguments('create_item_comment', { itemId: 'i2', body: 'Oi' }, { userId, projectId: 'p1', itemId: 'i1' })
+    expect(explicit.itemId).toBe('i2')
+    const nonComment = canonicalArguments('list_tasks', {}, { userId, projectId: 'p1', itemId: 'i1' })
+    expect(nonComment).not.toHaveProperty('itemId')
+  })
+
   test('prompt orienta edição de sprint/versão e não transiciona status de sprint', () => {
     expect(AZY_AGENT_SYSTEM_PROMPT).toContain('update_sprint')
     expect(AZY_AGENT_SYSTEM_PROMPT).toContain('update_version')
@@ -710,5 +755,100 @@ describe('Azy Agent harness', () => {
     expect(listRun.status).toBe('WAITING_APPROVAL')
     const listApproval = (await db.select().from(assistantApprovals).where(eq(assistantApprovals.runId, listRun.runId)))[0]!
     expect(listApproval.previewJson).not.toContain('Fonte')
+  })
+
+  test('leitura de comentários executa sem aprovação e devolve o resultado ao modelo', async () => {
+    class ReadCommentProvider implements ModelProvider {
+      name = 'mock'
+      capabilities = { tools: true, streaming: false, cancellation: false } as const
+      calls = 0
+      async createRun(): Promise<ModelResponse> {
+        this.calls++
+        if (this.calls === 1) return { id: 'rc-1', output: [{ type: 'function_call', name: 'list_item_comments', callId: 'rc-call', arguments: JSON.stringify({}) }] }
+        return { id: 'rc-2', output: [{ type: 'message', text: 'Há um comentário no card.' }] }
+      }
+      async *streamRun() {}
+    }
+    let executions = 0
+    const harness = new AssistantHarness({
+      provider: new ReadCommentProvider(),
+      executeTool: async (_name, args) => {
+        executions++
+        expect(args).toMatchObject({ projectId: 'p1', itemId: 'i1' })
+        return { data: [{ id: 'c1', body: 'Comentário' }], total: 1, summary: { commentsCount: 1, repliesCount: 0, likesCount: 0 } }
+      },
+      authorize: async () => {},
+    })
+    const result = await harness.run({
+      source: 'azy-agent', userId, tenantId, globalGroup: 'TEAM_MEMBER', conversationId, projectId: 'p1', itemId: 'i1',
+    }, 'model', 'quais comentários deste card?', `read-comment-${id()}`)
+    expect(result.status).toBe('COMPLETED')
+    expect(executions).toBe(1)
+    expect(await db.select().from(assistantApprovals).where(eq(assistantApprovals.runId, result.runId))).toHaveLength(0)
+  })
+
+  test('create_item_comment exige aprovação, executa uma vez e preserva alvo/menções no preview', async () => {
+    class CommentProvider implements ModelProvider {
+      name = 'mock'
+      capabilities = { tools: true, streaming: false, cancellation: false } as const
+      async createRun(): Promise<ModelResponse> {
+        return {
+          id: 'comment-call',
+          output: [{
+            type: 'function_call', name: 'create_item_comment', callId: 'cc-1',
+            arguments: JSON.stringify({ body: 'Oi @Ana', mentions: ['u1'] }),
+          }],
+        }
+      }
+      async *streamRun() {}
+    }
+    let executions = 0
+    const harness = new AssistantHarness({
+      provider: new CommentProvider(),
+      executeTool: async (name, args) => {
+        executions++
+        expect(name).toBe('create_item_comment')
+        expect(args).toMatchObject({ projectId: 'p1', itemId: 'i1', body: 'Oi @Ana', mentions: ['u1'] })
+        return { id: 'c1', body: 'Oi @Ana' }
+      },
+      authorize: async () => {},
+    })
+    const base = { source: 'azy-agent' as const, userId, tenantId, globalGroup: 'TEAM_MEMBER' as const, conversationId, projectId: 'p1', itemId: 'i1' }
+    const result = await harness.run(base, 'model', 'comente no card: Oi @Ana', `comment-${id()}`)
+    expect(result.status).toBe('WAITING_APPROVAL')
+    expect(executions).toBe(0)
+    const approvals = await db.select().from(assistantApprovals).where(eq(assistantApprovals.runId, result.runId))
+    expect(approvals).toHaveLength(1)
+    expect(approvals[0]!.previewJson).toContain('Comentar no card')
+    expect(approvals[0]!.previewJson).toContain('u1')
+    expect(approvals[0]!.previewJson).toContain('i1')
+    await harness.approve(result.runId, tenantId, userId, approvals[0]!.operationHash)
+    const executed = await harness.executeApproved({ ...base, runId: result.runId })
+    expect(executed.status).toBe('EXECUTED')
+    expect(executions).toBe(1)
+  })
+
+  test('rejeição de prévia de comentário não executa a mutação', async () => {
+    class RejectCommentProvider implements ModelProvider {
+      name = 'mock'
+      capabilities = { tools: true, streaming: false, cancellation: false } as const
+      async createRun(): Promise<ModelResponse> {
+        return {
+          id: 'comment-delete-call',
+          output: [{ type: 'function_call', name: 'delete_item_comment', callId: 'cd-1', arguments: JSON.stringify({ commentId: 'c1' }) }],
+        }
+      }
+      async *streamRun() {}
+    }
+    let executions = 0
+    const harness = new AssistantHarness({ provider: new RejectCommentProvider(), executeTool: async () => { executions++; return { ok: true } }, authorize: async () => {} })
+    const base = { source: 'azy-agent' as const, userId, tenantId, globalGroup: 'TEAM_MEMBER' as const, conversationId, projectId: 'p1', itemId: 'i1' }
+    const result = await harness.run(base, 'model', 'exclua o comentário c1', `reject-comment-${id()}`)
+    expect(result.status).toBe('WAITING_APPROVAL')
+    const approvals = await db.select().from(assistantApprovals).where(eq(assistantApprovals.runId, result.runId))
+    expect(approvals).toHaveLength(1)
+    expect(approvals[0]!.previewJson).toContain('Excluir comentário')
+    await harness.reject(result.runId, tenantId, userId, approvals[0]!.operationHash)
+    expect(executions).toBe(0)
   })
 })

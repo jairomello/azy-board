@@ -133,6 +133,18 @@
 | `azy-board_update_item_link` | Atualiza nome/URL/descrição de um link |
 | `azy-board_delete_item_link` | Remove um link externo do item |
 
+## 💬 Comentários de Cards
+
+| Tool | Descrição |
+|------|-----------|
+| `azy-board_list_item_comments` | Lista comentários raiz de um card com resumo total (comentários, respostas e curtidas) e paginação |
+| `azy-board_list_comment_replies` | Lista as respostas de um comentário raiz do card em ordem cronológica |
+| `azy-board_create_item_comment` | Cria um comentário ou resposta em texto simples, com menções a membros do projeto via `mentions` + `@Nome` |
+| `azy-board_update_item_comment` | Edita o texto e as menções de um comentário do próprio autor |
+| `azy-board_delete_item_comment` | Exclui um comentário do autor ou qualquer comentário por ADMIN (ação destrutiva; remove respostas em cascata) |
+| `azy-board_like_item_comment` | Curte um comentário do card de forma idempotente |
+| `azy-board_unlike_item_comment` | Remove a curtida do usuário autenticado em um comentário do card |
+
 ## ⏱️ Logs de Trabalho
 
 | Tool | Descrição |

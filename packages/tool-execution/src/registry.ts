@@ -16,14 +16,15 @@ import {
   toolListTags, toolListTasks, toolListVersions, toolMoveTask, toolPrepareStructureDuplication, toolDuplicateStructure, toolPrepareSprintTransition, toolApplySprintTransition, toolQueryPlanningGaps, toolReorderColumns,
   toolReorderItems, toolReleaseTask, toolRemoveMember, toolSetItemTags, toolUnarchiveItem,
   toolCreateItemDependency, toolUpdateItemDependency, toolDeleteItemDependency,
+  toolListItemComments, toolListCommentReplies, toolCreateItemComment, toolUpdateItemComment, toolDeleteItemComment, toolLikeItemComment, toolUnlikeItemComment,
   toolUpdateChecklist, toolUpdateChecklistItem, toolUpdateItem, toolUpdateItemLink, toolUpdateItemLog,
   toolUpdateMember, toolUpdateProject, toolUpdateSprint, toolUpdateItems, toolUpdateVersion,
   toolSetMemberSquad, toolUpdateSquad, toolUpdateModule, toolUpdateTag, toolUpdateCostCenter, toolSetItemTokens,
   type ApiCall,
 } from './http-adapter.js'
 import {
-  coerceArgumentsBySchema, getSharedToolDefinitions, normalizeDurationArguments, normalizePlanningGapArguments, validateToolArguments,
-  type HumanToolContext,
+  coerceArgumentsBySchema, getSharedToolDefinitions, normalizeDurationArguments, normalizePlanningGapArguments, serializeCommentTextWithMentions, validateToolArguments,
+  type CommentMention, type HumanToolContext,
 } from '@azy-board/tool-registry'
 
 // Re-exporta tudo do package para compatibilidade com consumidores existentes.
@@ -101,6 +102,45 @@ export async function resolveCostCenterId(api: ApiCall, projectId: string, selec
   const byId = costCenters.filter(cc => cc.id === value)
   if (byId.length === 1) return byId[0]!.id
   return uniqueMatch(costCenters.filter(cc => cc.code === value), value, 'COST_CENTER').id
+}
+
+async function resolveCommentMentions(api: ApiCall, projectId: string, rawMentions: unknown): Promise<CommentMention[]> {
+  if (rawMentions == null) return []
+  if (!Array.isArray(rawMentions)) throw new Error('mentions deve ser uma lista de membros do projeto')
+  if (rawMentions.length === 0) return []
+  const members = await toolListMembers(api, projectId) as unknown as Array<{ userId?: string; id?: string; email?: string; name?: string }>
+  const normalizeEmail = (value: string | undefined) => (value ?? '').trim().toLocaleLowerCase('pt-BR')
+  const resolved: CommentMention[] = []
+  const seen = new Set<string>()
+  for (const raw of rawMentions) {
+    const selector = typeof raw === 'string' ? raw.trim() : ''
+    if (!selector) throw new Error('mentions contém seletor vazio')
+    const byId = members.filter(member => (member.userId ?? member.id) === selector)
+    const byEmail = members.filter(member => normalizeEmail(member.email) === normalizeEmail(selector))
+    const byName = members.filter(member => (member.name ?? '') === selector)
+    const matches = byId.length ? byId : byEmail.length ? byEmail : byName
+    const uniqueMatches = matches.filter((member, index) => matches.findIndex(item => (item.userId ?? item.id) === (member.userId ?? member.id)) === index)
+    if (uniqueMatches.length === 0) throw new Error(`MEMBER_NOT_FOUND: membro "${selector}" não encontrado no projeto; use list_members`)
+    if (uniqueMatches.length > 1) throw new Error(`MEMBER_AMBIGUOUS: "${selector}" corresponde a mais de um membro; informe o ID ou e-mail`)
+    const member = uniqueMatches[0]!
+    const userId = member.userId ?? member.id
+    const name = (member.name ?? '').trim()
+    if (!userId || !name) throw new Error(`MEMBER_NOT_FOUND: membro "${selector}" sem identidade resolvível`)
+    if (seen.has(userId)) continue
+    seen.add(userId)
+    resolved.push({ userId, name })
+  }
+  return resolved
+}
+
+async function prepareCommentBody(api: ApiCall, projectId: string, body: string, rawMentions: unknown): Promise<string> {
+  const mentions = await resolveCommentMentions(api, projectId, rawMentions)
+  for (const mention of mentions) {
+    if (!body.includes(`@${mention.name}`)) {
+      throw new Error(`MENTION_NOT_IN_BODY: inclua "@${mention.name}" no body para a menção ao membro ${mention.userId}`)
+    }
+  }
+  return serializeCommentTextWithMentions(body, mentions)
 }
 
 export function assertHumanContext(context: HumanToolContext): void {
@@ -195,6 +235,19 @@ export async function executeSharedTool(name: string, args: Record<string, unkno
     case 'list_attachments': return toolListAttachments(api, args.projectId as string, args.itemId as string)
     case 'read_attachment': return toolReadAttachment(api, args.projectId as string, args.itemId as string, args.attachmentId as string, args.offset as number | null | undefined)
     case 'list_item_links': return toolListItemLinks(api, args.projectId as string, args.itemId as string)
+    case 'list_item_comments': return toolListItemComments(api, args.projectId as string, args.itemId as string, args.page as number | null | undefined, args.limit as number | null | undefined)
+    case 'list_comment_replies': return toolListCommentReplies(api, args.projectId as string, args.itemId as string, args.commentId as string, args.page as number | null | undefined, args.limit as number | null | undefined)
+    case 'create_item_comment': {
+      const body = await prepareCommentBody(api, args.projectId as string, args.body as string, args.mentions)
+      return toolCreateItemComment(api, args.projectId as string, args.itemId as string, body, args.parentId as string | null | undefined)
+    }
+    case 'update_item_comment': {
+      const body = await prepareCommentBody(api, args.projectId as string, args.body as string, args.mentions)
+      return toolUpdateItemComment(api, args.projectId as string, args.itemId as string, args.commentId as string, body)
+    }
+    case 'delete_item_comment': return toolDeleteItemComment(api, args.projectId as string, args.itemId as string, args.commentId as string)
+    case 'like_item_comment': return toolLikeItemComment(api, args.projectId as string, args.itemId as string, args.commentId as string)
+    case 'unlike_item_comment': return toolUnlikeItemComment(api, args.projectId as string, args.itemId as string, args.commentId as string)
     case 'list_checklists': return toolListChecklists(api, args.projectId as string, args.itemId as string)
     case 'claim_task': return toolClaimTask(api, args.projectId as string, args.taskId as string)
     case 'move_task': return toolMoveTask(api, args.projectId as string, args.taskId as string, args.columnName as string, args.status as string | undefined)

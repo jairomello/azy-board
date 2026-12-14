@@ -19,8 +19,12 @@ export async function agentResponseMiddleware(c: Context, next: Next) {
 
   const legacy = body as Record<string, unknown>
   const paginated = !Array.isArray(body) && Array.isArray(legacy.data)
-  const data = paginated ? legacy.data : body
-  const meta = paginated
+  // Comentários de card: o agente/MCP precisa do resumo e da paginação junto
+  // das raízes/respostas; preserva o objeto paginado inteiro em `data` para que
+  // `parseApiResponse` devolva o mesmo contrato da API.
+  const commentPage = paginated && c.req.method === 'GET' && /\/items\/[^/]+\/comments(?:\/[^/]+\/replies)?$/.test(c.req.path)
+  const data = commentPage ? body : paginated ? legacy.data : body
+  const meta = paginated && !commentPage
     ? Object.fromEntries(Object.entries(legacy).filter(([key]) => key !== 'data'))
     : { count: Array.isArray(body) ? body.length : 1 }
   c.res = new Response(JSON.stringify({ data, meta }), { status: c.res.status, headers: { 'Content-Type': 'application/json' } })

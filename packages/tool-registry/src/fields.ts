@@ -52,6 +52,14 @@ export const toolFields: Record<string, ToolFields> = {
   create_item_link: { fields: ['projectId', 'itemId', 'name', 'url', 'description'], required: ['projectId', 'itemId', 'name', 'url'] },
   update_item_link: { fields: ['projectId', 'itemId', 'linkId', 'name', 'url', 'description'], required: ['projectId', 'itemId', 'linkId'] },
   delete_item_link: { fields: ['projectId', 'itemId', 'linkId'], required: ['projectId', 'itemId', 'linkId'] },
+  // Comentários de cards: leitura paginada, thread de respostas, publicação com menções e curtidas.
+  list_item_comments: { fields: ['projectId', 'itemId', 'page', 'limit'], required: ['projectId', 'itemId'] },
+  list_comment_replies: { fields: ['projectId', 'itemId', 'commentId', 'page', 'limit'], required: ['projectId', 'itemId', 'commentId'] },
+  create_item_comment: { fields: ['projectId', 'itemId', 'body', 'parentId', 'mentions'], required: ['projectId', 'itemId', 'body'] },
+  update_item_comment: { fields: ['projectId', 'itemId', 'commentId', 'body', 'mentions'], required: ['projectId', 'itemId', 'commentId', 'body'] },
+  delete_item_comment: { fields: ['projectId', 'itemId', 'commentId'], required: ['projectId', 'itemId', 'commentId'] },
+  like_item_comment: { fields: ['projectId', 'itemId', 'commentId'], required: ['projectId', 'itemId', 'commentId'] },
+  unlike_item_comment: { fields: ['projectId', 'itemId', 'commentId'], required: ['projectId', 'itemId', 'commentId'] },
   // Card T52 — CRUD de dependências entre itens pelo agente (grafo FS/SS/SF/FF).
   list_item_dependencies: { fields: ['projectId', 'itemId'], required: ['projectId', 'itemId'] },
   create_item_dependency: { fields: ['projectId', 'itemId', 'dependsOnItemId', 'dependsOnProjectId', 'dependencyType', 'lagDays'], required: ['projectId', 'itemId', 'dependsOnItemId'] },

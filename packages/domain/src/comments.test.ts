@@ -8,6 +8,7 @@ import {
   hasInvalidCommentMentionToken,
   parseCommentBody,
   serializeCommentBody,
+  serializeCommentTextWithMentions,
 } from './comments'
 
 describe('menções em comentários', () => {
@@ -62,6 +63,21 @@ describe('menções em comentários', () => {
     ]
     const body = serializeCommentBody(segments)
     expect(parseCommentBody(body).segments).toEqual(segments)
+  })
+
+  test('serializa texto simples com @Nome e menções em tokens canônicos', () => {
+    const body = serializeCommentTextWithMentions('Oi @Ana e @Bruno, tudo bem?', [
+      { userId: 'u1', name: 'Ana' },
+      { userId: 'u2', name: 'Bruno' },
+    ])
+    expect(body).toBe('Oi @[Ana](mention:u1) e @[Bruno](mention:u2), tudo bem?')
+    expect(parseCommentBody(body).mentionIds).toEqual(['u1', 'u2'])
+  })
+
+  test('serialização com menções preserva texto sem menção selecionada e múltiplas ocorrências', () => {
+    expect(serializeCommentTextWithMentions('Falar com @Ana depois', [])).toBe('Falar com @Ana depois')
+    expect(serializeCommentTextWithMentions('@Ana chamou @Ana', [{ userId: 'u1', name: 'Ana' }]))
+      .toBe('@[Ana](mention:u1) chamou @[Ana](mention:u1)')
   })
 
   test('resumo de notificação remove tokens e corta com reticências', () => {

@@ -343,9 +343,9 @@ function _successMessage(tool: string, result: unknown): string {
 export function toolsForMessage(content: string, recentContext = ''): string[] {
   const current = content.toLocaleLowerCase('pt-BR')
   const contextual = `${recentContext} ${content}`.toLocaleLowerCase('pt-BR')
-  const mutationPattern = /crie|criar|cadastre|cadastrar|registre|registrar|adicione|adicionar|mova|mover|complete|conclua|atualize|editar|edite|altere|alterar|mude|troque|defina|definir|estabeleça|estabelecer|remova|delete|arquive|create|add|register|move|complete|update|edit|change|set|remove|archive|create_project|create_task|prévia da mutação|aprovação/
+  const mutationPattern = /crie|criar|cadastre|cadastrar|registre|registrar|adicione|adicionar|mova|mover|complete|conclua|atualize|editar|edite|altere|alterar|mude|troque|defina|definir|estabeleça|estabelecer|remova|delete|arquive|comente|comentar|responda|responder|curta|curtir|descurta|descurtir|exclua|apague|create|add|register|move|complete|update|edit|change|set|remove|archive|comment|reply|like|unlike|create_project|create_task|prévia da mutação|aprovação/
   const planPattern = /planeje|planejar|organize|organizar|como faço|como fazer|plan|organize|how do i|how can i/
-  const readPattern = /status|andamento|progresso|revise|revisar|liste|listar|mostre|mostrar|consulte|consultar|verifique|verificar|progress|list|show|check|review|describe|wip|bloque|burnup|aging|envelhec|esfor|horas|compromisso|sprint/
+  const readPattern = /status|andamento|progresso|revise|revisar|liste|listar|mostre|mostrar|consulte|consultar|verifique|verificar|coment|respostas?|discuss|progress|list|show|check|review|describe|wip|bloque|burnup|aging|envelhec|esfor|horas|compromisso|sprint/
   const classifyIntent = (value: string) => mutationPattern.test(value)
     ? 'start' as const
     : planPattern.test(value)
@@ -389,6 +389,8 @@ export function toolsForMessage(content: string, recentContext = ''): string[] {
   // roteamento adaptativo de mutação; o agente dizia que a ferramenta não existia.
   add(/registr|apontament|\blog\b|horas|minutos?|dura[çc]|trabalho/, ['create_item_log', 'update_item_log', 'list_item_logs'])
   add(/links?|url|endere[çc]o/, ['create_item_link', 'update_item_link', 'delete_item_link', 'list_item_links'])
+  add(/coment|discuss|respost|reply|respond/, ['list_item_comments', 'list_comment_replies', 'create_item_comment', 'update_item_comment', 'delete_item_comment'])
+  add(/curt|descurt|like|unlike/, ['list_item_comments', 'list_comment_replies', 'like_item_comment', 'unlike_item_comment'])
   if (names.size === discovery.length) getSharedToolDefinitions(['list_projects']).forEach(tool => names.add(tool.name))
   return withDependencies([...names])
 }

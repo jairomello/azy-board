@@ -62,7 +62,7 @@ export type ItemMutationResponse = {
 
 export { toolFields, requiredFieldsFor, nestedRequiredFieldsFor, isRegisteredTool, OPERATION_ARGS_REQUIRED, SHARED_TOOL_NAMES }
 
-const discovery = new Set(['list_projects', 'get_project', 'get_board', 'get_tree', 'get_screen_overview', 'get_dashboard_metrics', 'query_planning_gaps', 'prepare_structure_duplication', 'prepare_sprint_transition', 'get_shadow_markdown', 'list_tasks', 'list_modules', 'get_current_sprint', 'list_columns', 'list_sprints', 'list_tags', 'list_versions', 'list_members', 'list_squads', 'list_item_logs', 'list_cost_centers', 'list_attachments', 'read_attachment', 'list_item_links', 'list_checklists'])
+const discovery = new Set(['list_projects', 'get_project', 'get_board', 'get_tree', 'get_screen_overview', 'get_dashboard_metrics', 'query_planning_gaps', 'prepare_structure_duplication', 'prepare_sprint_transition', 'get_shadow_markdown', 'list_tasks', 'list_modules', 'get_current_sprint', 'list_columns', 'list_sprints', 'list_tags', 'list_versions', 'list_members', 'list_squads', 'list_item_logs', 'list_cost_centers', 'list_attachments', 'read_attachment', 'list_item_links', 'list_item_comments', 'list_comment_replies', 'list_checklists'])
 const planning = new Set(['claim_task', 'list_tasks', 'list_checklists', 'create_checklist', 'add_checklist_item', 'add_checklist_item_to_task', 'check_item', 'get_shadow_markdown'])
 
 type ToolClassification = {
@@ -142,6 +142,14 @@ const classifications: Record<string, ToolClassification> = {
   create_item_link: { domain: 'evidence', scope: 'item', operation: 'create' },
   update_item_link: { domain: 'evidence', scope: 'item', operation: 'update' },
   delete_item_link: { domain: 'evidence', scope: 'item', operation: 'delete' },
+  // Discussão do card: comentários, respostas e curtidas gerenciadas pelo agente.
+  list_item_comments: { domain: 'collaboration', scope: 'item', operation: 'read' },
+  list_comment_replies: { domain: 'collaboration', scope: 'item', operation: 'read', dependencyTools: ['list_item_comments'] },
+  create_item_comment: { domain: 'collaboration', scope: 'item', operation: 'create', dependencyTools: ['list_item_comments', 'list_members'] },
+  update_item_comment: { domain: 'collaboration', scope: 'item', operation: 'update', dependencyTools: ['list_item_comments', 'list_comment_replies'] },
+  delete_item_comment: { domain: 'collaboration', scope: 'item', operation: 'delete', dependencyTools: ['list_item_comments', 'list_comment_replies'] },
+  like_item_comment: { domain: 'collaboration', scope: 'item', operation: 'update', dependencyTools: ['list_item_comments', 'list_comment_replies'] },
+  unlike_item_comment: { domain: 'collaboration', scope: 'item', operation: 'update', dependencyTools: ['list_item_comments', 'list_comment_replies'] },
   // Card T52 — dependências entre itens (grafo FS/SS/SF/FF).
   list_item_dependencies: { domain: 'evidence', scope: 'item', operation: 'read', dependencyTools: ['list_tasks'] },
   create_item_dependency: { domain: 'evidence', scope: 'item', operation: 'create', dependencyTools: ['list_tasks', 'list_item_dependencies'] },
@@ -400,6 +408,16 @@ function schemaFor(field: string, isRequired: boolean, toolName?: string): Recor
   if (field === 'assigneeId') return { ...nullable({ type: 'string' }), description: 'ID de um membro do projeto (requer checklists detalhados no projeto).' }
   if (field === 'scope') return { ...nullable({ type: 'string' }), description: 'Project scope as Markdown rich text.' }
   if (field === 'projectId') return { ...nullable({ type: 'string' }), description: 'Project ID (UUID) or the exact project name; names are resolved against the projects accessible to the API key.' }
+  if ((toolName === 'create_item_comment' || toolName === 'update_item_comment') && field === 'body') {
+    return { type: 'string', maxLength: TOOL_TEXT_LIMITS.commentBody, description: `Texto simples do comentário (até ${TOOL_TEXT_LIMITS.commentBody} caracteres visíveis), sem HTML. Use @Nome para mencionar membros e liste cada membro em mentions; não escreva tokens canônicos de menção no corpo.` }
+  }
+  if ((toolName === 'create_item_comment' || toolName === 'update_item_comment') && field === 'mentions') {
+    return { ...nullable({ type: 'array', maxItems: TOOL_TEXT_LIMITS.commentMentionMax, items: { type: 'string' }, description: `Membros do projeto a mencionar (ID, e-mail ou nome exato, até ${TOOL_TEXT_LIMITS.commentMentionMax}); cada um exige @Nome correspondente no body.` }) }
+  }
+  if (field === 'commentId') return nullable({ type: 'string', description: 'ID do comentário (obtido em list_item_comments/list_comment_replies).' })
+  if (toolName === 'create_item_comment' && field === 'parentId') return nullable({ type: 'string', description: 'ID do comentário que está sendo respondido; respostas a respostas são agrupadas no comentário raiz.' })
+  if ((toolName === 'list_item_comments' || toolName === 'list_comment_replies') && field === 'page') return { ...nullable({ type: 'integer', minimum: 1 }), description: 'Página da listagem (padrão 1).' }
+  if ((toolName === 'list_item_comments' || toolName === 'list_comment_replies') && field === 'limit') return { ...nullable({ type: 'integer', minimum: 1, maximum: 100 }), description: 'Tamanho da página (padrão 20, máximo 100).' }
   // Card T25 — squadId aceita ID (SET) ou null (CLEAR); nunca cria membership.
   if (field === 'squadId') return { type: ['string', 'null'], description: 'Squad ID to associate (SET) or null to clear the member squad (CLEAR). Requires an existing project membership.' }
   // Card T53 — `icon` enumera o catálogo compartilhado (projeto/item); `color` fica
@@ -607,6 +625,8 @@ const friendlyNames: Record<string, string> = {
   set_member_squad: 'Definir squad do membro', update_squad: 'Editar squad', update_module: 'Editar módulo',
   update_tag: 'Editar tag', update_cost_center: 'Editar centro de custo',
   list_item_links: 'Listar links', create_item_link: 'Adicionar link', update_item_link: 'Atualizar link', delete_item_link: 'Remover link',
+  list_item_comments: 'Listar comentários', list_comment_replies: 'Listar respostas', create_item_comment: 'Comentar card',
+  update_item_comment: 'Editar comentário', delete_item_comment: 'Excluir comentário', like_item_comment: 'Curtir comentário', unlike_item_comment: 'Descurtir comentário',
   list_item_dependencies: 'Listar dependências', create_item_dependency: 'Adicionar dependência', update_item_dependency: 'Atualizar dependência', delete_item_dependency: 'Remover dependência',
 }
 
@@ -665,6 +685,13 @@ const toolDescriptions: Record<string, string> = {
   create_item_link: 'Cria um link externo no item. Requer name e url (HTTP/HTTPS sem credenciais); description é opcional. Apenas persiste os metadados: não lê nem acessa o conteúdo da URL.',
   update_item_link: 'Atualiza nome, URL ou descrição de um link do item. Requer linkId e ao menos um de name/url/description.',
   delete_item_link: 'Remove um link externo do item. Requer linkId.',
+  list_item_comments: 'Lista comentários raiz de um card com resumo total (comentários, respostas e curtidas), paginados por page/limit. Cada raiz traz autor, curtidas, likedByMe e replyCount; use list_comment_replies para abrir as respostas e descobrir commentId para editar, excluir ou curtir.',
+  list_comment_replies: 'Lista as respostas de um comentário raiz do card em ordem cronológica, paginadas por page/limit. Requer projectId, itemId e commentId (o raiz obtido em list_item_comments).',
+  create_item_comment: 'Cria um comentário em texto simples no card, ou uma resposta quando parentId é informado (resposta a resposta é agrupada no raiz). Para mencionar membros, escreva @Nome no body e liste cada membro em mentions (ID, e-mail ou nome exato); somente mentions declaradas geram notificação. Corpo vazio, acima de 2000 caracteres visíveis, menção inválida ou card arquivado são rejeitados. Exige MEMBER.',
+  update_item_comment: 'Edita o texto de um comentário do próprio autor e substitui suas menções. O body é o texto completo do comentário: para manter uma menção, inclua @Nome no body e o membro em mentions; apenas menções novas notificam. Exige MEMBER e autoria.',
+  delete_item_comment: 'Exclui um comentário do próprio autor, ou qualquer comentário quando o usuário é ADMIN. Excluir um comentário raiz remove também respostas e curtidas do thread. Ação destrutiva; exige MEMBER.',
+  like_item_comment: 'Curte um comentário do card em nome do usuário autenticado. Operação idempotente; retorna commentId, likesCount e likedByMe. Exige MEMBER e card não arquivado.',
+  unlike_item_comment: 'Remove a curtida do usuário autenticado em um comentário do card. Operação idempotente; retorna commentId, likesCount e likedByMe. Exige MEMBER e card não arquivado.',
   list_item_dependencies: 'Lista as dependências de um item (itemId de origem). Cada dependência referencia o item do qual ele depende (dependsOnItemId), o tipo (FS/SS/SF/FF) e o retardo em dias. Use para descobrir o dependencyId antes de editar ou remover.',
   create_item_dependency: 'Cria uma dependência no item de origem: dependsOnItemId é obrigatório; dependsOnProjectId (opcional) permite dependência cross-project e defaults para o projeto atual; dependencyType tem default FS e lagDays default 0 (inteiro, positivo ou negativo). Rejeita auto-dependência, par duplicado e ciclos.',
   update_item_dependency: 'Atualiza uma dependência existente. Requer dependencyId e ao menos um de dependsOnItemId/dependsOnProjectId/dependencyType/lagDays. Revalida auto-dependência, unicidade do par e ciclos no servidor.',

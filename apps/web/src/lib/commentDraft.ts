@@ -1,4 +1,4 @@
-import { parseCommentBody, serializeCommentBody, type CommentSegment } from '@azy-board/domain'
+import { parseCommentBody, serializeCommentTextWithMentions } from '@azy-board/domain'
 
 export interface DraftMention {
   userId: string
@@ -28,30 +28,7 @@ export function draftFromCommentBody(body: string | null | undefined): DraftStat
 
 /** Serializa texto visível + menções selecionadas para o formato canônico. */
 export function serializeCommentDraft(text: string, mentions: readonly DraftMention[]): string {
-  const candidates = [...mentions]
-    .filter((mention, index, all) => mention.userId && mention.name.trim() && all.findIndex(item => item.userId === mention.userId) === index)
-    .sort((a, b) => b.name.length - a.name.length)
-  const segments: CommentSegment[] = []
-  let buffer = ''
-  let index = 0
-  while (index < text.length) {
-    if (text[index] === '@') {
-      const match = candidates.find(mention => text.startsWith(`@${mention.name}`, index))
-      if (match) {
-        if (buffer) {
-          segments.push({ type: 'text', text: buffer })
-          buffer = ''
-        }
-        segments.push({ type: 'mention', userId: match.userId, name: match.name })
-        index += 1 + match.name.length
-        continue
-      }
-    }
-    buffer += text[index]
-    index += 1
-  }
-  if (buffer) segments.push({ type: 'text', text: buffer })
-  return serializeCommentBody(segments)
+  return serializeCommentTextWithMentions(text, mentions)
 }
 
 export function normalizeForMentionSearch(value: string): string {

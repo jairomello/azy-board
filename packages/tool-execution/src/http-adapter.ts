@@ -678,6 +678,53 @@ export async function toolDeleteItemLink(api: ApiCall, projectId: string, itemId
   return { ok: true, linkId, itemId, projectId }
 }
 
+function commentPaginationQuery(page?: number | null, limit?: number | null): string {
+  const params = new URLSearchParams()
+  if (page != null) params.set('page', String(page))
+  if (limit != null) params.set('limit', String(limit))
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
+
+export async function toolListItemComments(api: ApiCall, projectId: string, itemId: string, page?: number | null, limit?: number | null): Promise<unknown> {
+  return api(`/projects/${projectId}/items/${itemId}/comments${commentPaginationQuery(page, limit)}`)
+}
+
+export async function toolListCommentReplies(api: ApiCall, projectId: string, itemId: string, commentId: string, page?: number | null, limit?: number | null): Promise<unknown> {
+  if (!commentId?.trim()) throw new Error('commentId é obrigatório')
+  return api(`/projects/${projectId}/items/${itemId}/comments/${commentId}/replies${commentPaginationQuery(page, limit)}`)
+}
+
+export async function toolCreateItemComment(api: ApiCall, projectId: string, itemId: string, body: string, parentId?: string | null): Promise<unknown> {
+  if (!body?.trim()) throw new Error('body é obrigatório')
+  return api(`/projects/${projectId}/items/${itemId}/comments`, 'POST', {
+    body,
+    ...(parentId ? { parentId } : {}),
+  })
+}
+
+export async function toolUpdateItemComment(api: ApiCall, projectId: string, itemId: string, commentId: string, body: string): Promise<unknown> {
+  if (!commentId?.trim()) throw new Error('commentId é obrigatório')
+  if (!body?.trim()) throw new Error('body é obrigatório')
+  return api(`/projects/${projectId}/items/${itemId}/comments/${commentId}`, 'PATCH', { body })
+}
+
+export async function toolDeleteItemComment(api: ApiCall, projectId: string, itemId: string, commentId: string): Promise<unknown> {
+  if (!commentId?.trim()) throw new Error('commentId é obrigatório')
+  await api(`/projects/${projectId}/items/${itemId}/comments/${commentId}`, 'DELETE')
+  return { ok: true, commentId, itemId, projectId }
+}
+
+export async function toolLikeItemComment(api: ApiCall, projectId: string, itemId: string, commentId: string): Promise<unknown> {
+  if (!commentId?.trim()) throw new Error('commentId é obrigatório')
+  return api(`/projects/${projectId}/items/${itemId}/comments/${commentId}/like`, 'PUT')
+}
+
+export async function toolUnlikeItemComment(api: ApiCall, projectId: string, itemId: string, commentId: string): Promise<unknown> {
+  if (!commentId?.trim()) throw new Error('commentId é obrigatório')
+  return api(`/projects/${projectId}/items/${itemId}/comments/${commentId}/like`, 'DELETE')
+}
+
 export async function toolListItemDependencies(api: ApiCall, projectId: string, itemId: string): Promise<unknown> {
   return api(`/projects/${projectId}/items/${itemId}/dependencies`)
 }
