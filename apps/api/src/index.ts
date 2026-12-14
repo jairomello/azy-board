@@ -12,6 +12,7 @@ import { itemLinksRouter, projectLinksRouter } from './routes/itemLinks'
 import { itemDependenciesRouter } from './routes/itemDependencies'
 import { scheduleRouter } from './routes/schedule'
 import { checklistsRouter } from './routes/checklists'
+import { commentsRouter } from './routes/comments'
 import { shadowMarkdownRouter } from './routes/shadowMarkdown'
 import { apiKeysRouter, userApiKeysRouter } from './routes/apiKeys'
 import { versionsRouter } from './routes/versions'
@@ -153,6 +154,7 @@ api.route('/invitations', invitationsRouter)
 api.route('/notifications', notificationsRouter)
 api.route('/tenant/notifications', notificationAdminRouter)
 api.route('/projects/:projectId/items/:itemId/checklists', checklistsRouter)
+api.route('/projects/:projectId/items/:itemId/comments', commentsRouter)
 api.route('/projects/:projectId/board.md', shadowMarkdownRouter)
 api.route('/projects/:projectId/api-keys', apiKeysRouter)
 api.route('/api-keys', userApiKeysRouter)

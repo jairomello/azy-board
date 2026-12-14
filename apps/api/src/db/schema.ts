@@ -849,6 +849,46 @@ export const itemLogs = sqliteTable('item_logs', {
 }))
 
 // ---------------------------------------------------------------------------
+// ITEM_COMMENTS — comentários e respostas em thread (profundidade 2)
+//
+// [TENANT] tenant_id obrigatório em toda query
+// [DB-SWAP] type como TEXT CHECK; em PostgreSQL pode usar ENUM nativo
+// ---------------------------------------------------------------------------
+export const itemComments = sqliteTable('item_comments', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').notNull(),
+  itemId: text('item_id').notNull(),
+  parentId: text('parent_id'),
+  authorId: text('author_id').notNull(),
+  body: text('body').notNull(),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+  editedAt: text('edited_at'),
+}, (table) => ({
+  tenantIdUnique: uniqueIndex('item_comments_tenant_id_id_unique').on(table.tenantId, table.id),
+  itemParentCreatedIdx: index('item_comments_tenant_item_parent_created_idx').on(table.tenantId, table.itemId, table.parentId, table.createdAt),
+  projectFk: foreignKey(() => ({ columns: [table.tenantId, table.projectId], foreignColumns: [projects.tenantId, projects.id] })).onDelete('cascade'),
+  itemFk: foreignKey(() => ({ columns: [table.tenantId, table.itemId], foreignColumns: [items.tenantId, items.id] })).onDelete('cascade'),
+  authorFk: foreignKey(() => ({ columns: [table.tenantId, table.authorId], foreignColumns: [users.tenantId, users.id] })).onDelete('cascade'),
+  // [DB-SWAP] A FK composta auto-referencial (tenant_id, parent_id) → item_comments(tenant_id, id)
+  // é criada na migration SQL; declarar aqui introduz ciclo de inferência no drizzle-core.
+}))
+
+export const itemCommentLikes = sqliteTable('item_comment_likes', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  commentId: text('comment_id').notNull(),
+  userId: text('user_id').notNull(),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  likeUnique: uniqueIndex('item_comment_likes_tenant_comment_user_unique').on(table.tenantId, table.commentId, table.userId),
+  commentIdx: index('item_comment_likes_tenant_comment_idx').on(table.tenantId, table.commentId),
+  commentFk: foreignKey(() => ({ columns: [table.tenantId, table.commentId], foreignColumns: [itemComments.tenantId, itemComments.id] })).onDelete('cascade'),
+  userFk: foreignKey(() => ({ columns: [table.tenantId, table.userId], foreignColumns: [users.tenantId, users.id] })).onDelete('cascade'),
+}))
+
+// ---------------------------------------------------------------------------
 // TAGS — etiquetas dinâmicas por projeto
 // [TENANT] Tags pertencem a projeto de um tenant
 // ---------------------------------------------------------------------------

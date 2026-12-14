@@ -40,6 +40,20 @@ export function formatNumber(value: number, options?: Intl.NumberFormatOptions):
   return new Intl.NumberFormat(currentLocale(), options).format(value)
 }
 
+/** Tempo relativo localizado; acima de 7 dias cai para data civil. */
+export function formatRelativeTime(value: string | Date, now = Date.now()): string {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  const diffSeconds = Math.round((date.getTime() - now) / 1000)
+  const abs = Math.abs(diffSeconds)
+  if (abs >= 7 * 86_400) return formatDate(date)
+  const formatter = new Intl.RelativeTimeFormat(currentLocale(), { numeric: 'auto' })
+  if (abs < 60) return formatter.format(diffSeconds, 'second')
+  if (abs < 3_600) return formatter.format(Math.round(diffSeconds / 60), 'minute')
+  if (abs < 86_400) return formatter.format(Math.round(diffSeconds / 3_600), 'hour')
+  return formatter.format(Math.round(diffSeconds / 86_400), 'day')
+}
+
 /**
  * T77 — total de tokens em formato compacto (ex.: 1,2 mi / 980 mil).
  * Valores abaixo de mil saem por extenso; o tooltip costuma trazer o número exato.

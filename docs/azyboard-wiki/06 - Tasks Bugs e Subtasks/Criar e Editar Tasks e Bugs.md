@@ -133,6 +133,16 @@ Selecione **Sem versão** ou **Nenhum** para remover associações. Em novas tas
 
 A descrição aceita conteúdo formatado para instruções, contexto, decisões e referências. Evite duplicar critérios de aceitação que pertencem à história.
 
+## Comentários
+
+Logo abaixo da descrição, um resumo mostra o total de comentários, respostas e curtidas do item. Os comentários em texto simples permitem menções a membros do projeto com `@Nome`; a pessoa mencionada recebe notificação e quem segue o card recebe aviso de novo comentário.
+
+- A área carrega no máximo os 3 primeiros comentários; use **Ver mais comentários** para trazer os próximos sob demanda.
+- Comentários longos mostram só o trecho inicial com **Ver mais**/**Ver menos**. A área também pode ser ampliada e recolhida no próprio local quando o conteúdo excede o espaço compacto.
+- As respostas começam fechadas com a contagem; acione **Ver N respostas** para carregá-las e **Responder** para participar do thread.
+- Quem pode escrever curte e descurte, responde, edita o próprio comentário e exclui o próprio comentário; um `Admin` pode excluir comentários de terceiros. Publicar ou curtir não exige clicar em **Salvar** do card.
+- Comentários ficam separados da auditoria automática e do diário de trabalho. Em cards arquivados, a leitura continua disponível, mas sem escrita.
+
 ## Salvar ou cancelar
 
 - **Salvar** persiste campos e tags.
@@ -151,7 +161,7 @@ A descrição aceita conteúdo formatado para instruções, contexto, decisões 
 
 ## Permissões
 
-`Admin` e `Membro` podem criar e editar. `Visualizador` pode consultar detalhes, autor, responsável e classificações.
+`Admin` e `Membro` podem criar e editar, comentar, responder e curtir. `Visualizador` pode consultar detalhes, autor, responsável, classificações, comentários e contagens, sem controles de escrita.
 
 ## Funcionalidades relacionadas
 
@@ -174,5 +184,9 @@ Campos são atualizados pela rota unificada de item. As tags são sincronizadas 
 ### Auditoria
 
 O serviço compara campos relevantes antes e depois da atualização e cria logs automáticos. Eventos de atualização mantêm outras sessões sincronizadas.
+
+### Comentários
+
+Comentários e curtidas ficam nas tabelas `item_comments` e `item_comment_likes`, escopadas por `tenant_id`, projeto e item. As respostas são normalizadas no comentário raiz (profundidade 2). As rotas ficam em `/projects/:projectId/items/:itemId/comments`, com leitura para `VIEWER` e escrita para `MEMBER`/`ADMIN`; menções são tokens `@[Nome](mention:<userId>)` validados contra os membros do projeto. A criação captura `mention.created` e `card.followed.comment` na mesma transação, com chave de idempotência por comentário.
 
 </details>

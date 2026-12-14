@@ -1473,4 +1473,68 @@ describe.skipIf(!runPostgres)('Paridade do progresso agregado por projeto', () =
       await pg.cleanup()
     }
   }, 60_000)
+
+  test('comentários têm resumo, respostas, curtidas, notificações e cascata equivalentes', async () => {
+    const sqlite = await setupSqlite()
+    const pg = await setupPostgres()
+    try {
+      async function exercise(ports: PersistencePorts, suffix: string) {
+        const tenant = await ports.tenants.createTenant({ name: `Comments ${suffix}`, slug: `comments-${suffix}-${crypto.randomUUID()}` })
+        const system: PersistenceContext = { tenantId: tenant.id, actorUserId: null, actorKind: 'SYSTEM', globalGroup: 'ADMIN' }
+        const author = await ports.identity.createUser(system, { email: `c-author-${suffix}-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Ana', globalGroup: 'ADMIN' })
+        const reader = await ports.identity.createUser(system, { email: `c-reader-${suffix}-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Bruno', globalGroup: 'ADMIN' })
+        const scope: PersistenceContext = { tenantId: tenant.id, actorUserId: author.id, actorKind: 'USER', globalGroup: 'ADMIN' }
+        const mut: MutationContext = { ...scope, mutation: { origin: 'REST', actorType: 'HUMAN', actorSource: 'REST', actorLabel: null } }
+        const project = await ports.unitOfWork.createProjectAggregate(mut, {
+          project: { name: 'PC', boardMode: 'SIMPLE' },
+          defaultColumns: [{ name: 'A Fazer', baseStatus: 'NOT_STARTED' }],
+          defaultModuleName: 'G', simpleStoryTitle: 'S',
+        })
+        await ports.projects.addProjectMember(system, project.id, { userId: reader.id, role: 'MEMBER' })
+        const item = await ports.unitOfWork.createItemWithRelations(mut, { projectId: project.id, type: 'TASK', title: 'Card' })
+        const target = { userId: reader.id, email: 'bruno@parity.local', name: 'Bruno' }
+        const root = await ports.comments.createComment(
+          mut, project.id, item.id, { body: `Oi @[Bruno](mention:${reader.id})` },
+          { authorName: 'Ana', mentions: [target], mentionedUserIds: [reader.id] },
+        )
+        const reply = await ports.comments.createComment(
+          mut, project.id, item.id, { body: 'Resposta', parentId: root.id },
+          { authorName: 'Ana', mentions: [], mentionedUserIds: [] },
+        )
+        await ports.comments.setCommentLike({ ...scope, actorUserId: reader.id }, project.id, item.id, reply.id, reader.id, true)
+        const page = await ports.comments.listCommentThreads({ ...scope, actorUserId: reader.id }, project.id, item.id, { page: 1, limit: 3, viewerId: reader.id })
+        const replies = await ports.comments.listCommentReplies({ ...scope, actorUserId: reader.id }, project.id, item.id, root.id, { page: 1, limit: 10, viewerId: reader.id })
+        const deleted = await ports.comments.deleteComment(scope, project.id, item.id, root.id)
+        const after = await ports.comments.listCommentThreads(scope, project.id, item.id, { page: 1, limit: 10, viewerId: author.id })
+        return {
+          summary: page.summary,
+          total: page.total,
+          rootReplyCount: page.data[0]?.replyCount,
+          replyTotal: replies?.total,
+          replyLiked: replies?.data[0]?.likedByMe,
+          deleted,
+          afterSummary: after.summary,
+          events: (await ports.notificationEvents.listPendingForExpansion(100))
+            .filter(event => event.tenantId === tenant.id && (event.eventKey === 'mention.created' || event.eventKey === 'card.followed.comment'))
+            .map(event => event.eventKey).sort(),
+        }
+      }
+      const sqliteResult = await exercise(sqlite.ports, 'sqlite')
+      const pgResult = await exercise(pg.ports, 'pg')
+      expect(sqliteResult).toEqual({
+        summary: { commentsCount: 2, repliesCount: 1, likesCount: 1 },
+        total: 1,
+        rootReplyCount: 1,
+        replyTotal: 1,
+        replyLiked: true,
+        deleted: true,
+        afterSummary: { commentsCount: 0, repliesCount: 0, likesCount: 0 },
+        events: ['card.followed.comment', 'card.followed.comment', 'mention.created'],
+      })
+      expect(pgResult).toEqual(sqliteResult)
+    } finally {
+      sqlite.cleanup()
+      await pg.cleanup()
+    }
+  }, 60_000)
 })

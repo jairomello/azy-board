@@ -14,6 +14,7 @@ import { suggestDatesForSprint } from './itemSprintDates'
 import { ChecklistSection } from './ChecklistSection'
 import { CardChildrenSection } from './CardChildrenSection'
 import { ActivityLogPanel } from './ActivityLogPanel'
+import { ItemCommentsSection } from './ItemCommentsSection'
 import { WorkLogPanel } from './WorkLogPanel'
 import { citedAttachmentIds } from '../lib/richText'
 import { RichTextEditor } from './RichTextEditor'
@@ -500,6 +501,7 @@ export function ItemModal({
                   {!item.isLeaf && <div className="flex gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"><Info className="mt-0.5 h-4 w-4 shrink-0" /><p className="text-xs leading-relaxed">{t('moveBlocked')}</p></div>}
                   {missingParentStory && <div className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"><Info className="mt-0.5 h-4 w-4 shrink-0" /><p className="text-xs leading-relaxed">{t('parentStoryRequired')}</p></div>}
                   <div className="rounded-lg border border-border bg-card p-4"><h3 className="mb-3 text-sm font-semibold">{t('descriptionLabel')}</h3>{draftRecovered && <div role="status" className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"><p className="text-xs leading-relaxed">{t('drafts.descriptionRecovered')}</p><button type="button" onClick={discardDraft} className="shrink-0 rounded px-2 py-1 text-xs font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-primary">{t('drafts.discard')}</button></div>}<RichTextEditor key={item.id} content={description} onChange={setDescription} placeholder={t('richText.itemPlaceholder')} fieldLabel={t('richText.itemField')} minHeight="120px" attachmentContext={figureContext} /></div>
+                  {item.id !== '__new__' && <ItemCommentsSection projectId={projectId} itemId={item.id} archived={status === 'ARCHIVED'} members={members} currentUserId={currentUserId} currentUserRole={currentUserRole} />}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {property(t('itemTypeLabel'), <select value={type} onChange={e => setType(e.target.value as 'TASK' | 'BUG' | 'EXTERNAL')} className={fieldClass}>{TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>)}
                     {(epics.length > 0 || requiresParentStory) && property(t('parentStory'), <StorySelector epics={epics} stories={stories} value={parentId} onChange={setParentId} onCreateStory={onCreateStory} />)}

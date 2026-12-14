@@ -91,6 +91,7 @@ import { runSqliteAtomic } from './atomicTransaction'
 import { appendNotificationEventSync, listPendingNotificationEventsSync, markNotificationEventExpandedSync, markNotificationEventFailedSync } from './notificationEvents'
 import { createSqliteNotificationExpansionPort } from './notificationExpansion'
 import { createSqliteItemWatchPort } from './itemWatches'
+import { createSqliteCommentPort } from './comments'
 import { createSqliteNotificationCenterPort } from './notificationCenter'
 import { createSqliteNotificationDeliveryPort } from './notificationDeliveries'
 import { createSqliteNotificationDigestPort } from './notificationDigest'
@@ -1078,6 +1079,7 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
     },
     notificationExpansion: createSqliteNotificationExpansionPort(sqlite),
     itemWatches: createSqliteItemWatchPort(sqlite),
+    comments: createSqliteCommentPort(database, sqlite),
     notificationCenter: createSqliteNotificationCenterPort(sqlite),
     notificationDeliveries: createSqliteNotificationDeliveryPort(sqlite),
     notificationDigest: createSqliteNotificationDigestPort(sqlite),

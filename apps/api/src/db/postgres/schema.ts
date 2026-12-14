@@ -1023,6 +1023,37 @@ export const itemWatchers = pgTable('item_watchers', {
   watcherUser: index('item_watchers_tenant_user_idx').on(table.tenantId, table.userId),
 }))
 
+// ---------------------------------------------------------------------------
+// ITEM_COMMENTS — comentários e respostas em thread (profundidade 2)
+// [TENANT] tenant_id obrigatório em toda query
+// ---------------------------------------------------------------------------
+export const itemComments = pgTable('item_comments', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').notNull(),
+  itemId: text('item_id').notNull(),
+  parentId: text('parent_id'),
+  authorId: text('author_id').notNull(),
+  body: text('body').notNull(),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+  updatedAt: text('updated_at').notNull().default(defaultNowIso()),
+  editedAt: text('edited_at'),
+}, (table) => ({
+  tenantIdUnique: uniqueIndex('item_comments_tenant_id_id_unique').on(table.tenantId, table.id),
+  itemParentCreatedIdx: index('item_comments_tenant_item_parent_created_idx').on(table.tenantId, table.itemId, table.parentId, table.createdAt),
+}))
+
+export const itemCommentLikes = pgTable('item_comment_likes', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  commentId: text('comment_id').notNull(),
+  userId: text('user_id').notNull(),
+  createdAt: text('created_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  likeUnique: uniqueIndex('item_comment_likes_tenant_comment_user_unique').on(table.tenantId, table.commentId, table.userId),
+  commentIdx: index('item_comment_likes_tenant_comment_idx').on(table.tenantId, table.commentId),
+}))
+
 export const userNotificationPreferences = pgTable('user_notification_preferences', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),

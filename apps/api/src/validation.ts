@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import { z } from 'zod'
 import { isIconColor, isIconName, LIGHT_SHELL_THEMES } from '@azy-board/ui-contracts'
 import { passwordPolicyIssues } from './services/passwordPolicy'
-import { DONE_COLUMN_ORDERS, DONE_COLUMN_PERIODS, type DoneColumnOrder, type DoneColumnPeriod } from '@azy-board/domain'
+import { COMMENT_BODY_MAX_LENGTH, DONE_COLUMN_ORDERS, DONE_COLUMN_PERIODS, parseCommentBody, type DoneColumnOrder, type DoneColumnPeriod } from '@azy-board/domain'
 
 type Schema = z.ZodType
 
@@ -480,6 +480,29 @@ const itemLinkUrlSchema = z.string().trim().min(1).max(2048).refine(value => {
     return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
   } catch { return false }
 }, 'Informe uma URL HTTP ou HTTPS válida, sem credenciais.')
+const commentBodySchema = z.string().max(20_000).superRefine((body, ctx) => {
+  const parsed = parseCommentBody(body)
+  if (!parsed.visibleText.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Comentário não pode estar vazio' })
+    return
+  }
+  if (parsed.invalidTokens.length > 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Menção inválida no comentário' })
+  }
+  if (parsed.visibleLength > COMMENT_BODY_MAX_LENGTH) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Comentário excede o limite de ${COMMENT_BODY_MAX_LENGTH} caracteres` })
+  }
+})
+
+export const createCommentSchema = z.object({
+  body: commentBodySchema,
+  parentId: z.string().min(1).nullable().optional(),
+}).strict()
+
+export const updateCommentSchema = z.object({
+  body: commentBodySchema,
+}).strict()
+
 export const createItemLinkSchema = z.object({
   name: z.string().trim().min(1).max(200),
   url: itemLinkUrlSchema,

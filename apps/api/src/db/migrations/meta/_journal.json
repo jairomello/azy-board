@@ -449,6 +449,13 @@
       "when": 1797186687714,
       "tag": "0063_tough_ikaris",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1797278431199,
+      "tag": "0064_item_comments",
+      "breakpoints": true
     }
   ]
 }

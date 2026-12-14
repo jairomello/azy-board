@@ -650,6 +650,84 @@ export interface ItemLogRecord {
   author: { id: string; name: string; avatarUrl: string | null } | null
 }
 
+export interface CommentAuthorRecord {
+  id: string
+  name: string
+  avatarUrl: string | null
+}
+
+export interface CommentRecord {
+  id: string
+  tenantId: string
+  projectId: string
+  itemId: string
+  parentId: string | null
+  authorId: string
+  body: string
+  createdAt: string
+  updatedAt: string
+  editedAt: string | null
+  author: CommentAuthorRecord | null
+  likesCount: number
+  likedByMe: boolean
+}
+
+export interface CommentThreadRecord extends CommentRecord {
+  replyCount: number
+}
+
+export interface CommentSummaryRecord {
+  commentsCount: number
+  repliesCount: number
+  likesCount: number
+}
+
+export interface CommentPageRecord {
+  data: CommentThreadRecord[]
+  total: number
+  page: number
+  limit: number
+  summary: CommentSummaryRecord
+}
+
+export interface CommentReplyPageRecord {
+  data: CommentRecord[]
+  total: number
+  page: number
+  limit: number
+}
+
+export interface CommentLikeResult {
+  commentId: string
+  likesCount: number
+  likedByMe: boolean
+}
+
+export interface CommentNotificationTarget {
+  userId: string
+  email: string
+  name: string
+}
+
+export interface NewCommentRecord {
+  body: string
+  parentId?: string | null
+}
+
+export interface CommentCreateNotification {
+  authorName: string
+  /** Menções válidas do comentário, já sem o autor. */
+  mentions: CommentNotificationTarget[]
+  /** Ids únicos de menções (sem o autor), usados para excluir seguidores duplicados. */
+  mentionedUserIds: string[]
+}
+
+export interface CommentUpdateNotification {
+  authorName: string
+  /** Apenas menções recém-adicionadas em relação ao corpo anterior. */
+  newMentions: CommentNotificationTarget[]
+}
+
 export interface ChecklistProgressRecord {
   checked: number
   total: number

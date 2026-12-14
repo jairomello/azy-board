@@ -35,8 +35,14 @@ function notificationCopy(event: NotificationEventRecord, item: NotificationItem
       return { title: 'Prazo se aproximando', body: `O prazo de “${itemTitle}” está próximo.` }
     case 'card.overdue':
       return { title: 'Prazo vencido', body: `O prazo de “${itemTitle}” venceu.` }
-    case 'card.followed.comment':
-      return { title: 'Novo comentário em card seguido', body: `“${itemTitle}” recebeu um novo comentário.` }
+    case 'card.followed.comment': {
+      const author = stringValue(payload.commentAuthorName)
+      const excerpt = stringValue(payload.commentExcerpt)
+      const body = author && excerpt
+        ? `${author} comentou em “${itemTitle}”: “${excerpt}”`
+        : `“${itemTitle}” recebeu um novo comentário.`
+      return { title: 'Novo comentário em card seguido', body }
+    }
     case 'card.archived':
       return { title: 'Card arquivado', body: `“${itemTitle}” foi arquivado.` }
     case 'card.followed.activity':
@@ -77,10 +83,19 @@ async function resolveRecipients(
     case 'card.overdue':
       return unique([item?.assigneeId ?? null])
     case 'card.followed.activity':
-    case 'card.followed.comment':
     case 'card.archived':
       return itemId ? unique(await expansion.listItemWatchers(event.tenantId, itemId)) : []
+    case 'card.followed.comment': {
+      const watchers = itemId ? await expansion.listItemWatchers(event.tenantId, itemId) : []
+      // Quem foi mencionado no mesmo comentário recebe apenas a menção; evita notificação duplicada.
+      const mentioned = Array.isArray(payload.mentionedUserIds)
+        ? payload.mentionedUserIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
+        : []
+      return unique(watchers.filter(userId => !mentioned.includes(userId)))
+    }
     case 'mention.created': {
+      const mentionedUserId = stringValue(payload.mentionedUserId)
+      if (mentionedUserId) return unique([mentionedUserId])
       const email = stringValue(payload.mentionedEmail)
       if (!email || !projectId) return []
       const userId = await expansion.findUserByEmailInProject(event.tenantId, projectId, email)

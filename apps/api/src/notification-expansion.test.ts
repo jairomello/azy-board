@@ -201,4 +201,57 @@ describe('expansão de notificações', () => {
     const deliveries = sqlite.query<{ count: number }, [string]>('SELECT COUNT(*) AS count FROM notification_deliveries WHERE tenant_id = ?').get(tenantId)
     expect(Number(deliveries?.count)).toBe(1)
   })
+
+  test('comentário em card seguido inclui autor e resumo, e menção prevalece sobre acompanhamento', async () => {
+    await seed()
+    await emit('card.followed.comment', {
+      commentId: 'c-1',
+      commentAuthorName: 'Ana Autora',
+      commentExcerpt: 'Podemos revisar?',
+      mentionedUserIds: [],
+      source: 'comment',
+    })
+    await expandPendingNotificationEvents()
+    const rows = sqlite.query<{ user_id: string; body: string; payload_json: string }, [string]>(
+      'SELECT user_id, body, payload_json FROM notifications WHERE tenant_id = ? ORDER BY user_id',
+    ).all(tenantId)
+    expect(rows.map(row => row.user_id)).toEqual([userIds.watcher])
+    expect(rows[0]?.body).toContain('Ana Autora')
+    expect(rows[0]?.body).toContain('Podemos revisar?')
+    expect(JSON.parse(rows[0]!.payload_json)).toMatchObject({ commentId: 'c-1', commentAuthorName: 'Ana Autora' })
+
+    sqlite.query('DELETE FROM notifications').run()
+    sqlite.query('DELETE FROM notification_deliveries').run()
+    sqlite.query('DELETE FROM notification_events').run()
+    await emit('card.followed.comment', {
+      commentId: 'c-2', commentAuthorName: 'Ana Autora', commentExcerpt: 'Oi', mentionedUserIds: [userIds.watcher], source: 'comment',
+    })
+    await expandPendingNotificationEvents()
+    expect(notificationRows()).toHaveLength(0)
+
+    // preferência desligada suprime acompanhamento de comentário
+    await db.insert(schema.userNotificationPreferences).values({
+      id: generateId(), tenantId, userId: userIds.watcher, eventKey: 'card.followed.comment',
+      enabled: false, emailEnabled: false, emailTiming: 'IMMEDIATE', updatedAt: new Date().toISOString(),
+    })
+    await emit('card.followed.comment', {
+      commentId: 'c-3', commentAuthorName: 'Ana Autora', commentExcerpt: 'Oi', mentionedUserIds: [], source: 'comment',
+    })
+    await expandPendingNotificationEvents()
+    expect(notificationRows()).toHaveLength(0)
+  })
+
+  test('menção prefere mentionedUserId e mantém fallback legado por e-mail', async () => {
+    await seed()
+    await emit('mention.created', { mentionedUserId: userIds.recipient, mentionedEmail: 'ignorado@test.local' })
+    await expandPendingNotificationEvents()
+    expect(notificationRows().map(row => row.user_id)).toEqual([userIds.recipient])
+
+    sqlite.query('DELETE FROM notifications').run()
+    sqlite.query('DELETE FROM notification_deliveries').run()
+    sqlite.query('DELETE FROM notification_events').run()
+    await emit('mention.created', { mentionedEmail: emails.recipient })
+    await expandPendingNotificationEvents()
+    expect(notificationRows().map(row => row.user_id)).toEqual([userIds.recipient])
+  })
 })

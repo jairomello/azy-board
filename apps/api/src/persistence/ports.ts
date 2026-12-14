@@ -55,6 +55,13 @@ import type {
   SprintTransitionResult,
   ItemEventRecord,
   ItemLogRecord,
+  CommentCreateNotification,
+  CommentLikeResult,
+  CommentPageRecord,
+  CommentRecord,
+  CommentReplyPageRecord,
+  CommentUpdateNotification,
+  NewCommentRecord,
   ItemLinkRecord,
   ItemLinkPatch,
   NewItemLinkRecord,
@@ -373,6 +380,49 @@ export interface WorkLogPort {
   createItemLog(context: MutationContext, projectId: string, itemId: string, input: NewItemLogRecord): Promise<ItemLogRecord>
   updateItemLog(context: PersistenceContext, projectId: string, itemId: string, logId: string, patch: ItemLogPatch): Promise<ItemLogRecord | null>
   deleteItemLog(context: PersistenceContext, projectId: string, itemId: string, logId: string): Promise<boolean>
+}
+
+export interface CommentPort {
+  /** Raízes paginadas (mais recentes primeiro) + resumo total do item. */
+  listCommentThreads(
+    context: PersistenceContext,
+    projectId: string,
+    itemId: string,
+    options: { page: number; limit: number; viewerId: string },
+  ): Promise<CommentPageRecord>
+  /** Respostas de uma raiz, em ordem cronológica ascendente. */
+  listCommentReplies(
+    context: PersistenceContext,
+    projectId: string,
+    itemId: string,
+    commentId: string,
+    options: { page: number; limit: number; viewerId: string },
+  ): Promise<CommentReplyPageRecord | null>
+  getComment(context: PersistenceContext, projectId: string, itemId: string, commentId: string, viewerId?: string): Promise<CommentRecord | null>
+  createComment(
+    context: MutationContext,
+    projectId: string,
+    itemId: string,
+    input: NewCommentRecord,
+    notification: CommentCreateNotification,
+  ): Promise<CommentRecord>
+  updateComment(
+    context: MutationContext,
+    projectId: string,
+    itemId: string,
+    commentId: string,
+    input: { body: string },
+    notification: CommentUpdateNotification,
+  ): Promise<CommentRecord | null>
+  deleteComment(context: PersistenceContext, projectId: string, itemId: string, commentId: string): Promise<boolean>
+  setCommentLike(
+    context: PersistenceContext,
+    projectId: string,
+    itemId: string,
+    commentId: string,
+    userId: string,
+    liked: boolean,
+  ): Promise<CommentLikeResult | null>
 }
 
 export interface FilePort {
@@ -695,6 +745,7 @@ export interface PersistenceTransaction {
   planning: PlanningPort
   checklists: ChecklistPort
   workLogs: WorkLogPort
+  comments: CommentPort
   files: FilePort
   itemLinks: ItemLinkPort
   itemDependencies: ItemDependencyPort

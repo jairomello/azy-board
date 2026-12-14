@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createPostgresNotificationExpansionPort } from './notificationExpansion'
 import { createPostgresItemWatchPort } from './itemWatches'
+import { createPostgresCommentPort } from './comments'
 import { createPostgresNotificationCenterPort } from './notificationCenter'
 import { createPostgresNotificationDeliveryPort } from './notificationDeliveries'
 import { createPostgresNotificationDigestPort } from './notificationDigest'
@@ -1840,6 +1841,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
     },
     notificationExpansion: createPostgresNotificationExpansionPort(pool),
     itemWatches: createPostgresItemWatchPort(pool),
+    comments: createPostgresCommentPort(pool),
     notificationCenter: createPostgresNotificationCenterPort(pool),
     notificationDeliveries: createPostgresNotificationDeliveryPort(pool),
     notificationDigest: createPostgresNotificationDigestPort(pool),

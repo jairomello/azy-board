@@ -119,3 +119,6 @@ export * from './export'
 
 // Catálogo de notificações, grupos, defaults e resolução de preferências.
 export * from './notifications'
+
+// Comentários de card: tokens de menção, texto visível e resumo.
+export * from './comments'
