@@ -5,7 +5,7 @@ Definir os requisitos da capacidade project-planning-fields.
 ## Requirements
 
 ### Requirement: Seção "Planejamento" na tela de Settings do projeto
-O sistema SHALL exibir uma seção "Planejamento" na página de configurações do projeto (`SettingsPage`), posicionada após a seção "Visibilidade do projeto" e antes da seção "Colunas". A seção SHALL conter os campos: Data de Início, Data de Fim Previsto, Total de Pontos Previsto, Total de Horas Previsto e Escopo. Nenhum dos campos é obrigatório.
+O sistema SHALL exibir uma seção "Planejamento" na página de configurações do projeto (`SettingsPage`), posicionada como a primeira seção do grupo "Planejamento e entrega" da navegação por grupos, sempre aberta. A seção SHALL conter os campos: Data de Início, Data de Fim Previsto, Total de Pontos Previsto, Total de Horas Previsto e Escopo. Nenhum dos campos é obrigatório.
 
 #### Scenario: Admin acessa a seção Planejamento
 - **WHEN** administrador navega para Settings do projeto
@@ -38,8 +38,6 @@ O sistema SHALL exibir uma seção "Planejamento" na página de configurações 
 #### Scenario: MEMBER vê planejamento em modo leitura
 - **WHEN** usuário com papel MEMBER acessa Settings do projeto
 - **THEN** seção "Planejamento" exibe os valores preenchidos em modo somente leitura, sem controles de edição
-
----
 
 ### Requirement: Campos de planejamento no modelo de dados do projeto
 O sistema SHALL armazenar os campos de planejamento diretamente na tabela `projects` como colunas nullable: `start_date` (text, ISO 8601), `planned_end_date` (text, ISO 8601), `planned_points` (integer), `planned_hours` (real) e `scope` (text, HTML).

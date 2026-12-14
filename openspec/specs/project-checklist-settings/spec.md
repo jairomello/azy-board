@@ -4,6 +4,7 @@
 Dar ao projeto a opção por checklists detalhados, com gate dos campos avançados conforme o modo do projeto e seção própria nas configurações do projeto.
 
 ## Requirements
+
 ### Requirement: Opção por projeto para checklists detalhados
 
 O sistema SHALL oferecer, por projeto, a opção `advancedChecklists` (coluna `advanced_checklists`), booleana e com padrão `false`, que habilita campos avançados nos itens de checklist. A alteração SHALL ser permitida apenas a ADMIN do projeto por `PATCH /projects/:id`, e o valor SHALL ser persistido, devolvido nos payloads de projeto/board e auditável. Desligar a opção SHALL NOT apagar os valores avançados já gravados: eles permanecem no banco e voltam a ser expostos se a opção for reativada.
@@ -48,11 +49,11 @@ No projeto com `advancedChecklists = false` (modo simples), o sistema SHALL expo
 
 ### Requirement: Seção de checklists nas configurações do projeto
 
-O sistema SHALL exibir, na tela de configurações do projeto, uma seção acessível por ADMIN com o controle "Checklists detalhados", desligado por padrão, acompanhado de texto de apoio que descreva data, responsável e descrição. O controle SHALL ser acessível por teclado e SHALL ter os textos traduzidos em pt-BR, en e es.
+O sistema SHALL exibir, na tela de configurações do projeto, uma seção acessível por ADMIN com o controle "Checklists detalhados", desligado por padrão, acompanhado de texto de apoio que descreva data, responsável e descrição. A seção SHALL ficar no grupo Fluxo de trabalho, após Colunas, sempre aberta. O controle SHALL ser acessível por teclado e SHALL ter os textos traduzidos em pt-BR, en e es.
 
 #### Scenario: Seção visível para administrador
-- **WHEN** um ADMIN abre as configurações do projeto
-- **THEN** a seção de checklists aparece em accordion com o controle desligado quando o projeto está no modo simples
+- **WHEN** um ADMIN abre as configurações do projeto no grupo Fluxo de trabalho
+- **THEN** a seção de checklists aparece aberta, após Colunas, com o controle desligado quando o projeto está no modo simples
 
 #### Scenario: Estado reflete o projeto
 - **WHEN** o projeto já possui `advancedChecklists = true`
@@ -61,4 +62,3 @@ O sistema SHALL exibir, na tela de configurações do projeto, uma seção acess
 #### Scenario: Mensagem de erro ao salvar
 - **WHEN** o salvamento da opção falha
 - **THEN** o sistema mantém o valor anterior e exibe mensagem de erro traduzida, sem alterar a apresentação do board
-

@@ -37,7 +37,8 @@ async function main() {
 
     await page.getByRole('link', { name: 'Configurações' }).click()
     await page.waitForURL('**/settings', { timeout: 15_000 })
-    await page.getByRole('button', { name: /^Colunas( e status)?$/ }).waitFor({ timeout: 15_000 })
+    // P9: a página abre no grupo Geral, com as seções abertas.
+    await page.getByRole('region', { name: 'Formato do board' }).waitFor({ timeout: 15_000 })
     // O shell e o formulário carregam o projeto em consultas distintas: sem esta
     // espera a captura pega o header ainda no fallback e o formato do board no
     // estado inicial, gerando diff determinístico entre execuções.

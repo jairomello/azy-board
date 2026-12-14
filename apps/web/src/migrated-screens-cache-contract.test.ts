@@ -61,7 +61,7 @@ describe('contrato de cache das telas migradas', () => {
   test('mútações do General atualizam o cache a partir da resposta', async () => {
     const screen = await source('./features/project-settings/ProjectSettingsScreen.tsx')
     contains(screen, 'api.patch<SettingsProject>(`/projects/${projectId}`')
-    contains(screen, 'data.applyProject(updated)')
+    contains(screen, 'data.applyProject(updated, ')
   })
 
   test('Settings reage a eventos WebSocket e refaz consultas no reconnect', async () => {

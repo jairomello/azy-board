@@ -10,6 +10,7 @@ import {
   logout,
   member,
   openBoardOf,
+  openSettingsGroup,
   waitFor,
   webUrl,
   type Journey,
@@ -174,7 +175,7 @@ async function openSettings(page: Page) {
 }
 
 async function createAndDeleteSquad(page: Page, squadName: string) {
-  await page.getByRole('button', { name: 'Membros & Squads' }).click()
+  await openSettingsGroup(page, 'Pessoas')
   await page.getByPlaceholder('Nome do squad').fill(squadName)
   await page.getByRole('button', { name: 'Criar squad' }).click()
   await page.getByText(squadName, { exact: false }).first().waitFor({ timeout: 15_000 })
@@ -187,7 +188,7 @@ async function createAndDeleteSquad(page: Page, squadName: string) {
 }
 
 async function deleteModule(page: Page, moduleName: string) {
-  await page.getByRole('button', { name: 'Módulos' }).click()
+  await openSettingsGroup(page, 'Planejamento e entrega')
   const row = page.getByText(moduleName, { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"justify-between")][1]')
   await row.getByRole('button').last().click()
 
@@ -301,7 +302,7 @@ export const journeys: Journey[] = [
       const backlog = (await fetchColumns(page, projectId)).find(column => column.name === 'Backlog')
       assert(backlog, 'coluna Backlog não encontrada')
       await openSettings(page)
-      await page.getByRole('button', { name: 'Colunas e status', exact: true }).click()
+      await openSettingsGroup(page, 'Fluxo de trabalho')
       await page.locator('[data-column-status-board]').waitFor({ timeout: 15_000 })
       const statusesOf = async (columnId: string) => (await fetchColumns(page, projectId)).find(column => column.id === columnId)?.statuses?.join(',')
 
@@ -378,8 +379,8 @@ export const journeys: Journey[] = [
       }
       assert(card?.columnId === testando!.id, 'card criado em Testando')
 
-      await page.goto(`${webUrl}/projects/${projectId}/settings`)
-      await page.getByRole('button', { name: 'Colunas', exact: true }).click()
+      await page.goto(`${webUrl}/projects/${projectId}/settings#fluxo`)
+      await page.getByRole('main').getByRole('heading', { level: 2, name: 'Fluxo de trabalho', exact: true }).waitFor({ timeout: 15_000 })
       await page.getByRole('button', { name: 'Converter para colunas e status' }).click()
       // Prévia: "A Testar" e "Testando" têm o mesmo status; ele fica na primeira e "Testando" fica sem status.
       const dialog = page.getByRole('dialog', { name: 'Converter para colunas e status' })

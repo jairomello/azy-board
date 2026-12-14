@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { AccordionSection } from '../../../components/AccordionSection'
+import { SettingsSection } from './SettingsSection'
 import { api } from '../../../lib/api'
 import { copyTextToClipboard } from '../../../lib/clipboard'
 import { resolveProjectMcpUrl } from '../../../lib/mcpUrl'
@@ -86,7 +86,7 @@ export function IntegrationSettingsSections({ projectId, modules, isAdmin, openS
     t(`settings:integrationStatus${status[0]}${status.slice(1).toLowerCase()}`)
 
   return (
-    <AccordionSection id="integrations" title={t('settings:integrations')} isOpen={openSections.has('integrations')} onToggle={() => onToggleSection('integrations')}>
+    <SettingsSection id="integrations" title={t('settings:integrations')} isOpen={openSections.has('integrations')} onToggle={() => onToggleSection('integrations')}>
       {projectMcpUrl && (
         <div className="mb-5">
           <p className="mb-1 text-xs font-semibold text-foreground">{t('settings:projectMcpUrl')}</p>
@@ -159,6 +159,6 @@ export function IntegrationSettingsSections({ projectId, modules, isAdmin, openS
           ? <ul className="space-y-1 text-xs text-muted-foreground">{config.messages.map(message => <li key={message.teamsMessageId}>{new Date(message.createdAt).toLocaleString()} · {statusLabel(message.status)}{message.error ? ` · ${message.error}` : ''}</li>)}</ul>
           : <p className="text-xs text-muted-foreground italic">{t('settings:integrationNoMessages')}</p>}
       </div>
-    </AccordionSection>
+    </SettingsSection>
   )
 }

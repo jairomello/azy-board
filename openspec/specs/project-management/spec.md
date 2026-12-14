@@ -138,7 +138,7 @@ O sistema SHALL verificar server-side se o usuário autenticado tem membership n
 ---
 
 ### Requirement: Seção "Módulos" na tela de Settings do projeto
-O sistema SHALL exibir uma seção dedicada "Módulos" na tela de configurações do projeto (`SettingsPage`), após as seções existentes (Colunas, Membros, Squads).
+O sistema SHALL exibir uma seção dedicada "Módulos" na tela de configurações do projeto (`SettingsPage`), no grupo "Planejamento e entrega" da navegação por grupos, logo após a seção "Planejamento" e antes de "Sprints", apenas quando o projeto está em modo `HIERARCHICAL`.
 
 #### Scenario: Acesso à seção Módulos
 - **WHEN** admin navega para Settings do projeto
@@ -147,8 +147,6 @@ O sistema SHALL exibir uma seção dedicada "Módulos" na tela de configuraçõe
 #### Scenario: VIEWER vê módulos mas não pode editar
 - **WHEN** usuário com papel VIEWER acessa Settings
 - **THEN** seção "Módulos" exibe a lista somente para leitura, sem botões de criar/editar/excluir
-
----
 
 ### Requirement: Seção "Versões" na tela de Settings do projeto
 O sistema SHALL exibir uma seção dedicada "Versões" na tela de configurações do projeto (`SettingsPage`), após a seção "Módulos".

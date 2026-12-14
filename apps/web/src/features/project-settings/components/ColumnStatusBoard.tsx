@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { AlertTriangle, Check, GripVertical, Loader2, Pencil, Plus, Star, Trash2, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -8,15 +8,16 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { columnStatuses, diagnoseMapping, orderMappableColumns, statusCategory, type ColumnBaseStatus, type StatusCategory } from '@azy-board/domain'
+import { diagnoseMapping, orderMappableColumns, statusCategory, type ColumnBaseStatus, type StatusCategory } from '@azy-board/domain'
 import { STATUS_CATEGORY_CHIP, STATUS_CATEGORY_DOT } from '../../../lib/statusCategory'
 import type { Column } from '../model/types'
 import {
-  UNMAPPED_CONTAINER, containerOf, draftFrom, draftSignature, makeDefault, moveStatus, reconcileDraft, sameDraft, unmappedStatuses,
+  UNMAPPED_CONTAINER, containerOf, makeDefault, moveStatus, sameDraft, unmappedStatuses,
   type MappingDraft,
 } from '../model/statusMappingDraft'
 import { mappingIssueText, type StatusMappingEntry } from './statusMappingText'
 import { ColumnWeightControl } from './ColumnWeightControl'
+import { useColumnStatusSession, type ColumnStatusSession } from './useColumnStatusSession'
 
 interface Props {
   columns: Column[]
@@ -27,6 +28,12 @@ interface Props {
   onRenameColumn: (id: string, name: string) => Promise<void>
   onRequestDeleteColumn: (column: Column) => void
   onUpdateColumnWeight: (id: string, weight: number | null) => Promise<void>
+  /**
+   * Sessão mantida por quem continua montado (Configurações em grupos, P9): o editor
+   * sai da tela ao trocar de grupo e, sem ela, perderia a gravação em andamento, os
+   * avisos, a coluna em edição e o nome da coluna nova. Sem a prop, a sessão é local.
+   */
+  session?: ColumnStatusSession
 }
 
 interface DragData { container: string; status?: ColumnBaseStatus }
@@ -113,34 +120,18 @@ function StatusContainer({ id, statuses, editable, highlighted, t, onMakeDefault
  * vivo e não bloqueiam. As operações de coluna (criar, renomear, excluir, peso) também
  * gravam na hora, então não há rascunho que se perca ao sair da tela.
  */
-export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, onCreateColumn, onRenameColumn, onRequestDeleteColumn, onUpdateColumnWeight }: Props) {
+export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, onCreateColumn, onRenameColumn, onRequestDeleteColumn, onUpdateColumnWeight, session }: Props) {
   const { t } = useTranslation(['settings', 'common'])
   const ordered = useMemo(() => orderMappableColumns(columns), [columns])
-  const server = useMemo(() => draftFrom(ordered.map(column => ({ id: column.id, statuses: columnStatuses(column) }))), [ordered])
-  const serverKey = draftSignature(server)
-  const [draft, setDraft] = useState<MappingDraft>(server)
-  const baseRef = useRef(server)
-  const draftRef = useRef(draft)
+  // A sessão acompanha o servidor (sem gravação pendente, a tela adota; com gravação
+  // pendente, concilia) e continua montada quando o editor sai da tela.
+  const localSession = useColumnStatusSession(columns)
+  const s = session ?? localSession
+  const { baseRef, draftRef, draft, saving, undo, error, notice, editing, setEditing, newName, setNewName } = s
   draftRef.current = draft
   const snapshotRef = useRef<MappingDraft | null>(null)
   const [active, setActive] = useState<ColumnBaseStatus | null>(null)
   const [overContainer, setOverContainer] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [undo, setUndo] = useState<MappingDraft | null>(null)
-  const queueRef = useRef<Promise<void>>(Promise.resolve())
-  const pendingRef = useRef(0)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
-  const [newName, setNewName] = useState('')
-
-  // Colunas mudaram no servidor: sem gravação pendente, a tela acompanha; com gravação
-  // pendente, concilia (coluna excluída libera os status, coluna nova entra).
-  useEffect(() => {
-    setDraft(current => sameDraft(current, baseRef.current) ? server : reconcileDraft(current, server))
-    baseRef.current = server
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverKey])
 
   const editable = isAdmin
   const draftColumns = ordered.map(column => ({ ...column, statuses: draft[column.id] ?? [], baseStatus: draft[column.id]?.[0] ?? column.baseStatus }))
@@ -151,28 +142,37 @@ export function ColumnStatusBoard({ columns, isAdmin, derivedWeights, onSave, on
   const containerName = (id: string) => id === UNMAPPED_CONTAINER ? t('settings:statusMappingUnmapped') : columnName(id)
   const statusLabel = (status: ColumnBaseStatus) => t(`common:status.${status}`, { defaultValue: status })
 
-  const change = (next: MappingDraft) => { draftRef.current = next; setDraft(next) }
+  const change = (next: MappingDraft) => { draftRef.current = next; s.setDraft(next) }
 
   // Grava o mapeamento na hora (como no Jira). As gravações vão em fila, na ordem das
-  // solturas; se uma falhar, a tela volta ao que está no servidor.
+  // solturas; se uma falhar, a tela volta ao que está no servidor. A fila e os avisos
+  // são da sessão: continuam valendo com o editor fora da tela (outro grupo) e são
+  // descartados se a sessão for reiniciada.
   function commit(next: MappingDraft, previous: MappingDraft, isUndo = false) {
     if (sameDraft(next, previous)) { change(next); return }
     change(next)
-    setError(''); setNotice(''); setUndo(null)
+    s.setError(''); s.setNotice(''); s.setUndo(null)
     const entries = mapping(next)
-    pendingRef.current += 1
-    setSaving(true)
-    queueRef.current = queueRef.current.then(async () => {
+    const epoch = s.epochRef.current
+    const current = () => s.epochRef.current === epoch
+    s.pendingRef.current += 1
+    s.setSaving(true)
+    s.queueRef.current = s.queueRef.current.then(async () => {
+      if (!current()) return
       try {
         const result = await onSave(entries)
-        setNotice(isUndo ? t('settings:statusMappingUndone') : t('settings:statusMappingSaved', { count: result.relocatedCount }))
-        setUndo(isUndo ? null : previous)
+        if (!current()) return
+        s.setNotice(isUndo ? t('settings:statusMappingUndone') : t('settings:statusMappingSaved', { count: result.relocatedCount }))
+        s.setUndo(isUndo ? null : previous)
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : t('settings:statusMappingSaveError'))
+        if (!current()) return
+        s.setError(caught instanceof Error ? caught.message : t('settings:statusMappingSaveError'))
         change(baseRef.current)
       } finally {
-        pendingRef.current -= 1
-        if (pendingRef.current === 0) setSaving(false)
+        if (current()) {
+          s.pendingRef.current -= 1
+          if (s.pendingRef.current === 0) s.setSaving(false)
+        }
       }
     })
   }

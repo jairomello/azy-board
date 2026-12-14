@@ -1,6 +1,6 @@
 import { screen } from '../../../test/setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '../../../i18n'
 import { ColumnStatusBoard } from './ColumnStatusBoard'
@@ -141,17 +141,19 @@ describe('seção Colunas nas configurações', () => {
     ...overrides,
   })
 
-  test('modo mapeado: uma única seção "Colunas e status", sem o select de status base', () => {
+  test('modo mapeado: uma única seção "Colunas e status", sem o select de status base', async () => {
     render(<OrganizationSettingsSections {...sectionProps({ columns: mappedColumns(), statusMappingMode: 'MAPPED' })} />)
     expect(screen.getByRole('button', { name: 'Colunas e status' })).toBeTruthy()
+    // O editor carrega sob demanda (chunk próprio, fora do SettingsPage).
+    await waitFor(() => expect(document.querySelector('[data-column-status-board]')).toBeTruthy())
+    expect(document.querySelector('[data-column-status-board-loading]')).toBeNull()
     expect(screen.queryByLabelText('Status base da coluna')).toBeNull()
-    expect(document.querySelector('[data-column-status-board]')).toBeTruthy()
   })
 
   test('excluir coluna mapeada avisa que os status dela ficam sem coluna', async () => {
     const user = userEvent.setup()
     render(<OrganizationSettingsSections {...sectionProps({ columns: mappedColumns(), statusMappingMode: 'MAPPED' })} />)
-    await user.click(screen.getByRole('button', { name: 'Excluir a coluna Concluídas' }))
+    await user.click(await screen.findByRole('button', { name: 'Excluir a coluna Concluídas' }))
     expect(screen.getByText('Os status desta coluna (Concluída, Cancelada) ficarão sem coluna até você mapeá-los de novo.')).toBeTruthy()
   })
 

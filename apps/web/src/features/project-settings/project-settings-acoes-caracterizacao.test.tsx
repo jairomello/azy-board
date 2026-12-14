@@ -10,7 +10,8 @@ import i18n from '../../i18n'
 // Prende, na tela inteira, o endpoint que cada ação chama e a chave de cache que ela
 // invalida (A8-07), além das confirmações por `confirm()` de sprint e versão (A8-06)
 // e do bloqueio de TEAM_MEMBER (A8-03). A navegação entre seções fica isolada no
-// helper `revelarSecao`: hoje abre a sanfona; no redesenho deve só achar a seção.
+// helper `revelarSecao`. P9: a página trocou as sanfonas por grupos; o helper agora
+// só escolhe o grupo da seção na navegação lateral e devolve o card aberto.
 
 type Chamada = { metodo: string; caminho: string; corpo?: unknown }
 
@@ -68,7 +69,7 @@ mockModule('./hooks/useProjectSettingsData', () => ({
       setBoardMode: setter('boardMode'), setIsRestricted: setter('isRestricted'), setIsHidden: setter('isHidden'),
       setAdvancedChecklists: setter('advancedChecklists'), setHideModules: setter('hideModules'), setHideEpics: setter('hideEpics'),
       setStartDate: setter('startDate'), setPlannedEndDate: setter('plannedEndDate'), setPlannedPoints: setter('plannedPoints'),
-      setPlannedHours: setter('plannedHours'), setScope: setter('scope'), setManagerUserId: setter('managerUserId'),
+      setPlannedHours: setter('plannedHours'), setScope: setter('scope'), setManagerUserId: setter('managerUserId'), setManager: setter('manager'), setIcon: setter('icon'), setColor: setter('color'),
       invalidate: (...secoes: string[]) => { dados.invalidacoes.push(secoes); return Promise.resolve([]) },
       invalidateAll: () => { dados.invalidarTudo += 1; return Promise.resolve() },
       applyProject: (projeto: unknown) => { dados.aplicados.push(projeto) },
@@ -114,11 +115,50 @@ function renderTela(overrides: Record<string, unknown> = {}) {
   )
 }
 
-// Único ponto que conhece a navegação: abre a seção se ela estiver recolhida.
+// P9: grupo da navegação lateral onde cada seção mora (antes eram sanfonas soltas).
+const GRUPO_DA_SECAO: Record<string, string> = {
+  'Formato do board': 'Geral', 'Aparência': 'Geral', 'Visibilidade do projeto': 'Geral',
+  'Gerente Geral do Projeto': 'Pessoas', 'Membros & Squads': 'Pessoas',
+  'Colunas': 'Fluxo de trabalho', 'Checklists detalhados': 'Fluxo de trabalho',
+  'Planejamento': 'Planejamento e entrega', 'Módulos': 'Planejamento e entrega', 'Sprints': 'Planejamento e entrega',
+  'Versões': 'Planejamento e entrega', 'Centros de Custo': 'Planejamento e entrega',
+  'Integrações': 'Integrações',
+}
+
+// Único ponto que conhece a navegação: escolhe o grupo da seção, se ela não estiver
+// na tela, e devolve o card (região) da seção. O título e a descrição do card vêm da
+// casca (SettingsNavigationLayout), não do componente da seção: por isso o helper
+// exige que o corpo do card tenha recebido conteúdo do componente — sem isso, uma
+// seção que não desenha nada passaria por "revelada".
 async function revelarSecao(titulo: string) {
-  const recolhida = screen.queryAllByRole('button', { name: titulo, expanded: false })[0]
-  if (recolhida) fireEvent.click(recolhida)
-  return screen.getByRole('region', { name: titulo })
+  if (!screen.queryByRole('region', { name: titulo })) {
+    const navegacao = screen.getByRole('navigation', { name: 'Seções de configuração' })
+    fireEvent.click(within(navegacao).getByRole('link', { name: GRUPO_DA_SECAO[titulo] }))
+  }
+  const secao = screen.getByRole('region', { name: titulo })
+  // Integrações carregam sob demanda: espera o conteúdo chegar ao card.
+  await waitFor(() => {
+    const corpo = secao.querySelector('[data-settings-section-body]')
+    if (!corpo || corpo.childElementCount === 0) throw new Error(`A seção "${titulo}" está na navegação, mas o componente dela não desenhou nada no card.`)
+  })
+  return secao
+}
+
+// Um controle que só o componente de cada seção desenha (nunca a casca da navegação).
+const CONTEUDO_PROPRIO: Record<string, (secao: HTMLElement) => Promise<HTMLElement>> = {
+  'Formato do board': secao => within(secao).findByRole('radio', { name: /Hierárquico/ }),
+  'Aparência': secao => within(secao).findByRole('button', { name: 'Aparência' }),
+  'Visibilidade do projeto': secao => within(secao).findByRole('switch', { name: 'Restrito' }),
+  'Checklists detalhados': secao => within(secao).findByRole('switch'),
+  'Planejamento': secao => within(secao).findByLabelText('Total de Horas Previsto'),
+  'Gerente Geral do Projeto': secao => within(secao).findByRole('combobox'),
+  'Colunas': secao => within(secao).findByRole('button', { name: 'Nova coluna' }),
+  'Membros & Squads': secao => within(secao).findByRole('button', { name: 'Criar squad' }),
+  'Centros de Custo': secao => within(secao).findByRole('button', { name: 'Adicionar' }),
+  'Integrações': secao => within(secao).findByRole('button', { name: 'Salvar integração' }),
+  'Módulos': secao => within(secao).findByRole('button', { name: 'Criar módulo' }),
+  'Sprints': secao => within(secao).findByRole('button', { name: 'Criar sprint' }),
+  'Versões': secao => within(secao).findByRole('button', { name: '+ Nova versão' }),
 }
 
 const botoesSemNome = (linha: HTMLElement) => within(linha).getAllByRole('button').filter(botao => !botao.textContent?.trim())
@@ -163,11 +203,15 @@ describe('ProjectSettingsScreen — acesso (A8-03)', () => {
     expect(screen.queryByRole('button', { name: 'Formato do board' })).toBeNull()
   })
 
-  test('as 13 seções existem para quem pode acessar', () => {
+  test('as 13 seções existem para quem pode acessar', async () => {
     renderTela()
+    // P9: só o grupo ativo fica na tela; cada seção é alcançada pelo seu grupo.
     for (const titulo of ['Formato do board', 'Aparência', 'Visibilidade do projeto', 'Checklists detalhados', 'Planejamento', 'Gerente Geral do Projeto',
       'Colunas', 'Membros & Squads', 'Centros de Custo', 'Integrações', 'Módulos', 'Sprints', 'Versões']) {
-      expect(screen.getAllByRole('heading', { name: titulo }).length).toBeGreaterThan(0)
+      const secao = await revelarSecao(titulo)
+      expect(within(secao).getAllByRole('heading', { name: titulo }).length).toBeGreaterThan(0)
+      // O título é da casca; o conteúdo próprio prova que o componente da seção renderizou.
+      expect(await CONTEUDO_PROPRIO[titulo]!(secao)).toBeInTheDocument()
     }
   })
 })
