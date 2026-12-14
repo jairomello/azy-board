@@ -145,6 +145,26 @@ describe.skipIf(!runPostgres)('ADVANCED notificações (PostgreSQL + Valkey)', (
     expect(page.items).toHaveLength(0)
   })
 
+  test('atualização parcial das configurações preserva enabled e os demais campos', async () => {
+    const fixture = fixtures[0]!
+    const context = contextFor(fixture.tenantId)
+    await persistenceModule.notifications.saveTenantSettings(context, {
+      enabled: true, queueIntervalMinutes: 10, purgeIntervalHours: 24,
+    })
+    const nowIso = new Date().toISOString()
+    const updated = await persistenceModule.notifications.saveTenantSettings(context, {
+      lastPurgeAt: nowIso, lastPurgeRemoved: 7,
+    })
+    expect(updated.enabled).toBe(true)
+    expect(updated.queueIntervalMinutes).toBe(10)
+    expect(updated.purgeIntervalHours).toBe(24)
+    expect(updated.lastPurgeAt).toBe(nowIso)
+    expect(updated.lastPurgeRemoved).toBe(7)
+
+    const saved = await persistenceModule.notifications.getTenantSettings(context)
+    expect(saved).toMatchObject({ enabled: true, queueIntervalMinutes: 10, purgeIntervalHours: 24, lastPurgeRemoved: 7 })
+  })
+
   test('dois workers concorrentes enviam a mesma entrega uma única vez', async () => {
     const fixture = fixtures[0]!
     const context = contextFor(fixture.tenantId)

@@ -1715,25 +1715,32 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         }
       },
       async saveTenantSettings(context, input): Promise<TenantNotificationSettingsRecord> {
-        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
-        const value = { ...DEFAULT_NOTIFICATION_SETTINGS, ...patch }
+        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as Partial<TenantNotificationSettingsRecord>
+        const value = { ...DEFAULT_NOTIFICATION_SETTINGS, ...patch } as TenantNotificationSettingsRecord
         const updatedAt = new Date().toISOString()
+        // Upsert parcial: no conflito, apenas os campos enviados são alterados. Sem isso,
+        // um patch de expurgo reaplicaria os defaults e desligaria o módulo.
+        const columnByKey: Record<string, string> = {
+          enabled: 'enabled', queueIntervalMinutes: 'queue_interval_minutes', maxAttempts: 'max_attempts',
+          batchSize: 'batch_size', businessDays: 'business_days', businessStartMinutes: 'business_start_minutes',
+          businessEndMinutes: 'business_end_minutes', digestTimeMinutes: 'digest_time_minutes',
+          retentionDays: 'retention_days', purgeIntervalHours: 'purge_interval_hours', timezone: 'timezone',
+          digestItemLimit: 'digest_item_limit', lastPurgeAt: 'last_purge_at', lastPurgeRemoved: 'last_purge_removed',
+        }
+        const setClauses = Object.keys(patch)
+          .filter(key => columnByKey[key])
+          .map(key => `${columnByKey[key]}=EXCLUDED.${columnByKey[key]}`)
+        setClauses.push('updated_at=EXCLUDED.updated_at')
         const row = await q1(`INSERT INTO tenant_notification_settings
           (tenant_id, enabled, queue_interval_minutes, max_attempts, batch_size, business_days,
            business_start_minutes, business_end_minutes, digest_time_minutes, retention_days,
-           purge_interval_hours, timezone, digest_item_limit, updated_at)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-          ON CONFLICT (tenant_id) DO UPDATE SET
-            enabled=EXCLUDED.enabled, queue_interval_minutes=EXCLUDED.queue_interval_minutes,
-            max_attempts=EXCLUDED.max_attempts, batch_size=EXCLUDED.batch_size,
-            business_days=EXCLUDED.business_days, business_start_minutes=EXCLUDED.business_start_minutes,
-            business_end_minutes=EXCLUDED.business_end_minutes, digest_time_minutes=EXCLUDED.digest_time_minutes,
-            retention_days=EXCLUDED.retention_days, purge_interval_hours=EXCLUDED.purge_interval_hours,
-            timezone=EXCLUDED.timezone, digest_item_limit=EXCLUDED.digest_item_limit,
-            updated_at=EXCLUDED.updated_at RETURNING *`,
+           purge_interval_hours, timezone, digest_item_limit, last_purge_at, last_purge_removed, updated_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+          ON CONFLICT (tenant_id) DO UPDATE SET ${setClauses.join(', ')} RETURNING *`,
         [context.tenantId, value.enabled, value.queueIntervalMinutes, value.maxAttempts, value.batchSize,
           value.businessDays, value.businessStartMinutes, value.businessEndMinutes, value.digestTimeMinutes,
-          value.retentionDays, value.purgeIntervalHours, value.timezone, value.digestItemLimit, updatedAt])
+          value.retentionDays, value.purgeIntervalHours, value.timezone, value.digestItemLimit,
+          value.lastPurgeAt ?? null, value.lastPurgeRemoved ?? 0, updatedAt])
         if (!row) throw new Error('Falha ao salvar configurações de notificações no adapter PostgreSQL.')
         return {
           tenantId: row.tenant_id as string,
