@@ -131,6 +131,15 @@ describe.skipIf(!runPostgres)('ADVANCED notificações (PostgreSQL + Valkey)', (
     await persistenceModule.projects.updateProject(contextFor(fixture.tenantId), project.id, { isArchived: true })
     expect(await persistenceModule.notificationExpansion.getProjectNotificationState(fixture.tenantId, project.id)).toEqual({ isArchived: true })
 
+    // O arquivamento e a inclusão de membro agora capturam eventos no PostgreSQL.
+    // Encerra esses eventos de preparação para isolar o evento de sprint testado.
+    const setupEvents = (await persistenceModule.notificationEvents.listPendingForExpansion(1000))
+      .filter(event => event.tenantId === fixture.tenantId && event.projectId === project.id)
+    expect(setupEvents.map(event => event.eventKey)).toContain('project.archived')
+    for (const event of setupEvents) {
+      await persistenceModule.notificationEvents.markExpanded(contextFor(fixture.tenantId), event.id, new Date().toISOString())
+    }
+
     await persistenceModule.notificationEvents.append(contextFor(fixture.tenantId), {
       projectId: project.id, eventKey: 'sprint.started', actorId: null, actorKind: 'SYSTEM',
       itemId: null, itemTitleSnapshot: null, payload: { sprintName: 'Arquivada' },
