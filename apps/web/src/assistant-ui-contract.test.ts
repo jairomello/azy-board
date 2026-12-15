@@ -84,7 +84,7 @@ describe('contratos de interação do Azy Agent', () => {
     expect(text.includes("user.globalGroup === 'ROOT'")).toBe(true)
     expect(text.includes("href: '/admin/assistant'")).toBe(true)
     expect(text.includes("href: '/admin/users'")).toBe(true)
-    expect(text.includes('aria-expanded={adminExpanded}')).toBe(true)
+    expect(text.includes('aria-expanded={expanded}')).toBe(true)
   })
   test('configuração Root não envia credenciais para contexto global', async () => {
     const context = await source('./contexts/AssistantContext.tsx')

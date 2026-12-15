@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" role="img" aria-labelledby="titulo descricao">
+  <title id="titulo">Proposta de reorganização da sidebar do Azy Board</title>
+  <desc id="descricao">Sidebar com Board como pai de Configurações e Dashboard, submenu de Configurações com cinco grupos e itens Ajuda, Admin e Conta na parte inferior. Ao lado, a página de Configurações sem menu interno.</desc>
+
+  <rect width="960" height="640" fill="#0f1720"/>
+
+  <!-- Sidebar -->
+  <rect x="12" y="12" width="250" height="616" rx="18" fill="#18232c" stroke="#33424e"/>
+  <rect x="30" y="34" width="38" height="38" rx="11" fill="#f4f7f6"/>
+  <path d="M40 47h10v10H40zM52 47h6v6h-6zM43 59h8v6h-8zM53 57h6v8h-6z" fill="#135d57"/>
+  <text x="80" y="59" font-family="Inter,Segoe UI,sans-serif" font-size="18" font-weight="700" fill="#f4f7f6">AzyBoard</text>
+
+  <text x="32" y="112" font-family="Inter,Segoe UI,sans-serif" font-size="10" font-weight="700" letter-spacing="2" fill="#82939f">WORKSPACE</text>
+
+  <!-- Projetos -->
+  <rect x="28" y="128" width="218" height="38" rx="10" fill="transparent"/>
+  <rect x="40" y="139" width="15" height="12" rx="2" fill="none" stroke="#a5b3bc" stroke-width="1.7"/>
+  <path d="M40 143h6l2 3h7" fill="none" stroke="#a5b3bc" stroke-width="1.7"/>
+  <text x="66" y="152" font-family="Inter,Segoe UI,sans-serif" font-size="14" font-weight="600" fill="#d6dee3">Projetos</text>
+
+  <!-- Board ativo -->
+  <rect x="24" y="174" width="224" height="40" rx="10" fill="#25453f" stroke="#4e927f"/>
+  <rect x="24" y="174" width="3" height="40" rx="1.5" fill="#7de0bd"/>
+  <rect x="40" y="185" width="16" height="16" rx="3" fill="none" stroke="#9de8cd" stroke-width="1.6"/>
+  <path d="M45 190h6M45 195h6M45 200h6" stroke="#9de8cd" stroke-width="1.4"/>
+  <text x="66" y="199" font-family="Inter,Segoe UI,sans-serif" font-size="14" font-weight="700" fill="#f5fbf8">Board</text>
+
+  <!-- Configurações com submenu -->
+  <rect x="44" y="222" width="196" height="34" rx="8" fill="transparent"/>
+  <circle cx="57" cy="239" r="6" fill="none" stroke="#a8bcc5" stroke-width="1.5"/>
+  <path d="M57 235v4l3 2" stroke="#a8bcc5" stroke-width="1.5" fill="none"/>
+  <text x="72" y="244" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="600" fill="#c9d6dc">Configurações</text>
+  <path d="M214 236l5 5 5-5" fill="none" stroke="#a8bcc5" stroke-width="1.8" stroke-linecap="round"/>
+
+  <line x1="68" y1="260" x2="68" y2="386" stroke="#334550" stroke-width="1.5"/>
+  <text x="82" y="278" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Geral</text>
+  <text x="82" y="304" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Pessoas</text>
+  <text x="82" y="330" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Fluxo de trabalho</text>
+  <text x="82" y="356" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Planejamento e entrega</text>
+  <text x="82" y="382" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" font-weight="700" fill="#7de0bd">Integrações</text>
+
+  <!-- Dashboard filho -->
+  <rect x="44" y="402" width="196" height="34" rx="8" fill="transparent"/>
+  <rect x="54" y="411" width="15" height="15" rx="3" fill="none" stroke="#a8bcc5" stroke-width="1.5"/>
+  <path d="M58 416v6M62 420v2M66 417v5" stroke="#a8bcc5" stroke-width="1.3"/>
+  <text x="82" y="424" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="600" fill="#c9d6dc">Dashboard</text>
+
+  <!-- Itens globais na base -->
+  <line x1="30" y1="456" x2="244" y2="456" stroke="#2b3a45"/>
+  <text x="40" y="481" font-family="Inter,Segoe UI,sans-serif" font-size="13" fill="#c9d6dc">?</text>
+  <text x="66" y="481" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="600" fill="#c9d6dc">Ajuda</text>
+
+  <circle cx="48" cy="506" r="5.5" fill="none" stroke="#a8bcc5" stroke-width="1.5"/>
+  <path d="M39 518c1.5-5 5-7 9-7s7.5 2 9 7" fill="none" stroke="#a8bcc5" stroke-width="1.5"/>
+  <text x="66" y="512" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="600" fill="#c9d6dc">Admin</text>
+  <path d="M214 504l5 5 5-5" fill="none" stroke="#a8bcc5" stroke-width="1.8" stroke-linecap="round"/>
+
+  <circle cx="48" cy="540" r="5.5" fill="none" stroke="#a8bcc5" stroke-width="1.5"/>
+  <path d="M39 552c1.5-5 5-7 9-7s7.5 2 9 7" fill="none" stroke="#a8bcc5" stroke-width="1.5"/>
+  <text x="66" y="546" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="600" fill="#c9d6dc">Conta</text>
+
+  <line x1="30" y1="568" x2="244" y2="568" stroke="#2b3a45"/>
+  <text x="36" y="588" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="600" fill="#c9d6dc">Projeto Orquestra</text>
+  <text x="36" y="604" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#82939f">Trabalho conectado</text>
+  <text x="36" y="618" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#82939f">Versão 2026.12.15.2</text>
+  <path d="M228 610l-5 5 5 5" fill="none" stroke="#82939f" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Conteúdo de Configurações sem menu interno -->
+  <text x="300" y="52" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" letter-spacing="1.5" fill="#7de0bd">PROJETO ORQUESTRA</text>
+  <text x="300" y="88" font-family="Inter,Segoe UI,sans-serif" font-size="30" font-weight="700" fill="#f4f7f6">Configurações</text>
+  <text x="300" y="112" font-family="Inter,Segoe UI,sans-serif" font-size="13" fill="#9daeb8">Organize fluxo, pessoas e estrutura sem sair do workspace.</text>
+  <text x="300" y="132" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#5f727e">Mockup ilustrativo — sem menu interno, busca ou faixa horizontal de grupos.</text>
+
+  <text x="300" y="158" font-family="Inter,Segoe UI,sans-serif" font-size="22" font-weight="700" fill="#f4f7f6">Integrações</text>
+  <text x="300" y="180" font-family="Inter,Segoe UI,sans-serif" font-size="13" fill="#9daeb8">Microsoft Teams e conexões externas.</text>
+
+  <rect x="300" y="202" width="620" height="410" rx="12" fill="#18232c" stroke="#33424e"/>
+  <text x="320" y="234" font-family="Inter,Segoe UI,sans-serif" font-size="16" font-weight="700" fill="#f4f7f6">Integrações</text>
+  <text x="320" y="253" font-family="Inter,Segoe UI,sans-serif" font-size="12" fill="#9daeb8">Crie cards a partir de mensagens do Microsoft Teams.</text>
+  <line x1="320" y1="270" x2="900" y2="270" stroke="#2b3a45"/>
+
+  <text x="320" y="298" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="600" fill="#d6dee3">URL do webhook (cole no Teams)</text>
+  <rect x="320" y="310" width="500" height="34" rx="8" fill="#111b23" stroke="#3d4d59"/>
+  <text x="334" y="332" font-family="ui-monospace,SFMono-Regular,monospace" font-size="10" fill="#82939f">https://azyboard.jairo.tools/api/integrations/teams/messages/…</text>
+  <rect x="832" y="310" width="52" height="34" rx="8" fill="#1d2a34" stroke="#3d4d59"/>
+  <text x="850" y="332" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#c9d6dc">Copiar</text>
+
+  <text x="320" y="370" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="600" fill="#d6dee3">Token de segurança do Teams</text>
+  <rect x="320" y="382" width="564" height="34" rx="8" fill="#111b23" stroke="#3d4d59"/>
+  <text x="334" y="404" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#82939f">••••••••••••</text>
+  <text x="320" y="438" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#82939f">O Teams mostra este token ao criar o webhook. Ele fica no servidor e não é exibido depois.</text>
+
+  <rect x="320" y="454" width="160" height="26" rx="6" fill="#1d2a34" stroke="#3d4d59"/>
+  <text x="334" y="471" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#c9d6dc">Backlog</text>
+  <rect x="494" y="454" width="260" height="26" rx="6" fill="#1d2a34" stroke="#3d4d59"/>
+  <text x="508" y="471" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#c9d6dc">S5 — Backlog — pool</text>
+
+  <rect x="320" y="498" width="13" height="13" rx="3" fill="#7de0bd"/>
+  <path d="M323 504l2 2 4-5" fill="none" stroke="#0f1720" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="342" y="509" font-family="Inter,Segoe UI,sans-serif" font-size="12" fill="#d6dee3">Integração ativa</text>
+
+  <rect x="320" y="526" width="132" height="34" rx="8" fill="#7de0bd"/>
+  <text x="338" y="548" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#10211e">Salvar integração</text>
+  <rect x="464" y="526" width="112" height="34" rx="8" fill="transparent" stroke="#9f5a5a"/>
+  <text x="482" y="548" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="600" fill="#e6a1a1">Remover</text>
+
+  <text x="320" y="584" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="600" fill="#d6dee3">Últimas mensagens recebidas</text>
+  <text x="320" y="601" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#82939f">26/11/2026, 10:49:58 · Card criado</text>
+  <text x="320" y="617" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#82939f">23/11/2026, 11:41:52 · Card criado</text>
+</svg>

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import * as bunTest from 'bun:test'
 import i18n from '../../i18n'
+import { SettingsTestNav } from './test/settings-test-nav'
 
 // Teste de caracterização (P0 — rede de segurança do redesenho de Configurações).
 // Prende, na tela inteira, o endpoint que cada ação chama e a chave de cache que ela
@@ -110,6 +111,7 @@ function renderTela(overrides: Record<string, unknown> = {}) {
   dados.estado = estadoInicial(overrides)
   return render(
     <MemoryRouter initialEntries={['/projects/p-1/settings']}>
+      <SettingsTestNav />
       <Routes><Route path="/projects/:projectId/settings" element={<ProjectSettingsScreen />} /></Routes>
     </MemoryRouter>,
   )
@@ -127,7 +129,7 @@ const GRUPO_DA_SECAO: Record<string, string> = {
 
 // Único ponto que conhece a navegação: escolhe o grupo da seção, se ela não estiver
 // na tela, e devolve o card (região) da seção. O título e a descrição do card vêm da
-// casca (SettingsNavigationLayout), não do componente da seção: por isso o helper
+// casca (SettingsContentLayout), não do componente da seção: por isso o helper
 // exige que o corpo do card tenha recebido conteúdo do componente — sem isso, uma
 // seção que não desenha nada passaria por "revelada".
 async function revelarSecao(titulo: string) {

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import * as bunTest from 'bun:test'
 import i18n from '../../i18n'
+import { SettingsTestNav } from './test/settings-test-nav'
 
 configure({ asyncUtilTimeout: 5000 })
 const { setDefaultTimeout } = bunTest as unknown as { setDefaultTimeout: (ms: number) => void }
@@ -137,6 +138,7 @@ function renderTela(entrada: string) {
     <QueryClientProvider client={cliente}>
       <AppErrorBoundary isProduction recoverStaleBuild={() => false} reloadPage={() => {}}>
       <MemoryRouter initialEntries={[entrada]}>
+      <SettingsTestNav />
         <Routes><Route path="/projects/:projectId/settings" element={<ProjectSettingsScreen />} /></Routes>
       </MemoryRouter>
       </AppErrorBoundary>

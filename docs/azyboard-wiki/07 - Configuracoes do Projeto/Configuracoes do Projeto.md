@@ -10,13 +10,15 @@ As configurações determinam como o projeto é organizado, quem participa dele 
 
 ## Acessar as configurações
 
-Na barra lateral, selecione **Configurações**. A página tem uma navegação própria com cinco grupos; o grupo escolhido mostra as suas seções abertas, cada uma com título e uma descrição curta. Sob o grupo ativo aparecem atalhos que levam direto a cada seção.
+Na barra lateral, **Board** é o pai de **Configurações** e **Dashboard**. Abra **Configurações** e use o submenu, no mesmo estilo do submenu de Admin, para escolher um dos cinco grupos: Geral, Pessoas, Fluxo de trabalho, Planejamento e entrega ou Integrações. O grupo escolhido mostra as suas seções abertas, cada uma com título e uma descrição curta.
 
-O grupo fica no endereço da página (`#geral`, `#pessoas`, `#fluxo`, `#entrega` e `#integracoes`): dá para enviar o link de um grupo, e o botão voltar do navegador devolve o grupo anterior. Endereço sem grupo, ou com um grupo desconhecido, abre **Geral**. Trocar de grupo — pelo link, pelo endereço ou por voltar/avançar — grava o campo que estava em edição (como ao sair dele) e fecha como cancelada qualquer confirmação aberta.
+A página não tem menu interno, atalhos de seção nem busca: a navegação entre grupos fica no submenu da sidebar. O submenu abre automaticamente quando você entra nas Configurações e pode ser recolhido sem sair da página.
 
-Para achar uma configuração sem saber o grupo, use **Buscar configuração**: a busca procura no título, na descrição e em palavras-chave de todas as seções (sem diferenciar maiúsculas nem acentos), destaca o termo e indica o grupo de cada resultado.
+O grupo fica no endereço da página (`#geral`, `#pessoas`, `#fluxo`, `#entrega` e `#integracoes`): dá para enviar o link de um grupo, e o botão voltar do navegador devolve o grupo anterior. Endereço sem grupo, ou com um grupo desconhecido, abre **Geral**. Trocar de grupo — pelo submenu, pelo endereço ou por voltar/avançar — grava o campo que estava em edição (como ao sair dele) e fecha como cancelada qualquer confirmação aberta.
 
-No celular, os grupos ficam numa faixa horizontal acima do conteúdo, que rola sozinha até o grupo ativo; deslize a faixa para ver os demais.
+No celular, abra o menu lateral e use o mesmo submenu de Configurações no drawer; a escolha do grupo fecha o menu.
+
+**Ajuda**, **Admin** e **Conta** ficam na parte inferior da sidebar, acima do rodapé de projeto e versão, nessa ordem. O grupo Admin mantém o submenu e aparece apenas para Admin e Root.
 
 Membros de Equipe não acessam a página. Gerentes, Admins e Root veem as seções, e os controles de administração aparecem conforme o papel da pessoa no projeto.
 

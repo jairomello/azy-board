@@ -1,5 +1,6 @@
-// Contrato de navegação: o item `Ajuda` existe para todo usuário autenticado,
-// fica depois de `Conta` e antes do grupo `Admin`, que continua sendo o último.
+// Contrato de navegação: Ajuda, Admin e Conta ficam na parte inferior da sidebar,
+// na ordem Ajuda, Admin, Conta. Admin continua restrito a ADMIN/ROOT e a central
+// de ajuda abre em /help.
 import { screen } from './test/setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { render } from '@testing-library/react'
@@ -30,20 +31,22 @@ function renderShell() {
 }
 
 function navLabels(): string[] {
-  const nav = screen.getByRole('navigation', { name: t('navigation') })
-  // Cada item é renderizado duas vezes (variante compacta e estendida); o botão
-  // de expandir o grupo Admin não tem texto e é descartado.
-  const nodes = Array.from(nav.querySelectorAll('a, button')) as HTMLElement[]
+  const nodes = Array.from(document.querySelectorAll('nav a, nav button')) as HTMLElement[]
   return nodes.map(node => node.textContent?.trim() ?? '').filter(label => label.length > 0)
 }
 
+const gruposInferior = () => document.querySelector('[data-shell-bottom-nav]') as HTMLElement
+
 beforeEach(async () => { await i18n.changeLanguage('pt-BR') })
 
-describe('Ajuda na navegação da sidebar', () => {
-  test('aparece para usuário sem privilégio administrativo', () => {
+describe('Itens globais na parte inferior da sidebar', () => {
+  test('Ajuda e Conta aparecem para usuário sem privilégio administrativo, sem Admin', () => {
     globalGroup = 'TEAM_MEMBER'
     renderShell()
     const labels = navLabels()
+    expect(gruposInferior().textContent).toContain(t('help.navLabel'))
+    expect(gruposInferior().textContent).toContain(t('account'))
+    expect(gruposInferior().textContent).not.toContain(t('admin'))
     expect(labels).toContain(t('help.navLabel'))
     expect(labels).not.toContain(t('admin'))
   })
@@ -56,20 +59,20 @@ describe('Ajuda na navegação da sidebar', () => {
     for (const link of links) expect(link).toHaveAttribute('href', '/help')
   })
 
-  test('fica depois de Conta e o grupo Admin continua por último', () => {
+  test('ADMIN vê Ajuda, Admin e Conta nessa ordem, acima do rodapé', () => {
     globalGroup = 'ADMIN'
     renderShell()
     const labels = navLabels()
-    expect(labels.indexOf(t('help.navLabel'))).toBeGreaterThan(labels.indexOf(t('account')))
-    expect(labels.indexOf(t('admin'))).toBeGreaterThan(labels.indexOf(t('help.navLabel')))
-    expect(labels[labels.length - 1]).toBe(t('admin'))
+    expect(labels.indexOf(t('help.navLabel'))).toBeLessThan(labels.indexOf(t('admin')))
+    expect(labels.indexOf(t('admin'))).toBeLessThan(labels.indexOf(t('account')))
+    expect(labels[labels.length - 1]).toBe(t('account'))
   })
 
-  test('ROOT também vê Ajuda antes de Admin', () => {
+  test('ROOT vê Ajuda, Admin e Conta, com Admin antes de Conta', () => {
     globalGroup = 'ROOT'
     renderShell()
     const labels = navLabels()
     expect(labels).toContain(t('help.navLabel'))
-    expect(labels[labels.length - 1]).toBe(t('admin'))
+    expect(labels.indexOf(t('admin'))).toBeLessThan(labels.indexOf(t('account')))
   })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -15,12 +16,15 @@ import {
   CircleHelp,
   SlidersHorizontal,
   Bell,
+  Users,
+  Workflow,
+  CalendarRange,
+  Plug,
 } from 'lucide-react'
 import { LanguageSelector } from './LanguageSelector'
 import { ProfileDropdown } from './ProfileDropdown'
 import { NotificationBell } from './NotificationBell'
 import { ThemeToggle } from './ThemeToggle'
-import { Tooltip } from './ui/Tooltip'
 import { BrandLogo } from './BrandLogo'
 import { useAuth } from '../contexts/AuthContext'
 import { useAssistantCacheInvalidation } from '../hooks/useAssistantCacheInvalidation'
@@ -32,6 +36,7 @@ import type { AssistantScreenSnapshot } from '@azy-board/assistant-contracts'
 import { isProjectNameTruncated, truncateProjectName } from '../lib/projectName'
 import { projectIconComponent } from '../lib/iconCatalog'
 import { getBuildInfo } from '../lib/buildInfo'
+import { DEFAULT_SETTINGS_GROUP, SETTINGS_GROUPS, settingsGroupFromHash, type SettingsGroupId } from '../lib/settingsGroups'
 
 interface AppShellProps {
   children: ReactNode
@@ -56,12 +61,29 @@ interface AppShellProps {
   assistantScreenSnapshot?: AssistantScreenSnapshot | null
 }
 
+type NavPlacement = 'main' | 'bottom'
+
 interface NavItem {
+  /** Chave estável do item para o estado de expansão independente. */
+  id: string
   label: string
   href?: string
   icon: typeof FolderKanban
   active: boolean
+  placement?: NavPlacement
   children?: NavItem[]
+  /** Board mantém os filhos visíveis mesmo sem um estado de expansão. */
+  childrenAlwaysVisible?: boolean
+  /** Rótulo acessível da lista de filhos (ex.: grupos de Configurações). */
+  childrenLabel?: string
+}
+
+const SETTINGS_GROUP_ICONS: Record<SettingsGroupId, typeof FolderKanban> = {
+  geral: Settings,
+  pessoas: Users,
+  fluxo: Workflow,
+  entrega: CalendarRange,
+  integracoes: Plug,
 }
 
 const SIDEBAR_EXPANDED_STORAGE_KEY = 'shell-sidebar-expanded'
@@ -112,10 +134,14 @@ export function AppShell({
   const { t: tCommon } = useTranslation('common')
   const { t: tDashboard } = useTranslation('dashboard')
   const { t: tAssistant } = useTranslation('assistant')
+  const { t: tSettings } = useTranslation('settings')
   const buildInfo = getBuildInfo()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [sidebarExpanded, setSidebarExpanded] = useState(defaultSidebarExpanded)
-  const [adminExpanded, setAdminExpanded] = useState(location.pathname.startsWith('/admin'))
+  const [expandedNav, setExpandedNav] = useState<Record<string, boolean>>(() => ({
+    settings: location.pathname.includes('/settings'),
+    admin: location.pathname.startsWith('/admin'),
+  }))
   const inferredScreen: AssistantScreen = location.pathname === '/projects'
     ? 'projects-index'
     : location.pathname.includes('/settings')
@@ -152,73 +178,103 @@ export function AppShell({
     return () => setPageContext(null)
   }, [assistantBoardView, assistantFilters, assistantScreen, assistantScreenSnapshot, assistantSelectedItem, inferredScreen, projectId, projectName, setPageContext])
 
-  useEffect(() => setMobileOpen(false), [location.pathname])
+  useEffect(() => setMobileOpen(false), [location.pathname, location.hash])
   useEffect(() => {
-    if (location.pathname.startsWith('/admin')) setAdminExpanded(true)
+    setExpandedNav(previous => {
+      const next = { ...previous }
+      if (location.pathname.includes('/settings')) next.settings = true
+      if (location.pathname.startsWith('/admin')) next.admin = true
+      return next
+    })
   }, [location.pathname])
 
   const effectiveProjectId = projectId ?? localStorage.getItem('last-project-id') ?? undefined
   const navItems = useMemo<NavItem[]>(() => {
-    const items: NavItem[] = [{
-       label: tCommon('projects', { defaultValue: 'Projects' }),
+    const main: NavItem[] = [{
+      id: 'projects',
+      label: tCommon('projects', { defaultValue: 'Projects' }),
       href: '/projects',
       icon: FolderKanban,
       active: location.pathname === '/projects',
     }]
     if (effectiveProjectId) {
-      items.push({
+      const settingsActive = location.pathname.includes(`/projects/${effectiveProjectId}/settings`)
+      const activeSettingsGroup = settingsActive ? settingsGroupFromHash(location.hash) : DEFAULT_SETTINGS_GROUP
+      const settingsGroupLabels: Record<SettingsGroupId, string> = {
+        geral: tSettings('settingsGroupGeneral'),
+        pessoas: tSettings('settingsGroupPeople'),
+        fluxo: tSettings('settingsGroupWorkflow'),
+        entrega: tSettings('settingsGroupDelivery'),
+        integracoes: tSettings('integrations'),
+      }
+      const boardChildren: NavItem[] = []
+      if (canAccessProjectSettings(user?.globalGroup)) {
+        boardChildren.push({
+          id: 'settings',
+          label: tCommon('settings'),
+          href: settingsActive ? `/projects/${effectiveProjectId}/settings#${activeSettingsGroup}` : `/projects/${effectiveProjectId}/settings`,
+          icon: Settings,
+          active: settingsActive,
+          childrenLabel: tSettings('settingsNavGroupsLabel'),
+          children: SETTINGS_GROUPS.map(group => ({
+            id: `settings-${group.id}`,
+            label: settingsGroupLabels[group.id],
+            href: `/projects/${effectiveProjectId}/settings#${group.id}`,
+            icon: SETTINGS_GROUP_ICONS[group.id],
+            active: settingsActive && activeSettingsGroup === group.id,
+          })),
+        })
+      }
+      boardChildren.push({
+        id: 'dashboard',
+        label: tDashboard('navDashboard', { defaultValue: 'Dashboard' }),
+        href: `/projects/${effectiveProjectId}/dashboard`,
+        icon: BarChart3,
+        active: location.pathname.includes(`/projects/${effectiveProjectId}/dashboard`),
+      })
+      main.push({
+        id: 'board',
         label: tCommon('board', { defaultValue: 'Board' }),
         href: `/projects/${effectiveProjectId}/board`,
         icon: LayoutDashboard,
         active: location.pathname.includes(`/projects/${effectiveProjectId}/board`),
-      })
-      if (canAccessProjectSettings(user?.globalGroup)) {
-        items.push({
-          label: tCommon('settings'),
-          href: `/projects/${effectiveProjectId}/settings`,
-          icon: Settings,
-          active: location.pathname.includes(`/projects/${effectiveProjectId}/settings`),
-        })
-      }
-      items.push({
-        label: tDashboard('navDashboard', { defaultValue: 'Dashboard' }),
-        href: `/projects/${effectiveProjectId}/dashboard`,
-        icon: LayoutDashboard,
-        active: location.pathname.includes(`/projects/${effectiveProjectId}/dashboard`),
+        children: boardChildren,
+        childrenAlwaysVisible: true,
       })
     }
-    items.push({
-      label: tCommon('account'),
-      href: '/account',
-      icon: UserRound,
-      active: location.pathname === '/account',
-    })
-    // Central de ajuda: disponível a todo usuário autenticado, antes do grupo Admin.
-    items.push({
+
+    const bottom: NavItem[] = [{
+      id: 'help',
       label: tCommon('help.navLabel', { defaultValue: 'Ajuda' }),
       href: '/help',
       icon: CircleHelp,
       active: location.pathname.startsWith('/help'),
-    })
+      placement: 'bottom',
+    }]
     if (user && canAccessAdmin(user.globalGroup)) {
-      items.push({
+      bottom.push({
+        id: 'admin',
         label: tCommon('admin'),
         icon: UserRound,
         active: location.pathname.startsWith('/admin'),
+        placement: 'bottom',
         children: [
           {
+            id: 'admin-features',
             label: tCommon('adminFeatures.heading', { defaultValue: 'Recursos' }),
             href: '/admin/features',
             icon: SlidersHorizontal,
             active: location.pathname === '/admin/features',
           },
           {
+            id: 'admin-users',
             label: tCommon('users'),
             href: '/admin/users',
             icon: UserRound,
             active: location.pathname === '/admin/users',
           },
           {
+            id: 'admin-attachments',
             label: tCommon('attachments'),
             href: '/admin/attachments',
             icon: Paperclip,
@@ -226,6 +282,7 @@ export function AppShell({
           },
           ...(features?.notifications === true
             ? [{
+                id: 'admin-notifications',
                 label: tCommon('adminNotifications.heading'),
                 href: '/admin/notifications',
                 icon: Bell,
@@ -234,6 +291,7 @@ export function AppShell({
             : []),
           ...(user.globalGroup === 'ROOT'
             ? [{
+                id: 'admin-assistant',
                 label: tAssistant('tenantConfiguration', { defaultValue: 'Config. Tenant' }),
                 href: '/admin/assistant',
                 icon: Bot,
@@ -243,8 +301,87 @@ export function AppShell({
         ],
       })
     }
-    return items
-  }, [effectiveProjectId, location.pathname, user, tCommon, tDashboard, tAssistant])
+    bottom.push({
+      id: 'account',
+      label: tCommon('account'),
+      href: '/account',
+      icon: UserRound,
+      active: location.pathname === '/account',
+      placement: 'bottom',
+    })
+    return [...main, ...bottom]
+  }, [effectiveProjectId, location.hash, location.pathname, user, tCommon, tDashboard, tSettings, tAssistant, features])
+  const mainNavItems = navItems.filter(item => (item.placement ?? 'main') === 'main')
+  const bottomNavItems = navItems.filter(item => item.placement === 'bottom')
+
+  const toggleNavItem = (id: string, fallbackActive = false) => {
+    setExpandedNav(previous => ({ ...previous, [id]: !(previous[id] ?? fallbackActive) }))
+  }
+
+  function renderNavItem(item: NavItem, depth = 0): ReactNode {
+    const Icon = item.icon
+    const hasChildren = Boolean(item.children?.length)
+    const expandable = hasChildren && !item.childrenAlwaysVisible
+    const expanded = Boolean(item.childrenAlwaysVisible || (expandedNav[item.id] ?? item.active))
+    const labelClass = `text-sm font-medium hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'}`
+    const childLabelClass = `text-xs font-medium hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'}`
+    const rowClass = depth === 0
+      ? `group h-10 w-full flex items-center gap-3 px-2.5 rounded-lg transition-colors ${item.active ? 'bg-shell-active text-shell-foreground shadow-[inset_3px_0_0_var(--shell-accent)]' : 'text-shell-muted hover:text-shell-foreground hover:bg-white/10'}`
+      : `group h-9 w-full flex items-center gap-2 rounded-lg px-2 text-xs transition-colors ${item.active ? 'bg-shell-active text-shell-foreground' : 'text-shell-muted hover:bg-white/10 hover:text-shell-foreground'}`
+    const content = <><Icon className={depth === 0 ? 'w-[18px] h-[18px] flex-shrink-0' : 'h-4 w-4 flex-shrink-0'} /><span className={depth === 0 ? labelClass : childLabelClass}>{item.label}</span></>
+    const row = item.href ? (
+      <Link
+        to={item.href}
+        aria-current={item.active ? 'page' : undefined}
+        aria-label={item.label}
+        title={item.label}
+        className={rowClass}
+      >
+        {content}
+      </Link>
+    ) : (
+      <button
+        type="button"
+        aria-label={item.label}
+        aria-expanded={expandable ? expanded : undefined}
+        title={item.label}
+        onClick={() => toggleNavItem(item.id, item.active)}
+        className={rowClass}
+      >
+        {content}
+      </button>
+    )
+    const rowWithControl = expandable ? (
+      <div className="flex items-center">
+        <div className="min-w-0 flex-1">{row}</div>
+        <button
+          type="button"
+          aria-label={item.label}
+          aria-expanded={expanded}
+          aria-controls={`nav-children-${item.id}`}
+          onClick={() => toggleNavItem(item.id, item.active)}
+          className="mr-1 rounded p-1 text-shell-muted hover:bg-white/10 hover:text-shell-foreground"
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+    ) : row
+
+    const childrenClass = item.childrenAlwaysVisible
+      ? `mt-1 space-y-1 ${sidebarExpanded ? 'ml-7 border-l border-shell-border pl-2' : 'ml-7 pl-2 max-lg:ml-7 max-lg:pl-2 min-[1280px]:ml-0 min-[1280px]:border-0 min-[1280px]:pl-0'}`
+      : `mt-1 space-y-1 ml-7 border-l border-shell-border pl-2 hidden max-lg:block ${sidebarExpanded ? 'min-[1280px]:block' : ''}`
+
+    return (
+      <div key={item.id} data-nav-item={item.id}>
+        {rowWithControl}
+        {hasChildren && expanded && (
+          <div id={`nav-children-${item.id}`} role="group" aria-label={item.childrenLabel} className={childrenClass}>
+            {item.children!.map(child => renderNavItem(child, depth + 1))}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   const sidebar = (
     <div className="h-full min-h-0 flex flex-col">
@@ -266,90 +403,15 @@ export function AppShell({
         <p className={`mt-7 mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-shell-muted hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'}`}>
           {tCommon('workspace')}
         </p>
-        <nav className="space-y-1 mt-4 min-[1280px]:mt-0" aria-label={tCommon('navigation')}>
-        {navItems.map(item => {
-          const Icon = item.icon
-          const link = item.children ? (
-            <button
-              key={item.href ?? item.label}
-              type="button"
-              aria-expanded={adminExpanded}
-              onClick={() => setAdminExpanded((expanded) => !expanded)}
-              className={`group h-10 w-full flex items-center gap-3 px-2.5 rounded-lg transition-colors ${item.active ? 'bg-shell-active text-shell-foreground shadow-[inset_3px_0_0_var(--shell-accent)]' : 'text-shell-muted hover:text-shell-foreground hover:bg-white/10'}`}
-            >
-              <Icon className="w-[18px] h-[18px] flex-shrink-0" />
-              <span className={`text-sm font-medium hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'}`}>{item.label}</span>
-            </button>
-          ) : (
-            <Link
-              key={item.href}
-              to={item.href!}
-              aria-current={item.active ? 'page' : undefined}
-              className={`group h-10 flex items-center gap-3 px-2.5 rounded-lg transition-colors ${
-                item.active
-                  ? 'bg-shell-active text-shell-foreground shadow-[inset_3px_0_0_var(--shell-accent)]'
-                  : 'text-shell-muted hover:text-shell-foreground hover:bg-white/10'
-              }`}
-            >
-              <Icon className="w-[18px] h-[18px] flex-shrink-0" />
-              <span className={`text-sm font-medium hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'}`}>{item.label}</span>
-            </Link>
-          )
-          const children =
-            item.children && adminExpanded ? (
-              <div className={`max-lg:block lg:hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'} ml-7 mt-1 space-y-1 border-l border-shell-border pl-2`}>
-                {item.children.map((child) => {
-                  const ChildIcon = child.icon
-                  if (!child.href) return null
-                  return (
-                    <Link
-                      key={child.href}
-                      to={child.href}
-                      aria-current={child.active ? 'page' : undefined}
-                      className={`flex h-9 items-center gap-2 rounded-lg px-2 text-xs transition-colors ${child.active ? 'bg-shell-active text-shell-foreground' : 'text-shell-muted hover:bg-white/10 hover:text-shell-foreground'}`}
-                    >
-                      <ChildIcon className="h-4 w-4 flex-shrink-0" />
-                      <span>{child.label}</span>
-                    </Link>
-                  )
-                })}
-              </div>
-            ) : null
-          const itemContent = item.children ? (
-            <div className="flex items-center">
-              <div className="min-w-0 flex-1">{link}</div>
-              <button
-                type="button"
-                aria-label={item.label}
-                aria-expanded={adminExpanded}
-                onClick={() => setAdminExpanded((expanded) => !expanded)}
-                className="-ml-10 mr-1 rounded p-1 text-shell-muted hover:bg-white/10 hover:text-shell-foreground"
-              >
-                <ChevronDown
-                  className={`h-4 w-4 transition-transform ${adminExpanded ? 'rotate-180' : ''}`}
-                />
-              </button>
-            </div>
-          ) : (
-            link
-          )
-          return (
-            <div key={item.href ?? item.label} className="max-[1279px]:flex max-[1279px]:justify-center">
-              <div className={sidebarExpanded ? 'min-[1280px]:hidden' : 'min-[1280px]:block'}>
-                <Tooltip label={item.label}>
-                  {itemContent}{children}
-                </Tooltip>
-              </div>
-              <div className={`hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'}`}>
-                {itemContent}
-                {children}
-              </div>
-            </div>
-          )
-        })}
+        <nav data-shell-main-nav className="min-h-0 flex-1 space-y-1 overflow-y-auto mt-4 min-[1280px]:mt-0" aria-label={tCommon('navigation')}>
+          {mainNavItems.map(item => renderNavItem(item))}
         </nav>
 
-        <div className="mt-auto px-2">
+        <nav data-shell-bottom-nav className="mt-3 space-y-1 border-t border-shell-border pt-3" aria-label={tCommon('globalNavigation', { defaultValue: 'Navegação global' })}>
+          {bottomNavItems.map(item => renderNavItem(item))}
+        </nav>
+
+        <div className="mt-3 px-2">
           <div className={`hidden ${sidebarExpanded ? 'min-[1280px]:block' : 'min-[1280px]:hidden'}`}>
             <p className="text-xs font-medium text-shell-foreground truncate flex items-center gap-1.5">
               {ProjectIcon ? <ProjectIcon className="w-3.5 h-3.5 flex-shrink-0" style={{ color: projectColor ?? undefined }} /> : null}
@@ -388,7 +450,7 @@ export function AppShell({
             aria-label={tCommon('closeNavigation')}
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="absolute inset-y-3 left-3 w-[250px] rounded-2xl bg-shell-sidebar border border-shell-border shadow-2xl overflow-hidden [&_span]:!block">
+          <aside data-shell-mobile-drawer className="absolute inset-y-3 left-3 w-[250px] rounded-2xl bg-shell-sidebar border border-shell-border shadow-2xl overflow-hidden [&_span]:!block">
             <button
               onClick={() => setMobileOpen(false)}
               className="absolute right-3 top-4 p-2 rounded-lg text-shell-muted hover:text-shell-foreground hover:bg-white/10 z-10"

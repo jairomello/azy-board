@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom'
 import * as bunTest from 'bun:test'
 import i18n from '../../i18n'
+import { SettingsTestNav } from './test/settings-test-nav'
 
 // A tela inteira montada é pesada: sob carga (suíte inteira em paralelo) um teste longo
 // passa dos 5 s padrão e, ao estourar, continua rodando por baixo do teste seguinte.
@@ -114,6 +115,7 @@ function renderTela(overrides: Record<string, unknown> = {}, entrada = '/project
   }
   return render(
     <MemoryRouter initialEntries={[entrada]}>
+      <SettingsTestNav />
       <Routes><Route path="/projects/:projectId/settings" element={<><ProjectSettingsScreen /><Local /><Voltar /><Navegador /></>} /></Routes>
     </MemoryRouter>,
   )
@@ -122,7 +124,6 @@ function renderTela(overrides: Record<string, unknown> = {}, entrada = '/project
 const navegacao = () => screen.getByRole('navigation', { name: 'Seções de configuração' })
 const conteudo = () => document.querySelector<HTMLElement>('[data-settings-content]')!
 const linkDoGrupo = (nome: string) => within(navegacao()).getByRole('link', { name: nome })
-const busca = () => screen.getByRole('searchbox', { name: 'Buscar configuração' })
 
 // Títulos das seções visíveis no conteúdo, na ordem do DOM.
 function secoesVisiveis() {
@@ -181,15 +182,6 @@ describe('R1 — coluna em edição no editor mapeado não rouba o foco ao volta
     await navegar(1)
     await waitFor(() => expect(campoRenomear()).not.toBeNull())
     expect(document.activeElement).not.toBe(campoRenomear())
-  })
-  test('pela busca: foco fica na busca', async () => {
-    const user = userEvent.setup()
-    renderTela(MAPEADO, '/projects/p-1/settings#fluxo')
-    await abrirRenomear(user)
-    await user.click(linkDoGrupo('Geral'))
-    await user.type(busca(), 'status')
-    await waitFor(() => expect(campoRenomear()).not.toBeNull())
-    expect(document.activeElement).toBe(busca())
   })
 })
 
@@ -261,6 +253,7 @@ describe('R4 — rascunhos não passam de um projeto para outro', () => {
 // Re-renderiza a tela com o `estado` atual (dados novos do hook, como após invalidar).
 function arvore(entrada: string) {
   return <MemoryRouter initialEntries={[entrada]}>
+      <SettingsTestNav />
     <Routes><Route path="/projects/:projectId/settings" element={<><ProjectSettingsScreen /><Local /><Voltar /><Navegador /></>} /></Routes>
   </MemoryRouter>
 }

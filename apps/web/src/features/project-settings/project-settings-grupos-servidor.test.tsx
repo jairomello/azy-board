@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom'
 import * as bunTest from 'bun:test'
 import i18n from '../../i18n'
+import { SettingsTestNav } from './test/settings-test-nav'
 
 // A tela inteira montada é pesada: sob carga (suíte inteira em paralelo) um teste longo
 // passa dos 5 s padrão e, ao estourar, continua rodando por baixo do teste seguinte.
@@ -110,6 +111,7 @@ function renderTela(overrides: Record<string, unknown> = {}, entrada = '/project
   }
   return render(
     <MemoryRouter initialEntries={[entrada]}>
+      <SettingsTestNav />
       <Routes><Route path="/projects/:projectId/settings" element={<><ProjectSettingsScreen /><Local /><Voltar /><Navegador /></>} /></Routes>
     </MemoryRouter>,
   )
@@ -139,6 +141,7 @@ const regiaoColunas = () => screen.getByRole('region', { name: 'Colunas e status
 // Re-renderiza a tela com o `estado` atual (dados novos do hook, como após invalidar).
 function arvore(entrada: string) {
   return <MemoryRouter initialEntries={[entrada]}>
+      <SettingsTestNav />
     <Routes><Route path="/projects/:projectId/settings" element={<><ProjectSettingsScreen /><Local /><Voltar /><Navegador /></>} /></Routes>
   </MemoryRouter>
 }

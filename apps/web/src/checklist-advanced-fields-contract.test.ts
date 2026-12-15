@@ -46,9 +46,10 @@ describe('contratos de checklists detalhados (card T5)', () => {
     const screen = await source('./features/project-settings/ProjectSettingsScreen.tsx')
     contains(screen, 'advancedChecklists: value')
     // P9: a lista de seções saiu da tela (antes alimentava o "Expandir tudo") e foi para
-    // a navegação por grupos; a seção de checklists continua registrada, no grupo Fluxo.
-    const navigation = await source('./features/project-settings/model/settingsNavigation.ts')
-    contains(navigation, "{ id: 'fluxo', sections: ['columns', 'checklists'] }")
+    // o modelo compartilhado dos grupos, consumido pela tela e pelo submenu da sidebar;
+    // a seção de checklists continua registrada, no grupo Fluxo.
+    const groups = await source('./lib/settingsGroups.ts')
+    contains(groups, "sections: ['columns', 'checklists']")
   })
 
   test('as três locales definem as chaves de checklist detalhado', async () => {

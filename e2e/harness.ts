@@ -199,10 +199,19 @@ export async function createModule(page: Page, moduleName: string) {
   await page.getByRole('heading', { name: 'Novo módulo' }).waitFor({ state: 'detached', timeout: 15_000 })
 }
 
-// P9: Configurações navegam por grupos (Geral, Pessoas, Fluxo de trabalho,
-// Planejamento e entrega, Integrações), com as seções abertas no grupo escolhido.
+// P9: Configurações navegam por grupos no submenu da sidebar (Geral, Pessoas,
+// Fluxo de trabalho, Planejamento e entrega, Integrações), com as seções abertas
+// no grupo escolhido e sem menu interno na página.
 export async function openSettingsGroup(page: Page, groupName: string) {
-  await page.getByRole('navigation', { name: 'Seções de configuração' }).getByRole('link', { name: groupName, exact: true }).click()
+  const submenu = () => page.getByRole('group', { name: 'Grupos de configuração' })
+  // Ao entrar nas Configurações o submenu abre sozinho; espera o commit da rota
+  // antes de decidir se é preciso abrir manualmente (ele pode ter sido recolhido).
+  const alreadyOpen = await submenu().first().waitFor({ state: 'visible', timeout: 2_000 }).then(() => true).catch(() => false)
+  if (!alreadyOpen) {
+    await page.locator('button[aria-controls="nav-children-settings"]').first().click()
+    await submenu().first().waitFor({ state: 'visible', timeout: 15_000 })
+  }
+  await submenu().getByRole('link', { name: groupName, exact: true }).click()
   await page.getByRole('main').getByRole('heading', { level: 2, name: groupName, exact: true }).waitFor({ timeout: 15_000 })
 }
 

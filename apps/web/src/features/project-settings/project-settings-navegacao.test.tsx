@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom'
 import * as bunTest from 'bun:test'
 import i18n from '../../i18n'
+import { SettingsTestNav } from './test/settings-test-nav'
 
 // A tela inteira montada é pesada: sob carga (suíte inteira em paralelo) um teste longo
 // passa dos 5 s padrão e, ao estourar, continua rodando por baixo do teste seguinte.
@@ -137,6 +138,7 @@ function renderTela(overrides: Record<string, unknown> = {}, entrada = '/project
   }
   return render(
     <MemoryRouter initialEntries={[entrada]}>
+      <SettingsTestNav />
       <Routes><Route path="/projects/:projectId/settings" element={<><ProjectSettingsScreen /><Local /><Voltar /><Navegador /></>} /></Routes>
     </MemoryRouter>,
   )
@@ -146,7 +148,6 @@ const navegacao = () => screen.getByRole('navigation', { name: 'Seções de conf
 const conteudo = () => document.querySelector<HTMLElement>('[data-settings-content]')!
 const linkDoGrupo = (nome: string) => within(navegacao()).getByRole('link', { name: nome })
 const hashAtual = () => screen.getByTestId('local').textContent
-const busca = () => screen.getByRole('searchbox', { name: 'Buscar configuração' })
 
 // Títulos das seções visíveis no conteúdo, na ordem do DOM.
 function secoesVisiveis() {
@@ -172,14 +173,13 @@ beforeEach(async () => {
 })
 
 describe('Configurações do projeto — navegação por grupos (P9)', () => {
-  test('a navegação lista os 5 grupos na ordem, cada um com a contagem de seções', () => {
+  test('o submenu lista os 5 grupos na ordem e sem contadores ou busca', () => {
     renderTela()
     const links = within(navegacao()).getAllByRole('link')
     expect(links.map(link => link.getAttribute('href'))).toEqual(GRUPOS.map(grupo => `/projects/p-1/settings${grupo.hash}`))
-    for (const grupo of GRUPOS) {
-      const link = linkDoGrupo(grupo.nome)
-      expect(link.querySelector('[data-settings-group-count]')?.textContent).toBe(String(grupo.secoes.length))
-    }
+    expect(links.map(link => link.textContent)).toEqual(GRUPOS.map(grupo => grupo.nome))
+    expect(within(navegacao()).queryByRole('searchbox')).toBeNull()
+    expect(document.querySelector('[data-settings-group-count]')).toBeNull()
   })
 
   test('sem hash abre Geral, com título, descrição e só as suas seções', () => {
@@ -218,11 +218,10 @@ describe('Configurações do projeto — navegação por grupos (P9)', () => {
     expect(screen.queryByRole('button', { name: 'Recolher tudo' })).toBeNull()
   })
 
-  test('Módulos só existe em board hierárquico; no simples Entrega conta 4 seções', async () => {
+  test('Módulos só existe em board hierárquico; no simples Entrega mostra 4 seções', async () => {
     renderTela({ boardMode: 'SIMPLE' }, '/projects/p-1/settings#entrega')
     expect(secoesVisiveis()).toEqual(['Planejamento', 'Sprints', 'Versões', 'Centros de Custo'])
-    expect(linkDoGrupo('Planejamento e entrega').querySelector('[data-settings-group-count]')?.textContent).toBe('4')
-    expect(within(navegacao()).queryByRole('button', { name: 'Módulos' })).toBeNull()
+    expect(within(navegacao()).queryByRole('link', { name: 'Módulos' })).toBeNull()
   })
 
   test('com hideModules em board hierárquico, Módulos continua na página (como hoje)', () => {
@@ -267,171 +266,14 @@ describe('Configurações do projeto — grupo no hash da URL (P9)', () => {
   })
 })
 
-describe('Configurações do projeto — links de seção (P9)', () => {
-  const scrollOriginal = Element.prototype.scrollIntoView
-  let rolados: Element[] = []
-  beforeEach(() => {
-    rolados = []
-    Element.prototype.scrollIntoView = function (this: Element) { rolados.push(this) }
-  })
-  afterEach(() => { Element.prototype.scrollIntoView = scrollOriginal })
-  // A faixa de grupos também rola (até o grupo ativo); aqui só interessam as seções.
-  const secoesRoladas = () => rolados.filter(elemento => elemento.hasAttribute('data-settings-section'))
-
-  test('sob o grupo ativo aparecem links para cada seção, e só para as dele', () => {
+describe('Configurações do projeto — sem menu interno (P9)', () => {
+  test('o conteúdo não tem menu lateral, faixa de grupos nem busca', () => {
     renderTela({}, '/projects/p-1/settings#entrega')
-    const lista = within(navegacao()).getByRole('list', { name: 'Seções de Planejamento e entrega' })
-    expect(within(lista).getAllByRole('button').map(botao => botao.textContent)).toEqual(['Planejamento', 'Módulos', 'Sprints', 'Versões', 'Centros de Custo'])
-    expect(within(navegacao()).queryByRole('button', { name: 'Formato do board' })).toBeNull()
-    expect(within(navegacao()).queryByRole('button', { name: 'Colunas' })).toBeNull()
-  })
-
-  test('clicar no link rola até a seção e põe o foco nela', async () => {
-    const user = userEvent.setup()
-    renderTela({}, '/projects/p-1/settings#entrega')
-    await user.click(within(navegacao()).getByRole('button', { name: 'Versões' }))
-    const versoes = screen.getByRole('region', { name: 'Versões' })
-    // Compara por nome: diferença entre elementos do DOM trava o formatador do bun.
-    expect(secoesRoladas().map(elemento => elemento.getAttribute('aria-label'))).toEqual(['Versões'])
-    expect(secoesRoladas()[0] === versoes).toBe(true)
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Versões')
-    expect(document.activeElement === versoes).toBe(true)
-  })
-
-  test('o link de seção não troca o grupo nem o hash', async () => {
-    const user = userEvent.setup()
-    renderTela({}, '/projects/p-1/settings#pessoas')
-    await user.click(within(navegacao()).getByRole('button', { name: 'Membros & Squads' }))
-    expect(hashAtual()).toBe('#pessoas')
-    expect(secoesRoladas().map(elemento => elemento.getAttribute('aria-label'))).toEqual(['Membros & Squads'])
-    expect(secoesRoladas()[0] === screen.getByRole('region', { name: 'Membros & Squads' })).toBe(true)
-  })
-})
-
-describe('Configurações do projeto — busca (P9)', () => {
-  test('acha pelo título em qualquer grupo, destaca o termo e mostra o grupo de origem', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.type(busca(), 'sprint')
-    expect(within(conteudo()).getByRole('heading', { level: 2, name: 'Resultados' })).toBeInTheDocument()
-    expect(within(conteudo()).getByText('1 seção com “sprint”')).toBeInTheDocument()
-    expect(secoesVisiveis()).toEqual(['Sprints'])
-    const regiao = screen.getByRole('region', { name: 'Sprints' })
-    expect([...regiao.querySelectorAll('mark')].map(marca => marca.textContent)).toEqual(['Sprint'])
-    expect(within(conteudo()).getByText('Planejamento e entrega', { selector: '[data-settings-result-group]' })).toBeInTheDocument()
-    // Durante a busca nenhum grupo fica ativo e o conteúdo da seção continua funcional.
-    expect(grupoAtivo()).toEqual([])
-    expect(within(regiao).getByRole('button', { name: 'Criar sprint' })).toBeInTheDocument()
-  })
-
-  test('acha pela descrição e destaca nela', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.type(busca(), 'apropriar')
-    expect(secoesVisiveis()).toEqual(['Centros de Custo'])
-    expect([...screen.getByRole('region', { name: 'Centros de Custo' }).querySelectorAll('mark')].map(marca => marca.textContent)).toEqual(['apropriar'])
-  })
-
-  test('acha por palavra-chave que não aparece na tela', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.type(busca(), 'webhook')
-    expect(secoesVisiveis()).toEqual(['Integrações'])
-  })
-
-  test('ignora acento e caixa e devolve as seções na ordem dos grupos', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.type(busca(), 'MODULOS')
-    expect(secoesVisiveis()).toEqual(['Formato do board', 'Módulos'])
-    expect([...screen.getByRole('region', { name: 'Módulos' }).querySelectorAll('mark')].map(marca => marca.textContent)).toEqual(['Módulos'])
-    expect(within(conteudo()).getByText('2 seções com “MODULOS”')).toBeInTheDocument()
-  })
-
-  test('em board simples a busca não devolve Módulos', async () => {
-    const user = userEvent.setup()
-    renderTela({ boardMode: 'SIMPLE' })
-    await user.type(busca(), 'modulos')
-    expect(secoesVisiveis()).toEqual(['Formato do board'])
-  })
-
-  test('sem resultado mostra a mensagem e nenhuma seção', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.type(busca(), 'xyzabc')
-    expect(within(conteudo()).getByText('Nenhuma seção com “xyzabc”. Tente “sprint”, “teams” ou “colunas”.')).toBeInTheDocument()
-    expect(secoesVisiveis()).toEqual([])
-  })
-
-  test('limpar a busca volta ao grupo ativo; escolher um grupo limpa a busca', async () => {
-    const user = userEvent.setup()
-    renderTela({}, '/projects/p-1/settings#pessoas')
-    await user.type(busca(), 'colunas')
-    expect(secoesVisiveis()).toEqual(['Colunas'])
-    // Apagar o termo com o teclado (o `user.clear` do happy-dom não chega ao React).
-    await user.type(busca(), '{Backspace}'.repeat('colunas'.length))
-    expect(busca()).toHaveValue('')
-    expect(grupoAtivo()).toEqual(['Pessoas'])
-    expect(secoesVisiveis()).toEqual(['Gerente Geral do Projeto', 'Membros & Squads'])
-
-    await user.type(busca(), 'colunas')
-    await user.click(linkDoGrupo('Integrações'))
-    expect(busca()).toHaveValue('')
-    expect(secoesVisiveis()).toEqual(['Integrações'])
-  })
-
-  test('busca fica isolada do preenchimento automático de credenciais do navegador', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.click(linkDoGrupo('Integrações'))
-    const campo = busca()
-    expect(campo).toHaveAttribute('autocomplete', 'off')
-    expect(campo).toHaveAttribute('name', 'settings-search')
-    expect(campo).toHaveAttribute('data-lpignore', 'true')
-    expect(campo).toHaveAttribute('data-1p-ignore', 'true')
-    expect(campo).toHaveAttribute('data-bwignore', 'true')
-    expect(secoesVisiveis()).toEqual(['Integrações'])
-  })
-
-  test('busca só com espaços não filtra', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.type(busca(), '   ')
-    expect(busca()).toHaveValue('   ')
-    expect(grupoAtivo()).toEqual(['Geral'])
-    expect(within(conteudo()).queryByRole('heading', { level: 2, name: 'Resultados' })).toBeNull()
-    expect(secoesVisiveis()).toEqual(['Formato do board', 'Aparência', 'Visibilidade do projeto'])
-  })
-})
-
-describe('Configurações do projeto — tela estreita (P9)', () => {
-  test('abaixo de md a navegação é uma faixa horizontal rolável acima do conteúdo e nada força largura', () => {
-    renderTela()
-    const leiaute = navegacao().parentElement!
-    // Uma coluna por padrão (navegação em cima, conteúdo embaixo); duas colunas a partir de md (768 px).
-    expect(leiaute.className).toContain('grid')
-    expect(leiaute.className).toContain('md:grid-cols-[240px_minmax(0,1fr)]')
-    expect(/(^|\s)grid-cols-/.test(leiaute.className)).toBe(false)
-    expect(leiaute.firstElementChild === navegacao()).toBe(true)
-    expect(navegacao().className).toContain('min-w-0')
-    const grupos = within(navegacao()).getByRole('list', { name: 'Grupos de configuração' })
-    expect(grupos.className).toContain('overflow-x-auto')
-    expect(grupos.className).toContain('md:flex-col')
-    expect(grupos.className).toContain('md:overflow-visible')
-    for (const link of within(grupos).getAllByRole('link')) {
-      expect(link.className).toContain('shrink-0')
-      expect(link.className).toContain('whitespace-nowrap')
-      // Na lateral (md+) o rótulo longo quebra linha em vez de empurrar a contagem para fora.
-      expect(link.className).toContain('md:whitespace-normal')
-    }
-    // Os links de seção só aparecem na navegação lateral (md+).
-    const secoes = within(navegacao()).getByRole('list', { name: 'Seções de Geral' })
-    expect(secoes.className).toContain('hidden')
-    expect(secoes.className).toContain('md:flex')
-    expect(conteudo().className).toContain('min-w-0')
-    // O AppShell já tem o <main> da página: a casca não cria um segundo landmark principal.
-    expect(screen.queryByRole('main')).toBeNull()
-    expect(busca().className).toContain('w-full')
+    const area = conteudo()
+    expect(within(area).queryByRole('navigation')).toBeNull()
+    expect(within(area).queryByRole('searchbox')).toBeNull()
+    expect(area.className).toContain('min-w-0')
+    expect(secoesVisiveis()).toEqual(['Planejamento', 'Módulos', 'Sprints', 'Versões', 'Centros de Custo'])
   })
 })
 
@@ -439,7 +281,7 @@ describe('Configurações do projeto — acesso e gating de admin por grupo (P9)
   test('TEAM_MEMBER continua vendo acesso negado, sem navegação nem busca', () => {
     renderTela({ user: { id: 'u9', name: 'Equipe', globalGroup: 'TEAM_MEMBER' }, isAdmin: false })
     expect(screen.getByRole('alert')).toHaveTextContent('Acesso negado')
-    expect(screen.queryByRole('navigation', { name: 'Seções de configuração' })).toBeNull()
+    expect(document.querySelector('[data-settings-content]')).toBeNull()
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.queryAllByRole('region')).toEqual([])
   })
@@ -515,12 +357,6 @@ describe('Integrações sob demanda (P9, orçamento do chunk)', () => {
     await within(screen.getByRole('region', { name: 'Integrações' })).findByRole('button', { name: 'Salvar integração' })
     expect(getsFeitos.some(caminho => caminho.includes('/integrations/teams'))).toBe(true)
   })
-  test('a busca também carrega a seção', async () => {
-    const user = userEvent.setup()
-    renderTela()
-    await user.type(screen.getByRole('searchbox'), 'teams')
-    expect(await within(screen.getByRole('region', { name: 'Integrações' })).findByRole('button', { name: 'Salvar integração' })).toBeInTheDocument()
-  })
   test('depois de aparecer, fica montada: o token digitado continua ao trocar de grupo e voltar', async () => {
     const user = userEvent.setup()
     renderTela()
@@ -531,30 +367,6 @@ describe('Integrações sob demanda (P9, orçamento do chunk)', () => {
     await user.click(linkDoGrupo('Integrações'))
     expect(((await screen.findByPlaceholderText('Cole o token gerado pelo Teams')) as HTMLInputElement).value).toBe('segredo-123')
   })
-})
-
-describe('Configurações do projeto — contagem da busca no plural do idioma (P9, refutação)', () => {
-  for (const [idioma, um, varios] of [
-    ['pt-BR', '1 seção com “sprint”', (n: number) => `${n} seções com “o”`],
-    ['en', '1 section matching “sprint”', (n: number) => `${n} sections matching “o”`],
-    ['es', '1 sección con “sprint”', (n: number) => `${n} secciones con “o”`],
-  ] as const) {
-    test(`${idioma}: singular com 1 resultado e plural com mais`, async () => {
-      await i18n.changeLanguage(idioma)
-      const user = userEvent.setup()
-      renderTela()
-      // A navegação muda de nome com o idioma: a caixa é a única de busca da tela.
-      const caixa = screen.getByRole('searchbox')
-      await user.type(caixa, 'sprint')
-      expect(within(conteudo()).getByText(um)).toBeInTheDocument()
-      await user.type(caixa, '{Backspace}'.repeat('sprint'.length))
-      await user.type(caixa, 'o')
-      const quantas = within(conteudo()).queryAllByRole('region').filter(regiao => regiao.hasAttribute('data-settings-section')).length
-      expect(quantas).toBeGreaterThan(1)
-      expect(within(conteudo()).getByText(varios(quantas))).toBeInTheDocument()
-      expect(/\(ões\)|\(s\)|\(es\)/.test(conteudo().textContent ?? '')).toBe(false)
-    })
-  }
 })
 
 // Refutação do P9: trocar de grupo por qualquer caminho tem de se comportar como o
@@ -708,47 +520,6 @@ describe('Configurações do projeto — a troca de grupo não leva o foco ao co
     expect(focoNoConteudo()).toBe(false)
   })
 
-  test('na busca, a seção com coluna em edição aparece sem tirar o foco da caixa de busca', async () => {
-    const user = userEvent.setup()
-    renderTela({}, '/projects/p-1/settings#fluxo')
-    await editarColuna(user)
-    await user.click(linkDoGrupo('Geral'))
-    await user.type(busca(), 'colunas')
-    expect(secoesVisiveis()).toEqual(['Colunas'])
-    expect(document.activeElement === busca()).toBe(true)
-    expect(busca()).toHaveValue('colunas')
-  })
-})
-
-describe('Configurações do projeto — faixa de grupos mostra o grupo ativo (P9, refutação)', () => {
-  const scrollOriginal = Element.prototype.scrollIntoView
-  let rolagens: Array<{ elemento: Element; opcoes: unknown }> = []
-  beforeEach(() => {
-    rolagens = []
-    Element.prototype.scrollIntoView = function (this: Element, opcoes?: unknown) { rolagens.push({ elemento: this, opcoes }) }
-  })
-  afterEach(() => { Element.prototype.scrollIntoView = scrollOriginal })
-  const linksRolados = () => rolagens.filter(({ elemento }) => elemento.tagName === 'A').map(({ elemento, opcoes }) => [elemento.getAttribute('href'), opcoes])
-  const AO_LADO = { block: 'nearest', inline: 'nearest' }
-
-  test('ao abrir em #entrega a faixa rola até o grupo ativo', () => {
-    renderTela({}, '/projects/p-1/settings#entrega')
-    expect(linksRolados()).toEqual([['/projects/p-1/settings#entrega', AO_LADO]])
-  })
-
-  test('ao trocar de grupo (link, hash ou voltar) a faixa rola até o novo grupo ativo', async () => {
-    const user = userEvent.setup()
-    renderTela({}, '/projects/p-1/settings#geral')
-    await user.click(linkDoGrupo('Integrações'))
-    await navegar('#entrega')
-    await navegar(-1)
-    expect(linksRolados()).toEqual([
-      ['/projects/p-1/settings#geral', AO_LADO],
-      ['/projects/p-1/settings#integracoes', AO_LADO],
-      ['/projects/p-1/settings#entrega', AO_LADO],
-      ['/projects/p-1/settings#integracoes', AO_LADO],
-    ])
-  })
 })
 
 describe('Configurações do projeto — seção de colunas com o mapeamento de status (P9 sobre #35/#36)', () => {
@@ -758,7 +529,6 @@ describe('Configurações do projeto — seção de colunas com o mapeamento de 
     const regiao = screen.getByRole('region', { name: 'Colunas e status' })
     expect(within(regiao).getByText('Etapas do board, status que cada uma recebe e peso no progresso.')).toBeInTheDocument()
     expect(await within(regiao).findByText('A Fazer')).toBeInTheDocument()
-    expect(within(navegacao()).getByRole('button', { name: 'Colunas e status' })).toBeInTheDocument()
   })
 
   test('no modo clássico a seção continua "Colunas", com a descrição do status base', () => {
@@ -767,22 +537,6 @@ describe('Configurações do projeto — seção de colunas com o mapeamento de 
     expect(within(screen.getByRole('region', { name: 'Colunas' })).getByText(DESCRICOES.Colunas!)).toBeInTheDocument()
   })
 
-  test('a busca acha a seção por "mapeamento" e por "conversão" nos dois modos', async () => {
-    const user = userEvent.setup()
-    renderTela({ statusMappingMode: 'LEGACY' })
-    await user.type(busca(), 'mapeamento')
-    expect(secoesVisiveis()).toEqual(['Colunas'])
-    await user.clear(busca())
-    await user.type(busca(), 'conversao')
-    expect(secoesVisiveis()).toEqual(['Colunas'])
-  })
-
-  test('a busca no modo mapeado devolve "Colunas e status"', async () => {
-    const user = userEvent.setup()
-    renderTela({ statusMappingMode: 'MAPPED', columns: [{ id: 'c1', name: 'A Fazer', baseStatus: 'NOT_STARTED', position: 0, progressWeight: 0, progressWeightOverride: null, statuses: [] }] })
-    await user.type(busca(), 'mapeamento')
-    expect(secoesVisiveis()).toEqual(['Colunas e status'])
-  })
 })
 
 const MAPEADO = { statusMappingMode: 'MAPPED', columns: [

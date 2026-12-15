@@ -20,7 +20,7 @@ O cabeçalho contextual mostra **Nome do projeto • Board**. A navegação entr
 
 O Board é dividido em cinco áreas:
 
-1. Barra lateral de navegação (Projetos, Board, Dashboard, Configurações, Administração e Conta, conforme permissões).
+1. Barra lateral de navegação (Projetos; Board, com Configurações e Dashboard logo abaixo; e, na parte inferior, Ajuda, Administração e Conta, conforme permissões). Configurações abre um submenu com os grupos da página.
 2. Cabeçalho contextual com idioma, tema e menu do perfil.
 3. Barra de comandos com visualização, filtros, opções e criação.
 4. Seletor com as três visualizações: **Board**, **Unificado** e **Árvore**.
