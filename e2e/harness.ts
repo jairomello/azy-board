@@ -200,7 +200,7 @@ export async function createModule(page: Page, moduleName: string) {
 }
 
 // P9: Configurações navegam por grupos no submenu da sidebar (Geral, Pessoas,
-// Fluxo de trabalho, Planejamento e entrega, Integrações), com as seções abertas
+// Fluxo de trabalho, Planejamento, Integrações), com as seções abertas
 // no grupo escolhido e sem menu interno na página.
 export async function openSettingsGroup(page: Page, groupName: string) {
   const submenu = () => page.getByRole('group', { name: 'Grupos de configuração' })

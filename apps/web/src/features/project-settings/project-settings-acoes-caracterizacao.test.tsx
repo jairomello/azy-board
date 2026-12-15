@@ -122,8 +122,8 @@ const GRUPO_DA_SECAO: Record<string, string> = {
   'Formato do board': 'Geral', 'Aparência': 'Geral', 'Visibilidade do projeto': 'Geral',
   'Gerente Geral do Projeto': 'Pessoas', 'Membros & Squads': 'Pessoas',
   'Colunas': 'Fluxo de trabalho', 'Checklists detalhados': 'Fluxo de trabalho',
-  'Planejamento': 'Planejamento e entrega', 'Módulos': 'Planejamento e entrega', 'Sprints': 'Planejamento e entrega',
-  'Versões': 'Planejamento e entrega', 'Centros de Custo': 'Planejamento e entrega',
+  'Planejamento': 'Planejamento', 'Módulos': 'Planejamento', 'Sprints': 'Planejamento',
+  'Versões': 'Planejamento', 'Centros de Custo': 'Planejamento',
   'Integrações': 'Integrações',
 }
 

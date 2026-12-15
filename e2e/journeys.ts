@@ -188,7 +188,7 @@ async function createAndDeleteSquad(page: Page, squadName: string) {
 }
 
 async function deleteModule(page: Page, moduleName: string) {
-  await openSettingsGroup(page, 'Planejamento e entrega')
+  await openSettingsGroup(page, 'Planejamento')
   const row = page.getByText(moduleName, { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"justify-between")][1]')
   await row.getByRole('button').last().click()
 

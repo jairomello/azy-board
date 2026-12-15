@@ -368,8 +368,8 @@ export function AppShell({
     ) : row
 
     const childrenClass = item.childrenAlwaysVisible
-      ? `mt-1 space-y-1 ${sidebarExpanded ? 'ml-7 border-l border-shell-border pl-2' : 'ml-7 pl-2 max-lg:ml-7 max-lg:pl-2 min-[1280px]:ml-0 min-[1280px]:border-0 min-[1280px]:pl-0'}`
-      : `mt-1 space-y-1 ml-7 border-l border-shell-border pl-2 hidden max-lg:block ${sidebarExpanded ? 'min-[1280px]:block' : ''}`
+      ? `mt-1 space-y-1 ${sidebarExpanded ? 'ml-2 border-l border-shell-border pl-1.5' : 'ml-2 pl-1.5 max-lg:ml-2 max-lg:pl-1.5 min-[1280px]:ml-0 min-[1280px]:border-0 min-[1280px]:pl-0'}`
+      : `mt-1 space-y-1 ml-2 border-l border-shell-border pl-1.5 hidden max-lg:block ${sidebarExpanded ? 'min-[1280px]:block' : ''}`
 
     return (
       <div key={item.id} data-nav-item={item.id}>

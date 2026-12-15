@@ -408,7 +408,7 @@
   "settingsGroupPeopleDescription": "Quem gerencia o projeto e quem trabalha nele.",
   "settingsGroupWorkflow": "Fluxo de trabalho",
   "settingsGroupWorkflowDescription": "Colunas do board e regras de checklist.",
-  "settingsGroupDelivery": "Planejamento e entrega",
+  "settingsGroupDelivery": "Planejamento",
   "settingsGroupDeliveryDescription": "Datas, módulos, sprints, versões e custos.",
   "settingsGroupIntegrationsDescription": "Microsoft Teams e conexões externas.",
   "settingsSectionBoardFormatDescription": "Como o trabalho é organizado neste projeto.",

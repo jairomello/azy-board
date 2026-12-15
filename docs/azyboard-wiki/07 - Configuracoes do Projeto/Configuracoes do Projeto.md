@@ -10,7 +10,7 @@ As configurações determinam como o projeto é organizado, quem participa dele 
 
 ## Acessar as configurações
 
-Na barra lateral, **Board** é o pai de **Configurações** e **Dashboard**. Abra **Configurações** e use o submenu, no mesmo estilo do submenu de Admin, para escolher um dos cinco grupos: Geral, Pessoas, Fluxo de trabalho, Planejamento e entrega ou Integrações. O grupo escolhido mostra as suas seções abertas, cada uma com título e uma descrição curta.
+Na barra lateral, **Board** é o pai de **Configurações** e **Dashboard**. Abra **Configurações** e use o submenu, no mesmo estilo do submenu de Admin, para escolher um dos cinco grupos: Geral, Pessoas, Fluxo de trabalho, Planejamento ou Integrações. O grupo escolhido mostra as suas seções abertas, cada uma com título e uma descrição curta.
 
 A página não tem menu interno, atalhos de seção nem busca: a navegação entre grupos fica no submenu da sidebar. O submenu abre automaticamente quando você entra nas Configurações e pode ser recolhido sem sair da página.
 
@@ -27,7 +27,7 @@ Membros de Equipe não acessam a página. Gerentes, Admins e Root veem as seçõ
 - **Geral**: **Formato do board** (alterna entre `HIERARCHICAL` e `SIMPLE`, com confirmação explícita para conversão), **Aparência** (ícone e cor do projeto) e **Visibilidade do projeto** (restrito ou oculto).
 - **Pessoas**: **Gerente Geral do Projeto** e **Membros & Squads**.
 - **Fluxo de trabalho**: **Colunas** e **Checklists detalhados**.
-- **Planejamento e entrega**: **Planejamento** (datas de início e término previstas, pontos e horas planejadas e escopo em texto rico), **Módulos** (só em projetos hierárquicos), **Sprints**, **Versões** e **Centros de Custo**.
+- **Planejamento**: **Planejamento** (datas de início e término previstas, pontos e horas planejadas e escopo em texto rico), **Módulos** (só em projetos hierárquicos), **Sprints**, **Versões** e **Centros de Custo**.
 - **Integrações**: integração com o Microsoft Teams.
 
 ## Planejamento do projeto (modal)

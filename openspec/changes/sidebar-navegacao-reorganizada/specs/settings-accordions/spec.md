@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Configurações do projeto navegadas por grupos
-A página de configurações do projeto SHALL apresentar o conteúdo de um dos cinco grupos, nesta ordem e com estas seções, também em ordem: Geral (Formato do board, Aparência, Visibilidade do projeto), Pessoas (Gerente Geral do Projeto, Membros & Squads), Fluxo de trabalho (Colunas, Checklists detalhados), Planejamento e entrega (Planejamento, Módulos, Sprints, Versões, Centros de Custo) e Integrações. O submenu da sidebar SHALL listar os grupos; a página SHALL NOT ter navegação interna, contadores ou busca. Módulos SHALL existir só em modo `HIERARCHICAL`.
+A página de configurações do projeto SHALL apresentar o conteúdo de um dos cinco grupos, nesta ordem e com estas seções, também em ordem: Geral (Formato do board, Aparência, Visibilidade do projeto), Pessoas (Gerente Geral do Projeto, Membros & Squads), Fluxo de trabalho (Colunas, Checklists detalhados), Planejamento (Planejamento, Módulos, Sprints, Versões, Centros de Custo) e Integrações. O submenu da sidebar SHALL listar os grupos; a página SHALL NOT ter navegação interna, contadores ou busca. Módulos SHALL existir só em modo `HIERARCHICAL`.
 
 #### Scenario: Página abre no grupo Geral
 - **WHEN** um usuário com acesso abre as configurações do projeto sem indicar grupo
@@ -13,11 +13,11 @@ A página de configurações do projeto SHALL apresentar o conteúdo de um dos c
 
 #### Scenario: Módulos em board simples
 - **WHEN** o projeto está em modo `SIMPLE`
-- **THEN** o grupo Planejamento e entrega mostra Planejamento, Sprints, Versões e Centros de Custo
+- **THEN** o grupo Planejamento mostra Planejamento, Sprints, Versões e Centros de Custo
 
 #### Scenario: Módulos em board hierárquico com módulos ocultos
 - **WHEN** o projeto está em modo `HIERARCHICAL` com a opção de não exibir módulos ligada
-- **THEN** a seção Módulos continua no grupo Planejamento e entrega, logo após Planejamento
+- **THEN** a seção Módulos continua no grupo Planejamento, logo após Planejamento
 
 #### Scenario: Seção de colunas no modo mapeado
 - **WHEN** o projeto usa o mapeamento de status por coluna (modo mapeado)
@@ -25,7 +25,7 @@ A página de configurações do projeto SHALL apresentar o conteúdo de um dos c
 
 #### Scenario: Submenu lista os grupos
 - **WHEN** o submenu de Configurações da sidebar é exibido
-- **THEN** os grupos aparecem na ordem Geral, Pessoas, Fluxo de trabalho, Planejamento e entrega e Integrações, sem contadores nem campo de busca
+- **THEN** os grupos aparecem na ordem Geral, Pessoas, Fluxo de trabalho, Planejamento e Integrações, sem contadores nem campo de busca
 
 ### Requirement: Grupo ativo no endereço da página
 O grupo ativo SHALL ficar no fragmento (hash) da URL da página de configurações, com os valores `#geral`, `#pessoas`, `#fluxo`, `#entrega` e `#integracoes`. Escolher um grupo no submenu da sidebar SHALL criar uma entrada no histórico do navegador. Hash ausente ou desconhecido SHALL exibir o grupo Geral.
@@ -50,7 +50,7 @@ O grupo ativo SHALL ficar no fragmento (hash) da URL da página de configuraçõ
 Trocar de grupo por qualquer caminho (link do submenu da sidebar, hash da URL, voltar ou avançar do navegador) SHALL ter o mesmo efeito do clique no link de grupo: antes de as seções saírem da tela, o elemento focado no conteúdo SHALL perder o foco, e os campos que gravam ao perder o foco SHALL gravar; os diálogos abertos a partir das seções que saem SHALL fechar como cancelados, sem executar a ação. A troca de grupo SHALL NOT levar o foco para dentro do conteúdo.
 
 #### Scenario: Voltar e avançar com campo focado
-- **WHEN** o usuário, no grupo Planejamento e entrega, digita em Total de Horas Previsto e, sem sair do campo, aciona voltar e depois avançar
+- **WHEN** o usuário, no grupo Planejamento, digita em Total de Horas Previsto e, sem sair do campo, aciona voltar e depois avançar
 - **THEN** o valor digitado é gravado uma vez, ao sair do grupo, o campo mostra o valor digitado ao voltar a ele e, após recarregar a página, o valor gravado continua lá
 
 #### Scenario: Trocar o hash com campo focado

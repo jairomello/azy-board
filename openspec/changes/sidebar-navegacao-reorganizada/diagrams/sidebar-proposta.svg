@@ -36,7 +36,7 @@
   <text x="82" y="278" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Geral</text>
   <text x="82" y="304" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Pessoas</text>
   <text x="82" y="330" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Fluxo de trabalho</text>
-  <text x="82" y="356" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Planejamento e entrega</text>
+  <text x="82" y="356" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" fill="#aebdc5">Planejamento</text>
   <text x="82" y="382" font-family="Inter,Segoe UI,sans-serif" font-size="12.5" font-weight="700" fill="#7de0bd">Integrações</text>
 
   <!-- Dashboard filho -->

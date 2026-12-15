@@ -7,7 +7,7 @@ A sidebar atual mistura itens de trabalho e globais no mesmo nível e não expre
 ## What Changes
 
 - Reorganizar a sidebar para explicitar a hierarquia do projeto: **Board** vira o pai visual de **Configurações** e **Dashboard**, exibidos com recuo.
-- Colocar **Configurações** com um submenu dos cinco grupos — Geral, Pessoas, Fluxo de trabalho, Planejamento e entrega, Integrações — no mesmo padrão visual e de expansão do submenu de Admin.
+- Colocar **Configurações** com um submenu dos cinco grupos — Geral, Pessoas, Fluxo de trabalho, Planejamento, Integrações — no mesmo padrão visual e de expansão do submenu de Admin.
 - Levar **Ajuda**, **Admin** e **Conta** para a parte inferior da sidebar, na ordem Ajuda, Admin, Conta, acima do rodapé de projeto/versão; Admin mantém seu submenu e suas permissões.
 - **BREAKING** para a navegação interna de Configurações: remover o menu lateral próprio da página, a busca embutida, os contadores de seções e os atalhos de seção. O grupo continua no hash da URL e o conteúdo do grupo escolhido continua exibido em cards abertos, com rascunhos preservados ao trocar de grupo.
 - Padronizar a área de conteúdo das Configurações com o alinhamento e o espaçamento das demais páginas de projeto, agora sem a coluna de navegação interna.

@@ -83,7 +83,7 @@ const GRUPOS = [
   { hash: '#geral', nome: 'Geral', descricao: 'Formato, aparência e quem encontra o projeto.', secoes: ['Formato do board', 'Aparência', 'Visibilidade do projeto'] },
   { hash: '#pessoas', nome: 'Pessoas', descricao: 'Quem gerencia o projeto e quem trabalha nele.', secoes: ['Gerente Geral do Projeto', 'Membros & Squads'] },
   { hash: '#fluxo', nome: 'Fluxo de trabalho', descricao: 'Colunas do board e regras de checklist.', secoes: ['Colunas', 'Checklists detalhados'] },
-  { hash: '#entrega', nome: 'Planejamento e entrega', descricao: 'Datas, módulos, sprints, versões e custos.', secoes: ['Planejamento', 'Módulos', 'Sprints', 'Versões', 'Centros de Custo'] },
+  { hash: '#entrega', nome: 'Planejamento', descricao: 'Datas, módulos, sprints, versões e custos.', secoes: ['Planejamento', 'Módulos', 'Sprints', 'Versões', 'Centros de Custo'] },
   { hash: '#integracoes', nome: 'Integrações', descricao: 'Microsoft Teams e conexões externas.', secoes: ['Integrações'] },
 ] as const
 
@@ -235,7 +235,7 @@ describe('Configurações do projeto — navegação por grupos (P9)', () => {
     await user.type(within(screen.getByRole('region', { name: 'Sprints' })).getByLabelText('Nome da sprint'), 'Sprint rascunho')
     await user.click(linkDoGrupo('Geral'))
     expect(screen.queryByRole('region', { name: 'Sprints' })).toBeNull()
-    await user.click(linkDoGrupo('Planejamento e entrega'))
+    await user.click(linkDoGrupo('Planejamento'))
     expect(within(screen.getByRole('region', { name: 'Sprints' })).getByLabelText('Nome da sprint')).toHaveValue('Sprint rascunho')
   })
 })
@@ -307,7 +307,7 @@ describe('Configurações do projeto — acesso e gating de admin por grupo (P9)
     expect(within(screen.getByRole('region', { name: 'Colunas' })).queryByRole('button', { name: 'Nova coluna' })).toBeNull()
     expect(within(conteudo()).getAllByText(AVISO_ADMIN)).toHaveLength(1)
 
-    await user.click(linkDoGrupo('Planejamento e entrega'))
+    await user.click(linkDoGrupo('Planejamento'))
     expect(within(screen.getByRole('region', { name: 'Planejamento' })).getByText(AVISO_ADMIN)).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Planejamento' })).getByLabelText('Data de Início')).toBeDisabled()
     expect(within(screen.getByRole('region', { name: 'Módulos' })).queryByRole('button', { name: 'Criar módulo' })).toBeNull()
@@ -336,7 +336,7 @@ describe('Configurações do projeto — acesso e gating de admin por grupo (P9)
     expect(within(screen.getByRole('region', { name: 'Colunas' })).getByRole('button', { name: 'Nova coluna' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Checklists detalhados' })).getByRole('switch')).toBeEnabled()
 
-    await user.click(linkDoGrupo('Planejamento e entrega'))
+    await user.click(linkDoGrupo('Planejamento'))
     expect(within(screen.getByRole('region', { name: 'Sprints' })).getByRole('button', { name: 'Criar sprint' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Centros de Custo' })).getByRole('button', { name: 'Adicionar' })).toBeInTheDocument()
     expect(within(conteudo()).queryAllByText(AVISO_ADMIN)).toHaveLength(0)
@@ -387,7 +387,7 @@ describe('Configurações do projeto — troca de grupo com campo focado (P9, re
   test('voltar e avançar com Total de Horas focado: salva ao sair, mostra o digitado e não salva de novo', async () => {
     const user = userEvent.setup()
     renderTela({ plannedHours: '120' }, '/projects/p-1/settings#geral')
-    await user.click(linkDoGrupo('Planejamento e entrega'))
+    await user.click(linkDoGrupo('Planejamento'))
     const campo = screen.getByLabelText('Total de Horas Previsto')
     await user.click(campo)
     await user.keyboard('{Backspace}{Backspace}{Backspace}789')
@@ -474,7 +474,7 @@ describe('Configurações do projeto — troca de grupo com diálogo aberto (P9,
     const user = userEvent.setup()
     falhas.set('DELETE /projects/p-1/modules/m1', new ErroDaApi('Módulo com épicos', 409))
     renderTela({ modules: [{ id: 'm1', name: 'Financeiro', position: 0 }] }, '/projects/p-1/settings#geral')
-    await user.click(linkDoGrupo('Planejamento e entrega'))
+    await user.click(linkDoGrupo('Planejamento'))
     const [, lixeira] = botoesSemNome(linhaDe(screen.getByRole('region', { name: 'Módulos' }), 'Financeiro'))
     await user.click(lixeira!)
     expect(await screen.findByRole('button', { name: 'Excluir tudo' })).toBeInTheDocument()

@@ -30,7 +30,7 @@ A sidebar SHALL apresentar `Board` como pai visual de `Configurações` e `Dashb
 
 ### Requirement: Submenu de Configurações na sidebar
 
-O item `Configurações` SHALL ter um submenu expansível no mesmo padrão visual e de interação do submenu de `Admin`, listando, nesta ordem, `Geral`, `Pessoas`, `Fluxo de trabalho`, `Planejamento e entrega` e `Integrações`. Cada opção SHALL abrir a página de Configurações do projeto no grupo correspondente; o submenu SHALL abrir automaticamente quando a página de Configurações estiver ativa e SHALL poder ser recolhido sem sair da página.
+O item `Configurações` SHALL ter um submenu expansível no mesmo padrão visual e de interação do submenu de `Admin`, listando, nesta ordem, `Geral`, `Pessoas`, `Fluxo de trabalho`, `Planejamento` e `Integrações`. Cada opção SHALL abrir a página de Configurações do projeto no grupo correspondente; o submenu SHALL abrir automaticamente quando a página de Configurações estiver ativa e SHALL poder ser recolhido sem sair da página.
 
 #### Scenario: Abrir e recolher o submenu
 - **WHEN** o usuário aciona o controle de expansão de `Configurações`
