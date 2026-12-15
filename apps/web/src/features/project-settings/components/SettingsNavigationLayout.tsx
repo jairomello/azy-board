@@ -186,11 +186,19 @@ export function SettingsNavigationLayout({ boardMode, statusMappingMode, childre
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <input
             type="search"
+            name="settings-search"
             value={query}
             onChange={event => setQuery(event.target.value)}
             aria-label={t('settings:settingsSearchPlaceholder')}
             placeholder={t('settings:settingsSearchPlaceholder')}
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-form-type="other"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-bwignore="true"
             className="w-full min-w-0 rounded-md border border-input bg-background py-2 pl-9 pr-3 text-sm text-foreground transition placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>

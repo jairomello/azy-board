@@ -380,6 +380,19 @@ describe('Configurações do projeto — busca (P9)', () => {
     expect(secoesVisiveis()).toEqual(['Integrações'])
   })
 
+  test('busca fica isolada do preenchimento automático de credenciais do navegador', async () => {
+    const user = userEvent.setup()
+    renderTela()
+    await user.click(linkDoGrupo('Integrações'))
+    const campo = busca()
+    expect(campo).toHaveAttribute('autocomplete', 'off')
+    expect(campo).toHaveAttribute('name', 'settings-search')
+    expect(campo).toHaveAttribute('data-lpignore', 'true')
+    expect(campo).toHaveAttribute('data-1p-ignore', 'true')
+    expect(campo).toHaveAttribute('data-bwignore', 'true')
+    expect(secoesVisiveis()).toEqual(['Integrações'])
+  })
+
   test('busca só com espaços não filtra', async () => {
     const user = userEvent.setup()
     renderTela()

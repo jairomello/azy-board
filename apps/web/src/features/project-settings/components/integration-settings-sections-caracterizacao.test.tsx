@@ -58,13 +58,17 @@ afterEach(() => { globalThis.confirm = confirmOriginal })
 
 describe('IntegrationSettingsSections — Teams', () => {
   test('carrega a configuração e as histórias do projeto ao montar', async () => {
-    renderSecao()
+    const { container } = renderSecao()
     await waitFor(() => expect(estado.chamadas.map(chamada => chamada.caminho)).toEqual([
       '/projects/p-1/integrations/teams',
       '/projects/p-1/items?type=STORY&limit=100',
     ]))
     expect(screen.getByRole('region', { name: 'Integrações' })).toBeInTheDocument()
     expect(await screen.findByRole('option', { name: 'H1 — História de entrada' })).toBeInTheDocument()
+    const token = container.querySelector('input[type="password"]')
+    expect(token).toHaveAttribute('autocomplete', 'new-password')
+    expect(token).toHaveAttribute('name', 'teams-webhook-secret')
+    expect(token).toHaveAttribute('data-lpignore', 'true')
   })
 
   test('salvar envia PUT com token, módulo, história, tipo padrão e ativo', async () => {

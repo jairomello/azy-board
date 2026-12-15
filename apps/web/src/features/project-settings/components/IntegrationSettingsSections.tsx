@@ -121,7 +121,20 @@ export function IntegrationSettingsSections({ projectId, modules, isAdmin, openS
         <div className="space-y-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-foreground">{t('settings:teamsSecret')}</label>
-            <input type="password" value={secret} onChange={event => setSecret(event.target.value)} placeholder={config?.configured ? '••••••••' : t('settings:teamsSecretPlaceholder')} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" />
+            <input
+              type="password"
+              name="teams-webhook-secret"
+              autoComplete="new-password"
+              spellCheck={false}
+              value={secret}
+              onChange={event => setSecret(event.target.value)}
+              placeholder={config?.configured ? '••••••••' : t('settings:teamsSecretPlaceholder')}
+              data-form-type="other"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-bwignore="true"
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+            />
             <p className="mt-1 text-xs text-muted-foreground">{t('settings:teamsSecretHint')}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
