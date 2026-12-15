@@ -6,7 +6,7 @@ import 'yet-another-react-lightbox/styles.css'
 import type { GlobalGroup } from '@azy-board/domain'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
-import { canAccessProjectSettings } from '../permissions'
+import { canManageProjectSettings } from '../permissions'
 import { ProjectPlanningFields, type PlanningField } from './ProjectPlanningFields'
 import { ItemAreaTabs, type ItemAreaTab } from './ItemAreaTabs'
 import { AttachmentThumbnail } from './AttachmentThumbnail'
@@ -49,8 +49,6 @@ export interface ProjectAttachmentRow {
   isImage: boolean
   item: OriginItem | null
 }
-
-interface ProjectMember { userId: string; role: string }
 
 interface Props {
   projectId: string
@@ -107,8 +105,8 @@ function planningPatch(project: PlanningProject, draft: Draft): Record<string, s
   return patch
 }
 
-function canEditProject(globalGroup: GlobalGroup | undefined, role: string | undefined): boolean {
-  return canAccessProjectSettings(globalGroup) && (role === 'ADMIN' || ['MANAGER', 'ADMIN', 'ROOT'].includes(globalGroup ?? ''))
+function canEditProject(globalGroup: GlobalGroup | undefined): boolean {
+  return canManageProjectSettings(globalGroup)
 }
 
 // A modal grava pelo rodapé; o componente compartilhado de campos não persiste nada aqui.
@@ -142,16 +140,12 @@ export function ProjectPlanningModal({ projectId, onClose, onSaved }: Props) {
     setLoadError('')
     setSaveError('')
     setNameError('')
-    Promise.all([
-      api.get<PlanningProject>(`/projects/${projectId}`),
-      api.get<ProjectMember[]>(`/projects/${projectId}/members`).catch(() => [] as ProjectMember[]),
-    ])
-      .then(([loaded, members]) => {
+    api.get<PlanningProject>(`/projects/${projectId}`)
+      .then(loaded => {
         if (!active) return
         setProject(loaded)
         setDraft(draftFromProject(loaded))
-        const me = members.find(member => member.userId === user?.id)
-        setIsAdmin(canEditProject(user?.globalGroup, me?.role))
+        setIsAdmin(canEditProject(user?.globalGroup))
       })
       .catch(error => { if (active && (error as { name?: string }).name !== 'AbortError') setLoadError(t('board:projectPlanningLoadError')) })
       .finally(() => { if (active) setLoading(false) })

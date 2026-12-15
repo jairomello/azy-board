@@ -111,10 +111,10 @@ describe('IntegrationSettingsSections — Teams', () => {
     await waitFor(() => expect(estado.chamadas.filter(chamada => chamada.metodo === 'DELETE')).toEqual([{ metodo: 'DELETE', caminho: '/projects/p-1/integrations/teams' }]))
   })
 
-  test('sem admin não há token, seletores nem botão de salvar (A8-05)', async () => {
+  test('sem admin não há token, seletores, botão de salvar nem consultas administrativas (A8-05)', async () => {
     renderSecao(false)
     const secao = screen.getByRole('region', { name: 'Integrações' })
-    await waitFor(() => expect(estado.chamadas.length).toBeGreaterThan(0))
+    expect(estado.chamadas).toEqual([])
     expect(within(secao).queryByRole('button', { name: 'Salvar integração' })).toBeNull()
     expect(within(secao).queryAllByRole('combobox')).toHaveLength(0)
     expect(secao.querySelector('input[type="password"]')).toBeNull()

@@ -63,7 +63,7 @@ Os filtros compatíveis são preservados durante a troca. Controles específicos
 2. A aplicação abre as configurações do projeto atual.
 3. Use a barra lateral para retornar ao Board ou a outra área.
 
-As seções e ações dependem do grupo global e do papel local da pessoa. Membros de Equipe não veem Configurações; Gerentes, Admins e Root veem as configurações dos projetos em contexto. Administração aparece somente para Admin e Root.
+As seções e ações dependem do grupo global e do papel local da pessoa. Todos os grupos veem as configurações dos projetos em contexto; Membros de Equipe as consultam em modo somente leitura, incluindo a URL do MCP do projeto, e Gerentes, Admins e Root têm os controles de administração conforme o papel no projeto. Administração aparece somente para Admin e Root.
 
 ## Usar o menu do perfil
 
@@ -106,7 +106,7 @@ Fechar uma modal retorna ao contexto anterior. Em itens com filhos, a navegaçã
 |---|---:|---:|---:|
 | Lista de projetos | Associados | Associados | Todos do tenant, exceto restritos sem participação |
 | Board, árvore e Dashboard | Sim | Sim | Sim |
-| Configurações do projeto | Não | Sim, nos projetos em contexto | Sim, nos projetos em contexto |
+| Configurações do projeto | Sim, somente leitura, nos projetos em contexto | Sim, nos projetos em contexto | Sim, nos projetos em contexto |
 | Administração de usuários | Não | Não | Sim |
 | Conta e preferências | Sim | Sim | Sim |
 

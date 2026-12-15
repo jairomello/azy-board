@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { canAccessAdmin, canAccessProjectSettings, canCreateProject } from './permissions'
+import { canAccessAdmin, canAccessProjectSettings, canCreateProject, canManageProjectSettings } from './permissions'
 
 describe('visibilidade por grupo', () => {
   test('administração é exclusiva de Admin e Root', () => {
@@ -9,10 +9,15 @@ describe('visibilidade por grupo', () => {
     expect(canAccessAdmin('ROOT')).toBe(true)
   })
 
-  test('gerentes podem criar e configurar projetos', () => {
+  test('todos os grupos acessam as configurações, mas só Gerente, Admin e Root administram', () => {
     expect(canCreateProject('MANAGER')).toBe(true)
     expect(canAccessProjectSettings('MANAGER')).toBe(true)
+    expect(canAccessProjectSettings('TEAM_MEMBER')).toBe(true)
+    expect(canAccessProjectSettings(undefined)).toBe(false)
     expect(canCreateProject('TEAM_MEMBER')).toBe(false)
-    expect(canAccessProjectSettings('TEAM_MEMBER')).toBe(false)
+    expect(canManageProjectSettings('TEAM_MEMBER')).toBe(false)
+    expect(canManageProjectSettings('MANAGER')).toBe(true)
+    expect(canManageProjectSettings('ADMIN')).toBe(true)
+    expect(canManageProjectSettings('ROOT')).toBe(true)
   })
 })

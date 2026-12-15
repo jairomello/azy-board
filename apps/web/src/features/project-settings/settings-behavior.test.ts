@@ -49,10 +49,11 @@ describe('comportamentos observáveis das seções de Settings', () => {
     expect(JSON.stringify(events)).toBe(JSON.stringify(['saving', 'falha ao salvar', 'idle']))
   })
 
-  test('bloqueia somente o grupo sem permissão', () => {
-    expect(canAccessProjectSettings('TEAM_MEMBER')).toBe(false)
+  test('permite leitura a todos os grupos definidos', () => {
+    expect(canAccessProjectSettings('TEAM_MEMBER')).toBe(true)
     expect(canAccessProjectSettings('MEMBER')).toBe(true)
     expect(canAccessProjectSettings('ADMIN')).toBe(true)
+    expect(canAccessProjectSettings(undefined)).toBe(false)
   })
 
   test('não aplica o estado local quando a exclusão falha', async () => {

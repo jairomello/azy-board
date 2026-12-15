@@ -46,7 +46,7 @@ A janela **Novo projeto** apresenta os dois controles, desligados por padrão, c
 
 A seção **Visibilidade do projeto** exibe o estado atual de **Restrito** e **Oculto** e permite alterá-los a qualquer momento. A alteração é salva imediatamente.
 
-Somente administradores do projeto, gerentes, administradores e Root podem alterar a visibilidade. Membros de Equipe não acessam as configurações do projeto. Para qualquer operação, um projeto restrito exige membership ativa ou indicação como Gerente Geral; o perfil global ADMIN/ROOT não cria exceção.
+Somente administradores do projeto, gerentes, administradores e Root podem alterar a visibilidade. Membros de Equipe acessam as configurações do projeto em modo somente leitura, sem alterar a visibilidade. Para qualquer operação, um projeto restrito exige membership ativa ou indicação como Gerente Geral; o perfil global ADMIN/ROOT não cria exceção.
 
 ## Boas práticas
 

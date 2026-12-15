@@ -48,6 +48,11 @@ export function IntegrationSettingsSections({ projectId, modules, isAdmin, openS
 
   useEffect(() => {
     if (!projectId) return
+    if (!isAdmin) {
+      setConfig(null)
+      setStories([])
+      return
+    }
     void api.get<TeamsConfig>(`/projects/${projectId}/integrations/teams`).then(next => {
       setConfig(next)
       setModuleId(next.moduleId ?? '')
@@ -55,7 +60,7 @@ export function IntegrationSettingsSections({ projectId, modules, isAdmin, openS
       setEnabled(next.enabled)
     }).catch(() => setConfig(null))
     void api.get<{ data: StoryOption[] }>(`/projects/${projectId}/items?type=STORY&limit=100`).then(body => setStories(body.data ?? [])).catch(() => setStories([]))
-  }, [projectId])
+  }, [projectId, isAdmin])
 
   const save = async () => {
     if (!projectId) return

@@ -5,7 +5,11 @@ export function canAccessAdmin(group: GlobalGroup | undefined): boolean {
 }
 
 export function canAccessProjectSettings(group: GlobalGroup | undefined): boolean {
-  return group !== undefined && group !== 'TEAM_MEMBER'
+  return group !== undefined
+}
+
+export function canManageProjectSettings(group: GlobalGroup | undefined): boolean {
+  return group === 'MANAGER' || group === 'ADMIN' || group === 'ROOT'
 }
 
 export function canCreateProject(group: GlobalGroup | undefined): boolean {

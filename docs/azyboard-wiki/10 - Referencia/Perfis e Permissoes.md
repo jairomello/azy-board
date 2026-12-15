@@ -14,7 +14,7 @@ Os grupos são cumulativos, do menor para o maior privilégio:
 
 | Grupo | Escopo e capacidades principais |
 |---|---|
-| `TEAM_MEMBER` — Membro de Equipe | Vê somente projetos dos quais participa e opera o conteúdo. Não acessa Administração nem Configurações do projeto. |
+| `TEAM_MEMBER` — Membro de Equipe | Vê somente projetos dos quais participa, opera o conteúdo e consulta as Configurações do projeto em modo somente leitura, incluindo a URL do MCP do projeto. Não acessa Administração nem altera configurações. |
 | `MANAGER` — Gerente | Vê projetos dos quais participa, pode criar projetos e configurar seus projetos. Não acessa Administração. |
 | `ADMIN` — Admin | Vê todos os projetos do tenant, pode operar qualquer projeto e administra usuários. Não pode atribuir `ROOT`. Exceção: projetos restritos dos quais não participa permanecem inacessíveis, inclusive para Admin e Root. |
 | `ROOT` — Root | Nível máximo reservado para funções futuras de plataforma; nesta versão opera projetos como Admin. |
@@ -51,6 +51,7 @@ O `Membro` participa da execução do projeto. Pode:
 - Registrar atividades.
 - Arquivar, restaurar e excluir itens.
 - Associar itens a sprints existentes.
+- Consultar as Configurações do projeto em modo somente leitura, incluindo a URL do MCP do projeto em **Integrações** para configurar o code agent.
 - Usar integrações conforme as credenciais vinculadas à sua conta.
 
 ## Visualizador
@@ -73,6 +74,7 @@ O `Visualizador` consulta o projeto sem alterar seu conteúdo. Pode:
 | Checklists e atividades | Sim | Sim | Não |
 | Arquivar, restaurar e excluir itens | Sim | Sim | Não |
 | Criar, abrir e encerrar sprints | Sim | Não | Não |
+| Consultar configurações do projeto (somente leitura) | Sim | Sim | Sim |
 | Gerenciar estrutura do projeto | Sim | Não | Não |
 | Gerenciar membros e squads | Sim | Não | Não |
 | Gerenciar versões | Sim | Não | Não |

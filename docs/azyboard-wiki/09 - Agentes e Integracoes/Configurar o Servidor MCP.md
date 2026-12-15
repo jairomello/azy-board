@@ -80,7 +80,8 @@ O token emitido vale apenas no MCP; ele não autentica a API REST.
 ### MCP de um projeto
 
 Para trabalhar sempre no mesmo projeto, use a URL do MCP do projeto, disponível
-para copiar em **URL do MCP deste projeto**, nas configurações do projeto:
+para copiar em **URL do MCP deste projeto**, nas configurações do projeto
+(inclusive para Membros de Equipe, em modo somente leitura):
 
 ```text
 https://<endereco-da-instalacao>/mcp/projects/<projectId>

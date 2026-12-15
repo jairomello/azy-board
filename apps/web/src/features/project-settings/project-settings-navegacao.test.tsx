@@ -278,12 +278,13 @@ describe('Configurações do projeto — sem menu interno (P9)', () => {
 })
 
 describe('Configurações do projeto — acesso e gating de admin por grupo (P9)', () => {
-  test('TEAM_MEMBER continua vendo acesso negado, sem navegação nem busca', () => {
-    renderTela({ user: { id: 'u9', name: 'Equipe', globalGroup: 'TEAM_MEMBER' }, isAdmin: false })
-    expect(screen.getByRole('alert')).toHaveTextContent('Acesso negado')
-    expect(document.querySelector('[data-settings-content]')).toBeNull()
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(screen.queryAllByRole('region')).toEqual([])
+  test('TEAM_MEMBER acessa as configurações em modo somente leitura, inclusive Integrações com o MCP', async () => {
+    renderTela({ user: { id: 'u9', name: 'Equipe', globalGroup: 'TEAM_MEMBER' }, isAdmin: false }, '/projects/p-1/settings#integracoes')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(document.querySelector('[data-settings-content]')).not.toBeNull()
+    const secao = screen.getByRole('region', { name: 'Integrações' })
+    expect(await within(secao).findByRole('button', { name: 'Copiar URL do MCP' })).toBeInTheDocument()
+    expect(within(secao).queryByRole('button', { name: 'Salvar integração' })).toBeNull()
   })
 
   test('sem admin, cada grupo preserva o aviso adminOnly e esconde os controles de edição', async () => {

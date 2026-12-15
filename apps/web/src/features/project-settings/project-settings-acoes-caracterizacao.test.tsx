@@ -198,11 +198,16 @@ beforeEach(async () => {
 afterEach(() => { globalThis.confirm = confirmOriginal })
 
 describe('ProjectSettingsScreen — acesso (A8-03)', () => {
-  test('TEAM_MEMBER vê acesso negado e nenhuma seção', () => {
+  test('TEAM_MEMBER acessa as configurações em modo somente leitura e vê o MCP do projeto', async () => {
     renderTela({ user: { id: 'u9', name: 'Equipe', globalGroup: 'TEAM_MEMBER' }, isAdmin: false })
-    expect(screen.getByRole('alert')).toHaveTextContent('Acesso negado')
-    expect(screen.getByText('Membros de Equipe não podem acessar as configurações do projeto.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Formato do board' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('heading', { level: 2, name: 'Geral' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Hierárquico/ })).toBeDisabled()
+
+    const secao = await revelarSecao('Integrações')
+    expect(await within(secao).findByRole('button', { name: 'Copiar URL do MCP' })).toBeInTheDocument()
+    expect(within(secao).queryByRole('button', { name: 'Salvar integração' })).toBeNull()
+    expect(mutacoes()).toEqual([])
   })
 
   test('as 13 seções existem para quem pode acessar', async () => {

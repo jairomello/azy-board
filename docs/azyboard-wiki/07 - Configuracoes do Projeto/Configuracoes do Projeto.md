@@ -20,7 +20,7 @@ No celular, abra o menu lateral e use o mesmo submenu de Configurações no draw
 
 **Ajuda**, **Admin** e **Conta** ficam na parte inferior da sidebar, acima do rodapé de projeto e versão, nessa ordem. O grupo Admin mantém o submenu e aparece apenas para Admin e Root.
 
-Membros de Equipe não acessam a página. Gerentes, Admins e Root veem as seções, e os controles de administração aparecem conforme o papel da pessoa no projeto.
+Membros de Equipe acessam a página em **modo somente leitura**: podem consultar todas as seções e usar a URL do MCP do projeto em **Integrações** para configurar o code agent, mas não veem controles de edição nem os ajustes administrativos do Teams. Gerentes, Admins e Root veem as seções e os controles de administração conforme o papel da pessoa no projeto.
 
 ## Grupos e seções
 
@@ -28,7 +28,7 @@ Membros de Equipe não acessam a página. Gerentes, Admins e Root veem as seçõ
 - **Pessoas**: **Gerente Geral do Projeto** e **Membros & Squads**.
 - **Fluxo de trabalho**: **Colunas** e **Checklists detalhados**.
 - **Planejamento**: **Planejamento** (datas de início e término previstas, pontos e horas planejadas e escopo em texto rico), **Módulos** (só em projetos hierárquicos), **Sprints**, **Versões** e **Centros de Custo**.
-- **Integrações**: integração com o Microsoft Teams.
+- **Integrações**: URL do MCP do projeto (disponível para copiar por membros do projeto, inclusive em modo somente leitura) e integração com o Microsoft Teams (configuração administrativa).
 
 ## Planejamento do projeto (modal)
 

@@ -1,7 +1,7 @@
 import type { MemberBatchResult, MemberRowSelection, MemberSelectionMap, ProjectSettingsData, Squad } from './types'
 
 export function canAccessProjectSettings(globalGroup?: string) {
-  return globalGroup !== 'TEAM_MEMBER'
+  return Boolean(globalGroup)
 }
 
 // change member-batch-add-grid — helpers da grade de adição em lote.

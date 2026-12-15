@@ -103,11 +103,11 @@ describe('Sidebar — hierarquia do projeto e submenu de Configurações', () =>
     expect(main.compareDocumentPosition(bottom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test('usuário sem permissão de Configurações continua vendo Dashboard sob Board', () => {
+  test('Membro de Equipe vê Configurações e Dashboard sob Board', () => {
     globalGroup = 'TEAM_MEMBER'
     renderShell('/projects/p-1/board')
     const filhosDoBoard = document.getElementById('nav-children-board')!
-    expect(within(filhosDoBoard).queryByRole('link', { name: t('settings') })).toBeNull()
+    expect(within(filhosDoBoard).getByRole('link', { name: t('settings') })).toBeInTheDocument()
     expect(within(filhosDoBoard).getByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
   })
 })

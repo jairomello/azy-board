@@ -16,7 +16,8 @@ import type {
   Sprint,
   Squad,
 } from '../model/types'
-import { canAccessProjectSettings, updateSettingsField } from '../model/behavior'
+import { updateSettingsField } from '../model/behavior'
+import { canManageProjectSettings } from '../../../permissions'
 
 // Seções de metadados vindas do servidor (eventos do WebSocket).
 export type SettingsSectionName =
@@ -130,7 +131,7 @@ export function useProjectSettingsData(projectId: string | undefined) {
 
   // Quem administra o projeto é quem pode ver a grade de adição de membros.
   const currentMember = (membersQuery.data ?? []).find(member => member.userId === user?.id)
-  const isAdmin = canAccessProjectSettings(user?.globalGroup) && (currentMember?.role === 'ADMIN' || ['MANAGER', 'ADMIN', 'ROOT'].includes(user?.globalGroup ?? ''))
+  const isAdmin = canManageProjectSettings(user?.globalGroup)
 
   const columns = columnsQuery.data ?? []
   const members = membersQuery.data ?? []
