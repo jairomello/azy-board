@@ -1,6 +1,6 @@
 import { screen } from '../test/setup'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { fireEvent, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import * as bunTest from 'bun:test'
 import i18n from '../i18n'
 
@@ -111,7 +111,7 @@ describe('seção de preferências de notificação', () => {
       return original(input, init)
     }) as typeof fetch
     try {
-      fireEvent.click(screen.getByLabelText('Receber notificações de Projeto Demo'))
+      await act(async () => { fireEvent.click(screen.getByLabelText('Receber notificações de Projeto Demo')) })
       await waitFor(() => expect(screen.queryByText('Projeto Demo')).toBeNull())
       expect(screen.getByText('Projeto não está mais disponível.')).toBeTruthy()
     } finally {
