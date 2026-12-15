@@ -134,6 +134,30 @@ describe('expansão de notificações', () => {
     expect(sqlite.query('SELECT id FROM notification_deliveries WHERE tenant_id = ?').all(tenantId)).toHaveLength(0)
   })
 
+  test('escopo de sprint alterado notifica membros que ativaram o item', async () => {
+    await seed()
+    await db.insert(schema.userNotificationPreferences).values({
+      id: generateId(), tenantId, userId: userIds.recipient, eventKey: 'sprint.scope_changed',
+      enabled: true, emailEnabled: false, emailTiming: 'DIGEST', updatedAt: new Date().toISOString(),
+    })
+    await emit('sprint.scope_changed', { sprintId: 's-1', sprintName: 'Sprint 1', action: 'added' }, null)
+    await expandPendingNotificationEvents()
+    const rows = sqlite.query<{ user_id: string; title: string; body: string }, [string]>(
+      'SELECT user_id, title, body FROM notifications WHERE tenant_id = ? ORDER BY user_id',
+    ).all(tenantId)
+    expect(rows.map(row => row.user_id)).toEqual([userIds.recipient])
+    expect(rows[0]?.title).toBe('Escopo da sprint alterado')
+    expect(rows[0]?.body).toContain('Card de teste')
+    expect(rows[0]?.body).toContain('entrou na sprint “Sprint 1”')
+
+    sqlite.query('DELETE FROM notifications').run()
+    sqlite.query('DELETE FROM notification_events').run()
+    await emit('sprint.scope_changed', { sprintId: 's-1', sprintName: 'Sprint 1', action: 'removed' }, null)
+    await expandPendingNotificationEvents()
+    const removed = sqlite.query<{ body: string }, [string]>('SELECT body FROM notifications WHERE tenant_id = ?').get(tenantId)
+    expect(removed?.body).toContain('saiu da sprint “Sprint 1”')
+  })
+
   test('entrada de membro gera sino sem e-mail por padrão', async () => {
     await seed()
     await emit('project.member_added', { userId: userIds.recipient }, null)

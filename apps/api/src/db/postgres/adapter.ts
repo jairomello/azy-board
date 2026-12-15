@@ -10,7 +10,7 @@ import { createPostgresNotificationIncidentPort } from './notificationIncidents'
 import { createPostgresUserInvitationPort } from './userInvitations'
 import { createPostgresNotificationPreferencesPort } from './notificationPreferences'
 import { createPostgresNotificationProjectFilterPort } from './notificationProjectFilters'
-import { DEFAULT_NOTIFICATION_SETTINGS } from '@azy-board/domain'
+import { DEFAULT_NOTIFICATION_SETTINGS, extractMentionEmails } from '@azy-board/domain'
 import type { Pool, PoolClient } from 'pg'
 import type {
   ApiKeyListRecord,
@@ -835,6 +835,143 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
     await appendDomainEventPg(client, { tenantId, projectId, type: DOMAIN_EVENT_TYPES.projectMetadataChanged, payload: { section } })
   }
 
+  // -------------------------------------------------------------------------
+  // [notifications] Captura transacional de eventos notificáveis (paridade
+  // com o adapter SQLite). Tudo roda no client da transação da mutação.
+  // -------------------------------------------------------------------------
+  type NotificationCaptureContext = PersistenceContext | MutationContext
+
+  function notificationCorrelation(context: NotificationCaptureContext): string {
+    const mutation = 'mutation' in context ? context.mutation : null
+    const idempotency = 'idempotency' in context ? context.idempotency : undefined
+    return idempotency?.key ?? mutation?.correlationId ?? generateId()
+  }
+
+  async function appendNotificationEventPg(
+    client: PoolClient,
+    tenantId: string,
+    input: {
+      projectId: string | null
+      eventKey: string
+      actorId: string | null
+      actorKind: 'USER' | 'SYSTEM'
+      itemId: string | null
+      itemTitleSnapshot: string | null
+      payload: Record<string, unknown>
+      occurredAt: string
+      idempotencyKey: string
+    },
+  ): Promise<void> {
+    await client.query(
+      `INSERT INTO notification_events
+         (id, tenant_id, project_id, event_key, actor_id, actor_kind, item_id, item_title_snapshot,
+          payload_json, occurred_at, idempotency_key)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
+      [
+        generateId(), tenantId, input.projectId, input.eventKey, input.actorId, input.actorKind,
+        input.itemId, input.itemTitleSnapshot, JSON.stringify(input.payload), input.occurredAt, input.idempotencyKey,
+      ],
+    )
+  }
+
+  async function captureItemNotificationPg(
+    client: PoolClient,
+    context: NotificationCaptureContext,
+    input: { projectId: string; itemId: string; eventKey: string; title: string | null; payload: Record<string, unknown>; suffix: string },
+  ): Promise<void> {
+    const correlation = notificationCorrelation(context)
+    let title = input.title
+    if (title === null) {
+      const row = await client.query('SELECT title FROM items WHERE tenant_id = $1 AND id = $2', [context.tenantId, input.itemId])
+      title = (row.rows[0] as { title?: string } | undefined)?.title ?? null
+    }
+    await appendNotificationEventPg(client, context.tenantId, {
+      projectId: input.projectId,
+      eventKey: input.eventKey,
+      actorId: context.actorUserId,
+      actorKind: context.actorKind,
+      itemId: input.itemId,
+      itemTitleSnapshot: title,
+      payload: input.payload,
+      occurredAt: new Date().toISOString(),
+      idempotencyKey: `${input.eventKey}:${input.itemId}:${correlation}:${input.suffix}`,
+    })
+  }
+
+  async function captureProjectNotificationPg(
+    client: PoolClient,
+    context: NotificationCaptureContext,
+    input: { projectId: string; eventKey: string; payload: Record<string, unknown>; suffix: string },
+  ): Promise<void> {
+    const correlation = notificationCorrelation(context)
+    await appendNotificationEventPg(client, context.tenantId, {
+      projectId: input.projectId,
+      eventKey: input.eventKey,
+      actorId: context.actorUserId,
+      actorKind: context.actorKind,
+      itemId: null,
+      itemTitleSnapshot: null,
+      payload: input.payload,
+      occurredAt: new Date().toISOString(),
+      idempotencyKey: `${input.eventKey}:${input.projectId}:${correlation}:${input.suffix}`,
+    })
+  }
+
+  async function captureMentionNotificationsPg(
+    client: PoolClient,
+    context: NotificationCaptureContext,
+    input: { projectId: string; itemId: string; text: string | null | undefined; source: 'log' | 'description' },
+  ): Promise<void> {
+    for (const email of extractMentionEmails(input.text)) {
+      await captureItemNotificationPg(client, context, {
+        projectId: input.projectId,
+        itemId: input.itemId,
+        eventKey: 'mention.created',
+        title: null,
+        payload: { mentionedEmail: email, source: input.source },
+        suffix: `mention:${email}`,
+      })
+    }
+  }
+
+  async function readItemSprintIdsPg(client: PoolClient, tenantId: string, itemId: string): Promise<string[]> {
+    const rows = await client.query(
+      'SELECT sprint_id FROM item_sprints WHERE tenant_id = $1 AND item_id = $2 ORDER BY sprint_id',
+      [tenantId, itemId],
+    )
+    return (rows.rows as Array<{ sprint_id: string }>).map(row => row.sprint_id)
+  }
+
+  async function captureSprintScopeNotificationsPg(
+    client: PoolClient,
+    context: NotificationCaptureContext,
+    input: { projectId: string; itemId: string; title: string | null; beforeSprintIds: string[]; afterSprintIds: string[] },
+  ): Promise<void> {
+    const before = new Set(input.beforeSprintIds)
+    const after = new Set(input.afterSprintIds)
+    const changes = [
+      ...[...after].filter(sprintId => !before.has(sprintId)).sort().map(sprintId => ({ sprintId, action: 'added' as const })),
+      ...[...before].filter(sprintId => !after.has(sprintId)).sort().map(sprintId => ({ sprintId, action: 'removed' as const })),
+    ]
+    for (const change of changes) {
+      const sprintResult = await client.query(
+        'SELECT name FROM sprints WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+        [context.tenantId, input.projectId, change.sprintId],
+      )
+      const sprintName = (sprintResult.rows[0] as { name?: string } | undefined)?.name
+      if (!sprintName) continue
+      await captureItemNotificationPg(client, context, {
+        projectId: input.projectId,
+        itemId: input.itemId,
+        eventKey: 'sprint.scope_changed',
+        title: input.title,
+        payload: { sprintId: change.sprintId, sprintName, action: change.action },
+        suffix: `sprint:${change.sprintId}:${change.action}`,
+      })
+    }
+  }
+
   /** [T38] Progresso de checklist calculado dentro da transação do comando. */
   async function checklistProgressPg(client: PoolClient, tenantId: string, itemId: string): Promise<ChecklistProgressRecord> {
     const row = await client.query(
@@ -847,12 +984,22 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
   }
 
   /** [T38] CHECKLIST_UPDATED com progresso consolidado, na transação do comando. */
-  async function emitChecklistUpdatedPg(client: PoolClient, tenantId: string, projectId: string, itemId: string, checklistId: string): Promise<void> {
+  async function emitChecklistUpdatedPg(
+    client: PoolClient,
+    context: NotificationCaptureContext,
+    projectId: string,
+    itemId: string,
+    checklistId: string,
+  ): Promise<void> {
     // [T57] Alterar checklist marca o card dono (e ancestrais) como alterado.
-    await touchItemMarkerPg(client, tenantId, projectId, itemId)
+    await touchItemMarkerPg(client, context.tenantId, projectId, itemId)
     await appendDomainEventPg(client, {
-      tenantId, projectId, type: 'CHECKLIST_UPDATED',
-      payload: { itemId, checklistId, progress: await checklistProgressPg(client, tenantId, itemId) },
+      tenantId: context.tenantId, projectId, type: 'CHECKLIST_UPDATED',
+      payload: { itemId, checklistId, progress: await checklistProgressPg(client, context.tenantId, itemId) },
+    })
+    await captureItemNotificationPg(client, context, {
+      projectId, itemId, eventKey: 'card.followed.activity', title: null,
+      payload: { section: 'checklist', checklistId }, suffix: `checklist:${checklistId}`,
     })
   }
 
@@ -867,9 +1014,19 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
 
   // [T57] Registro dependente alterado: marca o card dono + ancestrais e emite o
   // evento de domínio de invalidação na MESMA transação.
-  async function emitItemUpdatedPg(client: PoolClient, tenantId: string, projectId: string, itemId: string): Promise<void> {
-    await touchItemMarkerPg(client, tenantId, projectId, itemId)
-    await appendDomainEventPg(client, { tenantId, projectId, type: DOMAIN_EVENT_TYPES.itemUpdated, payload: { itemIds: [itemId] } })
+  async function emitItemUpdatedPg(
+    client: PoolClient,
+    context: NotificationCaptureContext,
+    projectId: string,
+    itemId: string,
+    section = 'related',
+  ): Promise<void> {
+    await touchItemMarkerPg(client, context.tenantId, projectId, itemId)
+    await appendDomainEventPg(client, { tenantId: context.tenantId, projectId, type: DOMAIN_EVENT_TYPES.itemUpdated, payload: { itemIds: [itemId] } })
+    await captureItemNotificationPg(client, context, {
+      projectId, itemId, eventKey: 'card.followed.activity', title: null,
+      payload: { section }, suffix: `item:${section}`,
+    })
   }
 
   // [T57] Marca somente ancestrais (item removido) — usado no delete de subtask.
@@ -877,14 +1034,6 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
     const ids = parseAncestorIds(ancestryPath)
     if (!ids.length) return
     await client.query('UPDATE items SET updated_at = $1 WHERE tenant_id = $2 AND project_id = $3 AND id = ANY($4::text[])', [now, tenantId, projectId, ids])
-  }
-
-  // [T57] Variante fora de transação explícita (comandos que usam o pool).
-  async function touchItemMarkerPgPool(tenantId: string, projectId: string, itemId: string, now = new Date().toISOString()): Promise<void> {
-    const row = await q1('SELECT ancestry_path FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3', [tenantId, projectId, itemId])
-    if (!row) return
-    const ids = touchedItemIds(itemId, row.ancestry_path as string)
-    await q('UPDATE items SET updated_at = $1 WHERE tenant_id = $2 AND project_id = $3 AND id = ANY($4::text[])', [now, tenantId, projectId, ids])
   }
 
   async function _appendDomainEventsInTx(client: PoolClient, context: MutationContext, projectId: string): Promise<void> {
@@ -1054,6 +1203,10 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
     )
     if (operation.sprintIds !== undefined) {
       await replaceItemSprintsPg(client, context.tenantId, projectId, id, operation.sprintIds)
+      await captureSprintScopeNotificationsPg(client, context, {
+        projectId, itemId: id, title,
+        beforeSprintIds: [], afterSprintIds: await readItemSprintIdsPg(client, context.tenantId, id),
+      })
     }
     const after = await readItemSnapshot(client, context.tenantId, projectId, id)
     await recordItemEvent(client, context, { projectId, itemId: id, eventType: 'ITEM_CREATED', correlationId: id, after })
@@ -1070,9 +1223,10 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
   ): Promise<Array<{ id: string; identity: Record<string, unknown>; changes: Record<string, unknown> }>> {
     const output: Array<{ id: string; identity: Record<string, unknown>; changes: Record<string, unknown> }> = []
     for (const operation of updates) {
-      const exists = await client.query('SELECT id FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+      const exists = await client.query('SELECT id, title FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
         [context.tenantId, projectId, operation.itemId])
       if (!exists.rows[0]) throw new Error('ITEM_NOT_FOUND')
+      const existingTitle = (exists.rows[0] as { title: string }).title
       const before = await readItemSnapshot(client, context.tenantId, projectId, operation.itemId)
       const now = new Date().toISOString()
       const sets: string[] = []
@@ -1087,6 +1241,9 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
       await client.query(`UPDATE items SET ${sets.join(', ')} WHERE tenant_id = $1 AND project_id = $2 AND id = $3`, params)
       // [T57] Alteração em lote marca os ancestrais de cada item.
       await touchItemMarkerPg(client, context.tenantId, projectId, operation.itemId, now)
+      const sprintIdsBefore = operation.sprintIds !== undefined
+        ? await readItemSprintIdsPg(client, context.tenantId, operation.itemId)
+        : []
       if (operation.sprintIds !== undefined) {
         await replaceItemSprintsPg(client, context.tenantId, projectId, operation.itemId, operation.sprintIds)
       }
@@ -1107,6 +1264,14 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         if (operation.changedFields?.includes('tokensInput') || operation.changedFields?.includes('tokensOutput')) {
           await recordItemEvent(client, context, { projectId, itemId: operation.itemId, eventType: 'TOKENS_CHANGED', before, after })
         }
+      }
+      if (operation.sprintIds !== undefined) {
+        await captureSprintScopeNotificationsPg(client, context, {
+          projectId, itemId: operation.itemId,
+          title: operation.patch.title ?? existingTitle,
+          beforeSprintIds: sprintIdsBefore,
+          afterSprintIds: await readItemSprintIdsPg(client, context.tenantId, operation.itemId),
+        })
       }
       if (operation.responseChanges) {
         output.push({ id: operation.itemId, identity: operation.responseIdentity ?? { id: operation.itemId }, changes: operation.responseChanges })
@@ -2116,6 +2281,11 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           const result = await client.query(`UPDATE projects SET ${sets.join(', ')} WHERE tenant_id = $1 AND id = $2 RETURNING *`, params)
           if (!result.rows[0]) return null
           await emitMetadataEventPg(client, context.tenantId, projectId, 'project')
+          if (patch.isArchived === true) {
+            await captureProjectNotificationPg(client, context, {
+              projectId, eventKey: 'project.archived', payload: { projectId }, suffix: 'archived',
+            })
+          }
           return mapProject(result.rows[0] as PgRow)
         })
       },
@@ -2401,6 +2571,10 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           )
           await emitMetadataEventPg(client, context.tenantId, projectId, 'members')
           await emitMetadataEventPg(client, context.tenantId, projectId, 'squads')
+          await captureProjectNotificationPg(client, context, {
+            projectId, eventKey: 'project.member_added',
+            payload: { userId: input.userId, role: input.role, squadId }, suffix: `added:${input.userId}`,
+          })
           return membershipId
         })
         const row = await q1('SELECT * FROM memberships WHERE id = $1', [id])
@@ -2420,6 +2594,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           if (!current.rows[0]) return false
           if (patch.expectedSquadId !== undefined && current.rows[0].squad_id !== patch.expectedSquadId) throw new Error('PRECONDITION_FAILED')
           if (patch.expectedRole !== undefined && current.rows[0].role !== patch.expectedRole) throw new Error('PRECONDITION_FAILED')
+          const currentRole = current.rows[0].role as string
           const sets: string[] = []
           const params: unknown[] = [context.tenantId, projectId, userId]
           let idx = 4
@@ -2430,6 +2605,12 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           if ((result.rowCount ?? 0) === 0) return false
           await emitMetadataEventPg(client, context.tenantId, projectId, 'members')
           await emitMetadataEventPg(client, context.tenantId, projectId, 'squads')
+          if (patch.role !== undefined && patch.role !== currentRole) {
+            await captureProjectNotificationPg(client, context, {
+              projectId, eventKey: 'project.member_role_changed',
+              payload: { userId, fromRole: currentRole, toRole: patch.role }, suffix: `role:${userId}`,
+            })
+          }
           return true
         })
       },
@@ -2440,6 +2621,9 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           if ((result.rowCount ?? 0) === 0) return false
           await emitMetadataEventPg(client, context.tenantId, projectId, 'members')
           await emitMetadataEventPg(client, context.tenantId, projectId, 'squads')
+          await captureProjectNotificationPg(client, context, {
+            projectId, eventKey: 'project.member_removed', payload: { userId }, suffix: `removed:${userId}`,
+          })
           return true
         })
       },
@@ -2475,6 +2659,10 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
               [generateId(), context.tenantId, input.userId, projectId, squadId, input.role],
             )
             created.push(input.userId)
+            await captureProjectNotificationPg(client, context, {
+              projectId, eventKey: 'project.member_added',
+              payload: { userId: input.userId, role: input.role, squadId }, suffix: `added:${input.userId}`,
+            })
           }
           if (created.length > 0) {
             await emitMetadataEventPg(client, context.tenantId, projectId, 'members')
@@ -2793,7 +2981,14 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             [context.tenantId, projectId, sprintId])
           if (!row.rows[0]) return null
           await appendDomainEventPg(client, { tenantId: context.tenantId, projectId, type: 'SPRINT_CHANGED', payload: { action: targetStatus === 'OPEN' ? 'opened' : targetStatus === 'CLOSED' ? 'closed' : 'updated', sprintId } })
-          return mapSprint(row.rows[0] as PgRow)
+          const sprint = mapSprint(row.rows[0] as PgRow)
+          if (targetStatus === 'OPEN' || targetStatus === 'CLOSED') {
+            await captureProjectNotificationPg(client, context, {
+              projectId, eventKey: targetStatus === 'OPEN' ? 'sprint.started' : 'sprint.finished',
+              payload: { sprintId, sprintName: sprint.name }, suffix: `${targetStatus}:${sprintId}`,
+            })
+          }
+          return sprint
         })
       },
       async listTags(context: PersistenceContext, projectId: string): Promise<TagRecord[]> {
@@ -2851,17 +3046,37 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           }
         })
       },
-      async addItemSprint(context: PersistenceContext, _projectId: string, itemId: string, sprintId: string): Promise<void> {
-        await q('INSERT INTO item_sprints (tenant_id, item_id, sprint_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-          [context.tenantId, itemId, sprintId])
-      },
-      async setItemSprints(context: PersistenceContext, _projectId: string, itemId: string, sprintIds: string[]): Promise<void> {
+      async addItemSprint(context: PersistenceContext, projectId: string, itemId: string, sprintId: string): Promise<void> {
         await tx(async (client) => {
+          const beforeSprintIds = await readItemSprintIdsPg(client, context.tenantId, itemId)
+          await client.query(
+            'INSERT INTO item_sprints (tenant_id, item_id, sprint_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+            [context.tenantId, itemId, sprintId],
+          )
+          const item = await client.query('SELECT title FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+            [context.tenantId, projectId, itemId])
+          if (!item.rows[0]) return
+          await captureSprintScopeNotificationsPg(client, context, {
+            projectId, itemId, title: (item.rows[0] as { title: string }).title,
+            beforeSprintIds, afterSprintIds: await readItemSprintIdsPg(client, context.tenantId, itemId),
+          })
+        })
+      },
+      async setItemSprints(context: PersistenceContext, projectId: string, itemId: string, sprintIds: string[]): Promise<void> {
+        await tx(async (client) => {
+          const beforeSprintIds = await readItemSprintIdsPg(client, context.tenantId, itemId)
           await client.query('DELETE FROM item_sprints WHERE tenant_id = $1 AND item_id = $2', [context.tenantId, itemId])
           for (const sprintId of sprintIds) {
             await client.query('INSERT INTO item_sprints (tenant_id, item_id, sprint_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
               [context.tenantId, itemId, sprintId])
           }
+          const item = await client.query('SELECT title FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+            [context.tenantId, projectId, itemId])
+          if (!item.rows[0]) return
+          await captureSprintScopeNotificationsPg(client, context, {
+            projectId, itemId, title: (item.rows[0] as { title: string }).title,
+            beforeSprintIds, afterSprintIds: await readItemSprintIdsPg(client, context.tenantId, itemId),
+          })
         })
       },
       async listVersions(context: PersistenceContext, projectId: string): Promise<ProjectVersionRecord[]> {
@@ -3014,7 +3229,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           )
           if (!result.rows[0]) throw new Error('Falha ao criar checklist no adapter PostgreSQL.')
           const checklist = mapChecklist(result.rows[0] as PgRow, [])
-          await emitChecklistUpdatedPg(client, context.tenantId, projectId, itemId, checklist.id)
+          await emitChecklistUpdatedPg(client, context, projectId, itemId, checklist.id)
           await reserveJournalPg(client, context, JSON.stringify({ status: 201, body: checklist }))
           return checklist
         })
@@ -3031,7 +3246,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           if (!result.rows[0]) return null
           const items = await client.query('SELECT * FROM checklist_items WHERE tenant_id = $1 AND checklist_id = $2 ORDER BY position',
             [context.tenantId, checklistId])
-          await emitChecklistUpdatedPg(client, context.tenantId, projectId, itemId, checklistId)
+          await emitChecklistUpdatedPg(client, context, projectId, itemId, checklistId)
           return mapChecklist(result.rows[0] as PgRow, items.rows.map(r => mapChecklistItem(r as PgRow)))
         })
       },
@@ -3040,7 +3255,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           const result = await client.query('DELETE FROM checklists WHERE tenant_id = $1 AND item_id = $2 AND id = $3 RETURNING id',
             [context.tenantId, itemId, checklistId])
           if ((result.rowCount ?? 0) === 0) return false
-          await emitChecklistUpdatedPg(client, context.tenantId, projectId, itemId, checklistId)
+          await emitChecklistUpdatedPg(client, context, projectId, itemId, checklistId)
           return true
         })
       },
@@ -3054,7 +3269,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
              input.dueDate ?? null, input.assigneeId ?? null, input.description ?? null],
           )
           if (!result.rows[0]) throw new Error('Falha ao criar item de checklist no adapter PostgreSQL.')
-          await emitChecklistUpdatedPg(client, context.tenantId, projectId, itemId, checklistId)
+          await emitChecklistUpdatedPg(client, context, projectId, itemId, checklistId)
           const created = mapChecklistItem(result.rows[0] as PgRow)
           await reserveJournalPg(client, context, JSON.stringify({ status: 201, body: created }))
           return created
@@ -3074,7 +3289,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         return tx(async (client) => {
           const result = await client.query(`UPDATE checklist_items SET ${sets.join(', ')} WHERE tenant_id = $1 AND checklist_id = $2 AND id = $3 RETURNING *`, params)
           if (!result.rows[0]) return null
-          await emitChecklistUpdatedPg(client, context.tenantId, projectId, itemId, checklistId)
+          await emitChecklistUpdatedPg(client, context, projectId, itemId, checklistId)
           return mapChecklistItem(result.rows[0] as PgRow)
         })
       },
@@ -3083,7 +3298,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           const result = await client.query('DELETE FROM checklist_items WHERE tenant_id = $1 AND checklist_id = $2 AND id = $3 RETURNING id',
             [context.tenantId, checklistId, checklistItemId])
           if ((result.rowCount ?? 0) === 0) return false
-          await emitChecklistUpdatedPg(client, context.tenantId, projectId, itemId, checklistId)
+          await emitChecklistUpdatedPg(client, context, projectId, itemId, checklistId)
           return true
         })
       },
@@ -3157,6 +3372,13 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           // [T57] Apontamento de trabalho marca o card dono + ancestrais.
           await touchItemMarkerPg(client, context.tenantId, projectId, itemId, now)
           const log = mapItemLog(result.rows[0] as PgRow)
+          const activityText = typeof input.activity === 'string' ? input.activity : null
+          await captureItemNotificationPg(client, context, {
+            projectId, itemId,
+            eventKey: input.type === 'manual' ? 'card.followed.comment' : 'card.followed.activity',
+            title: null, payload: { section: 'log', logId: log.id, activity: activityText }, suffix: `log:${log.id}`,
+          })
+          await captureMentionNotificationsPg(client, context, { projectId, itemId, text: activityText, source: 'log' })
           await reserveJournalPg(client, context, JSON.stringify({ status: 201, body: { id: log.id, durationMin: log.durationMin } }))
           return log
         })
@@ -3232,7 +3454,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             [generateId(), context.tenantId, itemId, input.fileName, input.originalName, input.mimeType, input.sizeBytes, input.storagePath, input.storageProvider ?? 'local', input.label ?? null, input.referenceDate ?? null, input.description ?? null],
           )
           if (!result.rows[0]) throw new Error('Falha ao criar anexo no adapter PostgreSQL.')
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           return mapAttachment(result.rows[0] as PgRow)
         })
       },
@@ -3246,7 +3468,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           return tx(async (client) => {
             const existing = await client.query('SELECT * FROM attachments WHERE tenant_id = $1 AND item_id = $2 AND id = $3', [context.tenantId, itemId, attachmentId])
             if (!existing.rows[0]) return null
-            await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+            await emitItemUpdatedPg(client, context, projectId, itemId)
             return mapAttachment(existing.rows[0] as PgRow)
           })
         }
@@ -3257,7 +3479,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             values,
           )
           if (!result.rows[0]) return null
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           return mapAttachment(result.rows[0] as PgRow)
         })
       },
@@ -3273,7 +3495,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
              ON CONFLICT (tenant_id, storage_path) WHERE status = 'PENDING' DO NOTHING`,
             [generateId(), context.tenantId, attachment.storagePath],
           )
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           return attachment
         })
       },
@@ -3310,7 +3532,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             [generateId(), context.tenantId, projectId, itemId, input.name, input.url, input.description ?? null],
           )
           if (!result.rows[0]) throw new Error('ITEM_NOT_FOUND')
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           const link = mapItemLink(result.rows[0] as PgRow)
           await reserveJournalPg(client, context, JSON.stringify({ status: 201, body: link }))
           return link
@@ -3331,7 +3553,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             values,
           )
           if (!result.rows[0]) return null
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           return mapItemLink(result.rows[0] as PgRow)
         })
       },
@@ -3339,7 +3561,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         return tx(async (client) => {
           const result = await client.query('DELETE FROM item_links WHERE tenant_id = $1 AND project_id = $2 AND item_id = $3 AND id = $4 RETURNING id', [context.tenantId, projectId, itemId, linkId])
           if ((result.rowCount ?? 0) === 0) return false
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           return true
         })
       },
@@ -3385,7 +3607,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           )
           if (!result.rows[0]) throw new Error('ITEM_NOT_FOUND')
           const withTarget = await readItemDependencyWithTargetPg(client, context.tenantId, itemId, (result.rows[0] as PgRow).id as string)
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           await reserveJournalPg(client, context, JSON.stringify({ status: 201, body: withTarget }))
           return withTarget
         })
@@ -3406,7 +3628,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
             values,
           )
           if (!result.rows[0]) return null
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           return readItemDependencyWithTargetPg(client, context.tenantId, itemId, dependencyId)
         })
       },
@@ -3414,7 +3636,7 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         return tx(async (client) => {
           const result = await client.query('DELETE FROM item_dependencies WHERE tenant_id = $1 AND project_id = $2 AND item_id = $3 AND id = $4 RETURNING id', [context.tenantId, projectId, itemId, dependencyId])
           if ((result.rowCount ?? 0) === 0) return false
-          await emitItemUpdatedPg(client, context.tenantId, projectId, itemId)
+          await emitItemUpdatedPg(client, context, projectId, itemId)
           return true
         })
       },
@@ -5058,18 +5280,34 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           })
           const row = await client.query('SELECT * FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
             [context.tenantId, input.projectId, id])
-          return mapItem(row.rows[0] as PgRow)
+          const created = mapItem(row.rows[0] as PgRow)
+          await captureMentionNotificationsPg(client, context, {
+            projectId: input.projectId, itemId: id, text: input.description, source: 'description',
+          })
+          if (created.assigneeId && created.assigneeId !== context.actorUserId) {
+            await captureItemNotificationPg(client, context, {
+              projectId: input.projectId, itemId: id, eventKey: 'card.assigned',
+              title: created.title, payload: { assigneeId: created.assigneeId }, suffix: 'created',
+            })
+          }
+          await captureSprintScopeNotificationsPg(client, context, {
+            projectId: input.projectId, itemId: id, title: created.title,
+            beforeSprintIds: [], afterSprintIds: await readItemSprintIdsPg(client, context.tenantId, id),
+          })
+          return created
         })
       },
       async updateItemWithRelations(context, projectId, itemId, patch, relations) {
         return tx(async (client) => {
           const before = await readItemSnapshot(client, context.tenantId, projectId, itemId)
           const currentResult = await client.query(
-            'SELECT parent_id, updated_at FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+            'SELECT parent_id, updated_at, title, assignee_id, description FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
             [context.tenantId, projectId, itemId],
           )
           // Concorrência otimista: mesma semântica do adapter SQLite.
-          const currentRow = currentResult.rows[0] as { parent_id: string | null; updated_at: string } | undefined
+          const currentRow = currentResult.rows[0] as {
+            parent_id: string | null; updated_at: string; title: string; assignee_id: string | null; description: string | null
+          } | undefined
           if (relations?.expectedUpdatedAt !== undefined && currentRow?.updated_at !== relations.expectedUpdatedAt) {
             throw new Error('PERSISTENCE_CONFLICT: o item foi alterado por outra operação.')
           }
@@ -5104,6 +5342,9 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
                 [context.tenantId, itemId, tagId])
             }
           }
+          const beforeSprintIds = relations?.sprintIds !== undefined
+            ? await readItemSprintIdsPg(client, context.tenantId, itemId)
+            : []
           if (relations?.sprintIds) {
             await client.query('DELETE FROM item_sprints WHERE tenant_id = $1 AND item_id = $2', [context.tenantId, itemId])
             for (const sprintId of [...new Set(relations.sprintIds)]) {
@@ -5145,7 +5386,34 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           }
           const row = await client.query('SELECT * FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
             [context.tenantId, projectId, itemId])
-          return row.rows[0] ? mapItem(row.rows[0] as PgRow) : null
+          const updated = row.rows[0] ? mapItem(row.rows[0] as PgRow) : null
+          if (!updated || !currentRow) return updated
+          const assigneeChanged = patch.assigneeId !== undefined && patch.assigneeId !== currentRow.assignee_id
+          if (patch.description !== undefined && patch.description !== currentRow.description) {
+            await captureMentionNotificationsPg(client, context, {
+              projectId, itemId, text: patch.description, source: 'description',
+            })
+          }
+          if (assigneeChanged) {
+            await captureItemNotificationPg(client, context, {
+              projectId, itemId, eventKey: updated.assigneeId ? 'card.assigned' : 'card.unassigned',
+              title: updated.title,
+              payload: { fromAssigneeId: currentRow.assignee_id, toAssigneeId: updated.assigneeId },
+              suffix: 'assignee',
+            })
+          } else if (before) {
+            await captureItemNotificationPg(client, context, {
+              projectId, itemId, eventKey: 'card.followed.activity', title: updated.title,
+              payload: { fields: Object.keys(patch) }, suffix: 'update',
+            })
+          }
+          if (relations?.sprintIds !== undefined) {
+            await captureSprintScopeNotificationsPg(client, context, {
+              projectId, itemId, title: updated.title,
+              beforeSprintIds, afterSprintIds: await readItemSprintIdsPg(client, context.tenantId, itemId),
+            })
+          }
+          return updated
         })
       },
       async reparentSubtree(context, projectId, itemId, newParentId) {
@@ -5251,19 +5519,31 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
         })
       },
       async claimItem(context, projectId, itemId, assigneeId, apiKeyId, columnId, oauthGrantId, status) {
-        // Modo MAPPED informa o status (IN_PROGRESS); sem ele, o status gravado é mantido.
-        const rows = await q(
-          `UPDATE items SET assignee_id = $1, assignee_api_key_id = $2, column_id = COALESCE($3, column_id), assignee_oauth_grant_id = $7,
-             status = COALESCE($8, status), updated_at = now()
-           WHERE tenant_id = $4 AND project_id = $5 AND id = $6 AND assignee_id IS NULL RETURNING id`,
-          [assigneeId, apiKeyId ?? null, columnId ?? null, context.tenantId, projectId, itemId, oauthGrantId ?? null, status ?? null],
-        )
-        // [T57] Card assumido marca os ancestrais como alterados.
-        if (rows.length > 0) await touchItemMarkerPgPool(context.tenantId, projectId, itemId)
-        return rows.length > 0
+        return tx(async (client) => {
+          const current = await client.query('SELECT title FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+            [context.tenantId, projectId, itemId])
+          // Modo MAPPED informa o status (IN_PROGRESS); sem ele, o status gravado é mantido.
+          const rows = (await client.query(
+            `UPDATE items SET assignee_id = $1, assignee_api_key_id = $2, column_id = COALESCE($3, column_id), assignee_oauth_grant_id = $7,
+               status = COALESCE($8, status), updated_at = now()
+             WHERE tenant_id = $4 AND project_id = $5 AND id = $6 AND assignee_id IS NULL RETURNING id`,
+            [assigneeId, apiKeyId ?? null, columnId ?? null, context.tenantId, projectId, itemId, oauthGrantId ?? null, status ?? null],
+          )).rows
+          if (!rows.length) return false
+          // [T57] Card assumido marca os ancestrais como alterados.
+          await touchItemMarkerPg(client, context.tenantId, projectId, itemId)
+          await captureItemNotificationPg(client, context, {
+            projectId, itemId, eventKey: 'card.assigned',
+            title: (current.rows[0] as { title: string } | undefined)?.title ?? null,
+            payload: { assigneeId }, suffix: 'claim',
+          })
+          return true
+        })
       },
       async releaseItem(context, projectId, itemId, activity, status) {
         await tx(async (client) => {
+          const current = await client.query('SELECT title, assignee_id FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+            [context.tenantId, projectId, itemId])
           // O status acompanha o baseStatus da coluna atual (paridade com o SQLite);
           // sem coluna conhecida, mantém o status gravado. Modo MAPPED: status informado.
           await client.query(`UPDATE items SET assignee_id = NULL, assignee_api_key_id = NULL, assignee_oauth_grant_id = NULL,
@@ -5283,6 +5563,13 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           }
           // [T57] Trabalho liberado marca os ancestrais como alterados.
           await touchItemMarkerPg(client, context.tenantId, projectId, itemId)
+          const currentRow = current.rows[0] as { title: string; assignee_id: string | null } | undefined
+          if (currentRow) {
+            await captureItemNotificationPg(client, context, {
+              projectId, itemId, eventKey: 'card.unassigned', title: currentRow.title,
+              payload: { fromAssigneeId: currentRow.assignee_id }, suffix: 'release',
+            })
+          }
         })
       },
       async moveItem(context, projectId, itemId, column, fromColumnName, status) {
@@ -5306,6 +5593,15 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           )
           const after = await readItemSnapshot(client, context.tenantId, projectId, itemId)
           if (before && after) await recordItemEvent(client, context, { projectId, itemId, eventType: 'STATUS_CHANGED', before, after })
+          if (before) {
+            const current = await client.query('SELECT title FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+              [context.tenantId, projectId, itemId])
+            await captureItemNotificationPg(client, context, {
+              projectId, itemId, eventKey: 'card.followed.activity',
+              title: (current.rows[0] as { title: string } | undefined)?.title ?? null,
+              payload: { fromColumnName, toColumnName: column.name, status: finalStatus }, suffix: 'move',
+            })
+          }
           await reserveJournalPg(client, context, JSON.stringify({ status: 200, body: { itemId, columnId: column.id, status: finalStatus } }))
         })
       },
@@ -5397,9 +5693,9 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
           const itemIds = await collectItemSubtreeIdsPg(client, context.tenantId, projectId, itemId)
           if (!itemIds.length) throw new Error('ITEM_NOT_FOUND')
           const rows = (await client.query(
-            'SELECT id, status FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = ANY($3::text[]) ORDER BY id',
+            'SELECT id, status, title FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = ANY($3::text[]) ORDER BY id',
             [context.tenantId, projectId, itemIds],
-          )).rows as Array<{ id: string; status: string }>
+          )).rows as Array<{ id: string; status: string; title: string }>
           for (const row of rows) {
             if (row.status === 'ARCHIVED') continue
             const before = await readItemSnapshot(client, context.tenantId, projectId, row.id)
@@ -5413,6 +5709,10 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
               await recordItemEvent(client, context, {
                 projectId, itemId: row.id, eventType: 'ITEM_ARCHIVED', before,
                 after: { ...before, status: 'ARCHIVED' },
+              })
+              await captureItemNotificationPg(client, context, {
+                projectId, itemId: row.id, eventKey: 'card.archived', title: row.title,
+                payload: { status: 'ARCHIVED' }, suffix: 'archive',
               })
             }
           }
@@ -5461,9 +5761,9 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
 
           for (const currentId of allIds) {
             const current = (await client.query(
-              'SELECT id, status, status_before_archive FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+              'SELECT id, status, status_before_archive, title FROM items WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
               [context.tenantId, projectId, currentId],
-            )).rows[0] as { id: string; status: string; status_before_archive: string | null } | undefined
+            )).rows[0] as { id: string; status: string; status_before_archive: string | null; title: string } | undefined
             if (!current) continue
             const before = await readItemSnapshot(client, context.tenantId, projectId, currentId)
             const now = new Date().toISOString()
@@ -5476,6 +5776,10 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
               await recordItemEvent(client, context, {
                 projectId, itemId: currentId, eventType: 'ITEM_UNARCHIVED', before,
                 after: await readItemSnapshot(client, context.tenantId, projectId, currentId),
+              })
+              await captureItemNotificationPg(client, context, {
+                projectId, itemId: currentId, eventKey: 'card.followed.activity', title: current.title,
+                payload: { status: 'UNARCHIVED' }, suffix: 'unarchive',
               })
             }
           }

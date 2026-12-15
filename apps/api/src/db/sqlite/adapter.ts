@@ -101,7 +101,7 @@ import { createSqliteUserInvitationPort } from './userInvitations'
 import { createSqliteNotificationPreferencesPort } from './notificationPreferences'
 import { createSqliteNotificationProjectFilterPort } from './notificationProjectFilters'
 import { assertJournalAvailable, reserveJournal } from './idempotencyJournal'
-import { captureItemNotification, captureMentionNotifications, captureProjectNotification, createSqliteItemUnitOfWork } from './itemUnitOfWork'
+import { captureItemNotification, captureMentionNotifications, captureProjectNotification, captureSprintScopeNotifications, createSqliteItemUnitOfWork, readItemSprintIds } from './itemUnitOfWork'
 import { createSqliteProjectUnitOfWork } from './projectUnitOfWork'
 import { createSqliteDomainEventPort, appendDomainEventSync } from './domainEventOutbox'
 import { DOMAIN_EVENT_TYPES } from '../../persistence/domainEvents'
@@ -1729,6 +1729,10 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             sqlite.query('INSERT INTO memberships (id, tenant_id, user_id, project_id, squad_id, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
               .run(generateId(), context.tenantId, input.userId, projectId, squadId, input.role, now)
             created.push(input.userId)
+            captureProjectNotification(sqlite, context, {
+              projectId, eventKey: 'project.member_added',
+              payload: { userId: input.userId, role: input.role, squadId }, suffix: `added:${input.userId}`,
+            })
           }
           if (created.length > 0) {
             emitMetadataEvent(sqlite, context.tenantId, projectId, 'members')
@@ -2019,8 +2023,8 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
       },
       async setItemSprints(context, projectId, itemId, sprintIds) {
         runSqliteAtomic(sqlite, () => {
-          const item = sqlite.query<{ id: string }, [string, string, string]>(
-            'SELECT id FROM items WHERE tenant_id = ? AND project_id = ? AND id = ?',
+          const item = sqlite.query<{ id: string; title: string }, [string, string, string]>(
+            'SELECT id, title FROM items WHERE tenant_id = ? AND project_id = ? AND id = ?',
           ).get(context.tenantId, projectId, itemId)
           if (!item) throw new Error('ITEM_NOT_FOUND')
           const uniqueIds = [...new Set(sprintIds)]
@@ -2030,14 +2034,19 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
             ).get(context.tenantId, projectId, sprintId)
             if (!sprint) throw new Error('SPRINT_NOT_IN_PROJECT')
           }
+          const beforeSprintIds = readItemSprintIds(sqlite, context.tenantId, itemId)
           sqlite.query('DELETE FROM item_sprints WHERE tenant_id = ? AND item_id = ?').run(context.tenantId, itemId)
           for (const sprintId of uniqueIds) sqlite.query('INSERT INTO item_sprints (tenant_id, item_id, sprint_id) VALUES (?, ?, ?)').run(context.tenantId, itemId, sprintId)
+          captureSprintScopeNotifications(sqlite, context, {
+            projectId, itemId, title: item.title,
+            beforeSprintIds, afterSprintIds: readItemSprintIds(sqlite, context.tenantId, itemId),
+          })
         })
       },
       async addItemSprint(context, projectId, itemId, sprintId) {
         runSqliteAtomic(sqlite, () => {
-          const item = sqlite.query<{ id: string }, [string, string, string]>(
-            'SELECT id FROM items WHERE tenant_id = ? AND project_id = ? AND id = ?',
+          const item = sqlite.query<{ id: string; title: string }, [string, string, string]>(
+            'SELECT id, title FROM items WHERE tenant_id = ? AND project_id = ? AND id = ?',
           ).get(context.tenantId, projectId, itemId)
           if (!item) throw new Error('ITEM_NOT_FOUND')
           const sprint = sqlite.query<{ id: string; status: string }, [string, string, string]>(
@@ -2045,8 +2054,13 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           ).get(context.tenantId, projectId, sprintId)
           if (!sprint) throw new Error('SPRINT_NOT_IN_PROJECT')
           if (sprint.status === 'CLOSED') throw new Error('SPRINT_CLOSED')
+          const beforeSprintIds = readItemSprintIds(sqlite, context.tenantId, itemId)
           sqlite.query('INSERT OR IGNORE INTO item_sprints (tenant_id, item_id, sprint_id) VALUES (?, ?, ?)')
             .run(context.tenantId, itemId, sprintId)
+          captureSprintScopeNotifications(sqlite, context, {
+            projectId, itemId, title: item.title,
+            beforeSprintIds, afterSprintIds: readItemSprintIds(sqlite, context.tenantId, itemId),
+          })
         })
       },
       async listVersions(context, projectId) {

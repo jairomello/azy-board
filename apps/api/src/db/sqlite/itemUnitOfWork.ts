@@ -137,6 +137,39 @@ export function captureMentionNotifications(
   }
 }
 
+export function readItemSprintIds(database: Database, tenantId: string, itemId: string): string[] {
+  return database.query<{ sprint_id: string }, [string, string]>(
+    'SELECT sprint_id FROM item_sprints WHERE tenant_id = ? AND item_id = ? ORDER BY sprint_id',
+  ).all(tenantId, itemId).map(row => row.sprint_id)
+}
+
+export function captureSprintScopeNotifications(
+  database: Database,
+  context: PersistenceContext | MutationContext,
+  input: { projectId: string; itemId: string; title: string | null; beforeSprintIds: string[]; afterSprintIds: string[] },
+): void {
+  const before = new Set(input.beforeSprintIds)
+  const after = new Set(input.afterSprintIds)
+  const changes = [
+    ...[...after].filter(sprintId => !before.has(sprintId)).sort().map(sprintId => ({ sprintId, action: 'added' as const })),
+    ...[...before].filter(sprintId => !after.has(sprintId)).sort().map(sprintId => ({ sprintId, action: 'removed' as const })),
+  ]
+  for (const change of changes) {
+    const sprint = database.query<{ name: string }, [string, string, string]>(
+      'SELECT name FROM sprints WHERE tenant_id = ? AND project_id = ? AND id = ?',
+    ).get(context.tenantId, input.projectId, change.sprintId)
+    if (!sprint) continue
+    captureItemNotification(database, context, {
+      projectId: input.projectId,
+      itemId: input.itemId,
+      eventKey: 'sprint.scope_changed',
+      title: input.title,
+      payload: { sprintId: change.sprintId, sprintName: sprint.name, action: change.action },
+      suffix: `sprint:${change.sprintId}:${change.action}`,
+    })
+  }
+}
+
 const itemColumns = {
   type: 'type',
   sequenceCode: 'sequence_code',
@@ -638,6 +671,10 @@ function createBatchItemInsideTransaction(database: Database, context: MutationC
   // Card T35 — vínculo automático de sprint no lote (antes inexistente).
   if (operation.sprintIds !== undefined) {
     replaceRelations(database, 'item_sprints', 'sprint_id', context.tenantId, projectId, id, operation.sprintIds)
+    captureSprintScopeNotifications(database, context, {
+      projectId, itemId: id, title,
+      beforeSprintIds: [], afterSprintIds: readItemSprintIds(database, context.tenantId, id),
+    })
   }
 
   const after = readItemSnapshot(database, context.tenantId, projectId, id)
@@ -722,6 +759,10 @@ export function createSqliteItemUnitOfWork(database: Database) {
             title: created.title, payload: { assigneeId: created.assigneeId }, suffix: 'created',
           })
         }
+        captureSprintScopeNotifications(database, context, {
+          projectId: input.projectId, itemId: id, title: created.title,
+          beforeSprintIds: [], afterSprintIds: readItemSprintIds(database, context.tenantId, id),
+        })
         return created
       })
     },
@@ -764,6 +805,7 @@ export function createSqliteItemUnitOfWork(database: Database) {
         touchItemMarkerSqlite(database, context.tenantId, projectId, itemId, values.updated_at as string)
 
         if (relations.tagIds !== undefined) replaceRelations(database, 'item_tags', 'tag_id', context.tenantId, projectId, itemId, relations.tagIds)
+        const sprintIdsBefore = relations.sprintIds !== undefined ? readItemSprintIds(database, context.tenantId, itemId) : []
         if (relations.sprintIds !== undefined) replaceRelations(database, 'item_sprints', 'sprint_id', context.tenantId, projectId, itemId, relations.sprintIds)
         const updated = itemById(database, context.tenantId, projectId, itemId)
           if (updated) {
@@ -831,6 +873,12 @@ export function createSqliteItemUnitOfWork(database: Database) {
           captureItemNotification(database, context, {
             projectId, itemId, eventKey: 'card.followed.activity', title: updatedRecord.title,
             payload: { fields: Object.keys(patch) }, suffix: 'update',
+          })
+        }
+        if (relations.sprintIds !== undefined) {
+          captureSprintScopeNotifications(database, context, {
+            projectId, itemId, title: updatedRecord.title,
+            beforeSprintIds: sprintIdsBefore, afterSprintIds: readItemSprintIds(database, context.tenantId, itemId),
           })
         }
         return updatedRecord
@@ -1134,6 +1182,7 @@ export function createSqliteItemUnitOfWork(database: Database) {
           const columns = Object.keys(values)
           database.query(`UPDATE items SET ${columns.map(column => `${column} = ?`).join(', ')} WHERE tenant_id = ? AND project_id = ? AND id = ?`)
             .run(...columns.map(column => values[column] as string | number | null), context.tenantId, projectId, operation.itemId)
+          const sprintIdsBefore = operation.sprintIds !== undefined ? readItemSprintIds(database, context.tenantId, operation.itemId) : []
           if (operation.sprintIds !== undefined) {
             replaceRelations(database, 'item_sprints', 'sprint_id', context.tenantId, projectId, operation.itemId, operation.sprintIds)
           }
@@ -1154,6 +1203,14 @@ export function createSqliteItemUnitOfWork(database: Database) {
             if (operation.changedFields?.includes('tokensInput') || operation.changedFields?.includes('tokensOutput')) {
               recordItemEvent(database, context, { projectId, itemId: operation.itemId, eventType: 'TOKENS_CHANGED', before, after })
             }
+          }
+          if (operation.sprintIds !== undefined) {
+            captureSprintScopeNotifications(database, context, {
+              projectId, itemId: operation.itemId,
+              title: operation.patch.title ?? current.title,
+              beforeSprintIds: sprintIdsBefore,
+              afterSprintIds: readItemSprintIds(database, context.tenantId, operation.itemId),
+            })
           }
           if (operation.responseChanges) output.push({ id: operation.itemId, identity: operation.responseIdentity ?? { id: operation.itemId }, changes: operation.responseChanges })
         }

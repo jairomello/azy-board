@@ -51,6 +51,11 @@ function notificationCopy(event: NotificationEventRecord, item: NotificationItem
       return { title: 'Sprint iniciada', body: `A sprint “${stringValue(payload.sprintName) ?? 'Sprint'}” foi iniciada.` }
     case 'sprint.finished':
       return { title: 'Sprint concluída', body: `A sprint “${stringValue(payload.sprintName) ?? 'Sprint'}” foi concluída.` }
+    case 'sprint.scope_changed': {
+      const sprintName = stringValue(payload.sprintName) ?? 'Sprint'
+      const movement = payload.action === 'removed' ? 'saiu da' : 'entrou na'
+      return { title: 'Escopo da sprint alterado', body: `“${itemTitle}” ${movement} sprint “${sprintName}”.` }
+    }
     case 'project.member_added':
       return { title: 'Você entrou no projeto', body: 'Você foi adicionado a um projeto.' }
     case 'project.member_removed':
@@ -103,6 +108,7 @@ async function resolveRecipients(
     }
     case 'sprint.started':
     case 'sprint.finished':
+    case 'sprint.scope_changed':
     case 'project.archived':
       return projectId ? unique(await expansion.listProjectRecipients(event.tenantId, projectId)) : []
     case 'project.member_added':

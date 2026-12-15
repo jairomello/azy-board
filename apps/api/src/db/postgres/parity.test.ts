@@ -1537,4 +1537,139 @@ describe.skipIf(!runPostgres)('Paridade do progresso agregado por projeto', () =
       await pg.cleanup()
     }
   }, 60_000)
+
+  test('captura de eventos notificáveis tem paridade entre SQLite e PostgreSQL', async () => {
+    const sqlite = await setupSqlite()
+    const pg = await setupPostgres()
+    try {
+      async function normalizeValue(value: unknown, ids: Map<string, string>): Promise<unknown> {
+        if (typeof value === 'string') return ids.get(value) ?? value
+        if (Array.isArray(value)) return Promise.all(value.map(entry => normalizeValue(entry, ids)))
+        if (value && typeof value === 'object') {
+          const entries = await Promise.all(Object.entries(value as Record<string, unknown>)
+            .map(async ([key, entry]) => [key, await normalizeValue(entry, ids)] as const))
+          return Object.fromEntries(entries)
+        }
+        return value
+      }
+
+      async function exercise(ports: PersistencePorts) {
+        const tenant = await ports.tenants.createTenant({ name: `Notifications ${Math.random()}`, slug: `notifications-${crypto.randomUUID()}` })
+        const system: PersistenceContext = { tenantId: tenant.id, actorUserId: null, actorKind: 'SYSTEM', globalGroup: 'ADMIN' }
+        const author = await ports.identity.createUser(system, { email: 'notif-author@parity.local', passwordHash: 'h', name: 'Autor', globalGroup: 'ADMIN' })
+        const assignee = await ports.identity.createUser(system, { email: 'notif-assignee@parity.local', passwordHash: 'h', name: 'Responsável', globalGroup: 'ADMIN' })
+        const other = await ports.identity.createUser(system, { email: 'notif-other@parity.local', passwordHash: 'h', name: 'Outro', globalGroup: 'ADMIN' })
+        const memberA = await ports.identity.createUser(system, { email: 'notif-member-a@parity.local', passwordHash: 'h', name: 'Membro A', globalGroup: 'ADMIN' })
+        const memberB = await ports.identity.createUser(system, { email: 'notif-member-b@parity.local', passwordHash: 'h', name: 'Membro B', globalGroup: 'ADMIN' })
+        const scope: PersistenceContext = { tenantId: tenant.id, actorUserId: author.id, actorKind: 'USER', globalGroup: 'ADMIN' }
+        const mut: MutationContext = {
+          ...scope,
+          mutation: { origin: 'TEST', actorType: 'HUMAN', actorSource: 'REST', actorLabel: null },
+        }
+        const project = await ports.unitOfWork.createProjectAggregate(mut, {
+          project: { name: 'Projeto Notificações', boardMode: 'SIMPLE' },
+          defaultColumns: [{ name: 'A Fazer', baseStatus: 'NOT_STARTED' }],
+          defaultModuleName: 'G',
+          simpleStoryTitle: 'S',
+        })
+        // Descarta qualquer evento residual do seed antes de exercitar as ações.
+        for (const event of await ports.notificationEvents.listPendingForExpansion(1000)) {
+          await ports.notificationEvents.markExpanded(system, event.id, new Date().toISOString())
+        }
+        const columns = await ports.projects.listColumns(scope, project.id)
+        const column = columns[0]!
+        const item = await ports.unitOfWork.createItemWithRelations(mut, {
+          projectId: project.id, type: 'TASK', title: 'Card notificado', assigneeId: assignee.id,
+          description: 'Falar com @novato@parity.local',
+        })
+        const item2 = await ports.unitOfWork.createItemWithRelations(mut, { projectId: project.id, type: 'TASK', title: 'Dependência' })
+
+        await ports.unitOfWork.updateItemWithRelations(mut, project.id, item.id, { assigneeId: other.id })
+        await ports.unitOfWork.updateItemWithRelations(mut, project.id, item.id, { points: 3 })
+        await ports.unitOfWork.updateItemWithRelations(mut, project.id, item.id, { description: 'Agora com @novato@parity.local' })
+        await ports.unitOfWork.releaseItem(mut, project.id, item.id, 'Liberado')
+        await ports.unitOfWork.claimItem(mut, project.id, item.id, assignee.id)
+        await ports.unitOfWork.moveItem(
+          mut, project.id, item.id,
+          { id: column.id, name: column.name, baseStatus: column.baseStatus }, 'A Fazer', 'IN_PROGRESS',
+        )
+        const checklist = await ports.checklists.createChecklist(mut, project.id, item.id, 'Checklist')
+        await ports.checklists.createChecklistItem(mut, project.id, item.id, checklist.id, { text: 'Passo' })
+        await ports.itemLinks.create(mut, project.id, item.id, { name: 'Doc', url: 'https://example.com/doc' })
+        await ports.itemDependencies.create(mut, project.id, item.id, { dependsOnItemId: item2.id })
+        await ports.files.createAttachment(scope, project.id, item.id, {
+          fileName: 'nota.txt', originalName: 'nota.txt', mimeType: 'text/plain', sizeBytes: 3,
+          storagePath: `attachments/${tenant.id}/nota.txt`,
+        })
+        const log = await ports.workLogs.createItemLog(mut, project.id, item.id, {
+          type: 'manual', activity: 'Oi @novato@parity.local, veja',
+        })
+        await ports.projects.addProjectMember(scope, project.id, { userId: memberA.id, role: 'MEMBER' })
+        await ports.projects.updateProjectMember(scope, project.id, memberA.id, { role: 'ADMIN' })
+        await ports.projects.addProjectMembers(scope, project.id, [{ userId: memberB.id, role: 'MEMBER' }])
+        await ports.projects.removeProjectMember(scope, project.id, memberA.id)
+        const sprint = await ports.planning.createSprint(scope, project.id, {
+          name: 'Sprint 1', status: 'PROPOSED', startDate: '2026-12-01', endDate: '2026-12-15',
+        })
+        await ports.planning.addItemSprint(scope, project.id, item.id, sprint.id)
+        await ports.unitOfWork.updateItemWithRelations(mut, project.id, item.id, { title: 'Card renomeado' }, { sprintIds: [] })
+        await ports.planning.setItemSprints(scope, project.id, item.id, [sprint.id])
+        await ports.planning.setItemSprints(scope, project.id, item.id, [])
+        await ports.planning.transitionSprint(scope, project.id, sprint.id, 'OPEN')
+        await ports.planning.transitionSprint(scope, project.id, sprint.id, 'CLOSED')
+        await ports.unitOfWork.archiveItemSubtree(mut, project.id, item.id)
+        await ports.unitOfWork.unarchiveItemSubtree(mut, project.id, item.id)
+        await ports.projects.updateProject(scope, project.id, { isArchived: true })
+
+        const ids = new Map<string, string>([
+          [project.id, 'project'],
+          [item.id, 'item'],
+          [item2.id, 'item2'],
+          [author.id, 'author'],
+          [assignee.id, 'assignee'],
+          [other.id, 'other'],
+          [memberA.id, 'memberA'],
+          [memberB.id, 'memberB'],
+          [checklist.id, 'checklist'],
+          [log.id, 'log'],
+          [sprint.id, 'sprint'],
+        ])
+        const events = (await ports.notificationEvents.listPendingForExpansion(1000))
+          .filter(event => event.tenantId === tenant.id)
+        const normalized = await Promise.all(events.map(async event => {
+          let payload: unknown = {}
+          try { payload = JSON.parse(event.payloadJson) } catch { payload = {} }
+          return {
+            eventKey: event.eventKey,
+            itemTitleSnapshot: event.itemTitleSnapshot,
+            actorKind: event.actorKind,
+            actorId: event.actorId ? ids.get(event.actorId) ?? 'unknown-actor' : null,
+            itemId: event.itemId ? ids.get(event.itemId) ?? 'unknown-item' : null,
+            projectId: event.projectId ? ids.get(event.projectId) ?? 'unknown-project' : null,
+            payload: await normalizeValue(payload, ids),
+          }
+        }))
+        normalized.sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)))
+        return {
+          eventKeys: [...new Set(events.map(event => event.eventKey))].sort(),
+          events: normalized,
+        }
+      }
+
+      const left = await exercise(sqlite.ports)
+      const right = await exercise(pg.ports)
+      const expectedKeys = [
+        'card.assigned', 'card.unassigned', 'card.followed.activity', 'card.archived',
+        'mention.created', 'card.followed.comment', 'sprint.started', 'sprint.finished',
+        'sprint.scope_changed', 'project.member_added', 'project.member_role_changed',
+        'project.member_removed', 'project.archived',
+      ].sort()
+      expect(left.eventKeys).toEqual(expectedKeys)
+      expect(right.eventKeys).toEqual(expectedKeys)
+      expect(right.events).toEqual(left.events)
+    } finally {
+      sqlite.cleanup()
+      await pg.cleanup()
+    }
+  }, 60_000)
 })
