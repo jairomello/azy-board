@@ -37,9 +37,9 @@
 
 ## 6. Integração e validação final
 
-- [ ] 6.1 Executar `bun run check` e corrigir typecheck, lint, testes e build até ficar verde, incluindo os testes novos e a cobertura de paridade/migration.
-- [ ] 6.2 Executar `bun run test:smoke`, `bun run check:docs`, `bun run check:i18n`, `bun run check:bundle` e `bun run openspec:validate` e registrar os resultados.
-- [ ] 6.3 Validar em banco existente temporário que a migration mantém todos os usuários como ativos e que a API anterior continua compatível com o schema novo (colunas com default/nulas e tabela adicional); verificar por execução de migration + leitura dos registros.
+- [x] 6.1 Executar `bun run check` e corrigir typecheck, lint, testes e build até ficar verde, incluindo os testes novos e a cobertura de paridade/migration.
+- [x] 6.2 Executar `bun run test:smoke`, `bun run check:docs`, `bun run check:i18n`, `bun run check:bundle` e `bun run openspec:validate` e registrar os resultados.
+- [x] 6.3 Validar em banco existente temporário que a migration mantém todos os usuários como ativos e que a API anterior continua compatível com o schema novo (colunas com default/nulas e tabela adicional); verificar por execução de migration + leitura dos registros.
 
 ## Workflow follow-up
 
