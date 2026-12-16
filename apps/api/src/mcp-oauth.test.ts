@@ -377,6 +377,38 @@ describe('OAuth do MCP remoto', () => {
     expect(await project.text()).not.toContain('Projeto OAuth B')
   })
 
+  test('usuário inativo não troca code, não usa access token e não renova refresh', async () => {
+    const tokens = await authorize()
+    const clientId = await register()
+    const { verifier, challenge } = pkcePair()
+    const approved = await api('/oauth/mcp/authorize/approve', session, json({
+      response_type: 'code', client_id: clientId, redirect_uri: REDIRECT,
+      code_challenge: challenge, code_challenge_method: 'S256',
+    }))
+    expect(approved.status).toBe(200)
+    const code = new URL((await approved.json() as { redirectUrl: string }).redirectUrl).searchParams.get('code')!
+
+    await db.update(users).set({ isActive: false, sessionsInvalidatedAt: new Date().toISOString() }).where(eq(users.id, userId))
+    try {
+      const mcpResponse = await mcp('/mcp', tokens.access_token, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+      expect(mcpResponse.status).toBe(401)
+
+      const refreshed = await refresh(tokens.clientId, tokens.refresh_token)
+      expect(refreshed.status).toBe(400)
+      expect(await refreshed.json()).toMatchObject({ error: 'invalid_grant' })
+
+      const exchange = await app.fetch(new Request(`${BASE}/api/oauth/mcp/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: clientId, redirect_uri: REDIRECT }),
+      }))
+      expect(exchange.status).toBe(400)
+      expect(await exchange.json()).toMatchObject({ error: 'invalid_grant' })
+    } finally {
+      await db.update(users).set({ isActive: true, sessionsInvalidatedAt: null }).where(eq(users.id, userId))
+    }
+  })
+
   test('retorno do login integrado aceita só caminho interno', async () => {
     const { safeInternalRedirect } = await import('./routes/auth')
     expect(safeInternalRedirect('/oauth/authorize?client_id=a&state=b')).toBe('/oauth/authorize?client_id=a&state=b')

@@ -6,13 +6,14 @@ import { AppShell } from '../components/AppShell'
 import { AvatarCropDialog } from '../components/AvatarCropDialog'
 import { UserAvatar } from '../components/UserAvatar'
 import { api, isAbortError } from '../lib/api'
+import { formatDateTime } from '../lib/formatters'
 import { isAcceptedAvatarFile, readFileAsDataUrl } from '../lib/avatarImage'
 import { queryKeys } from '../lib/queryKeys'
 import { useAuth } from '../contexts/AuthContext'
 import type { GlobalGroup } from '@azy-board/domain'
 
 interface ManagedInvitation { status: string; expiresAt: string; createdAt: string }
-interface ManagedUser { id: string; name: string; email: string; globalGroup: GlobalGroup; avatarUrl: string | null; invitation?: ManagedInvitation | null }
+interface ManagedUser { id: string; name: string; email: string; globalGroup: GlobalGroup; avatarUrl: string | null; isActive: boolean; lastLoginAt: string | null; invitation?: ManagedInvitation | null }
 interface ManagedUsersPage { data: ManagedUser[]; page: number; limit: number; total: number; hasMore: boolean }
 const groups: GlobalGroup[] = ['TEAM_MEMBER', 'MANAGER', 'ADMIN', 'ROOT']
 const PAGE_SIZES = [25, 50, 100]
@@ -52,6 +53,7 @@ export default function AdminUsersPage() {
   const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null)
   const [resetResult, setResetResult] = useState<{ user: ManagedUser; password: string } | null>(null)
   const [resetBusy, setResetBusy] = useState(false)
+  const [statusSavingId, setStatusSavingId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   // Gestão da foto: diálogo aberto pela miniatura, recorte reutilizado e confirmação de remoção.
   const [photoTarget, setPhotoTarget] = useState<ManagedUser | null>(null)
@@ -102,6 +104,18 @@ export default function AdminUsersPage() {
     setError(''); setMessage('')
      try { await api.patch(`/users/${id}/group`, { globalGroup }); await invalidate(); setMessage(t('adminUsers.groupUpdated')) }
      catch (e) { if (!isAbortError(e)) setError(e instanceof Error ? e.message : t('adminUsers.groupUpdateFailed')) }
+  }
+  async function changeStatus(item: ManagedUser, active: boolean) {
+    setError(''); setMessage(''); setStatusSavingId(item.id)
+    try {
+      await api.patch(`/users/${item.id}/status`, { active })
+      await invalidate()
+      setMessage(active ? t('adminUsers.userActivated', { name: item.name }) : t('adminUsers.userDeactivated', { name: item.name }))
+    } catch (e) {
+      if (!isAbortError(e)) setError(e instanceof Error ? e.message : t('adminUsers.statusUpdateFailed'))
+    } finally {
+      setStatusSavingId(null)
+    }
   }
   async function confirmReset() {
     if (!resetTarget) return
@@ -229,10 +243,15 @@ export default function AdminUsersPage() {
          {PAGE_SIZES.map(size => <option key={size} value={size}>{t('adminUsers.pageSizeOption', { count: size })}</option>)}
        </select>
      </div>
-     <div className="bg-card border border-border rounded-xl overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-border text-left text-muted-foreground"><th className="p-4 w-12"><span className="sr-only">{t('adminUsers.photo')}</span></th><th className="p-4">{t('users')}</th><th className="p-4">{t('adminUsers.email')}</th><th className="p-4">{t('adminUsers.group')}</th>{invitesEnabled && <th className="p-4">{t('adminUsers.invitationColumn')}</th>}{canResetPassword && <th className="p-4">{t('adminUsers.actions')}</th>}</tr></thead><tbody>
-       {usersQuery.isLoading && <tr><td colSpan={4 + (invitesEnabled ? 1 : 0) + (canResetPassword ? 1 : 0)} className="p-4 text-muted-foreground">{t('loading')}</td></tr>}
-       {!usersQuery.isLoading && users.length === 0 && <tr><td colSpan={4 + (invitesEnabled ? 1 : 0) + (canResetPassword ? 1 : 0)} className="p-4 text-muted-foreground">{t('adminUsers.usersEmpty')}</td></tr>}
-       {users.map(item => <tr key={item.id} className="border-b border-border last:border-0"><td className="p-4 pr-0 w-12"><button type="button" onClick={event => openPhotoDialog(item, event.currentTarget)} aria-label={t('adminUsers.photoOf', { name: item.name })} className="inline-flex rounded-full transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"><UserAvatar user={item} size="sm" /></button></td><td className="p-4 font-medium">{item.name}</td><td className="p-4 text-muted-foreground">{item.email}</td><td className="p-4"><select aria-label={t('adminUsers.userGroup', { name: item.name })} disabled={item.id === user?.id} value={item.globalGroup} onChange={e => void changeGroup(item.id, e.target.value as GlobalGroup)} className="rounded-lg border border-input bg-background px-2 py-1">{groups.filter(g => canUseRoot || g !== 'ROOT').map(g => <option key={g} value={g}>{groupLabels[g]}</option>)}</select></td>{invitesEnabled && <td className="p-4 align-top">{item.invitation ? <div className="space-y-1.5"><span className="inline-block rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-semibold">{t(`adminUsers.invitationStatus.${item.invitation.status}`, { defaultValue: item.invitation.status })}</span>{(item.invitation.status === 'PENDING' || item.invitation.status === 'SENT' || item.invitation.status === 'FAILED') && <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void resendInvite(item)} className="rounded-md border border-input px-2 py-1 text-xs font-semibold hover:bg-accent">{t('adminUsers.resendInvite')}</button><button type="button" onClick={() => void revokeInvite(item)} className="rounded-md border border-input px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent">{t('adminUsers.revokeInvite')}</button></div>}</div> : <span className="text-muted-foreground">—</span>}</td>}{canResetPassword && <td className="p-4"><button type="button" onClick={() => { setCopied(false); setResetTarget(item) }} className="rounded-lg border border-input px-3 py-1.5 text-xs font-semibold hover:bg-accent">{t('adminUsers.resetPassword')}</button></td>}</tr>)}
+     <div className="bg-card border border-border rounded-xl overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-border text-left text-muted-foreground"><th className="p-4 w-12"><span className="sr-only">{t('adminUsers.photo')}</span></th><th className="p-4">{t('users')}</th><th className="p-4">{t('adminUsers.email')}</th><th className="p-4">{t('adminUsers.group')}</th><th className="p-4">{t('adminUsers.statusColumn')}</th><th className="p-4">{t('adminUsers.lastLoginColumn')}</th>{invitesEnabled && <th className="p-4">{t('adminUsers.invitationColumn')}</th>}{canResetPassword && <th className="p-4">{t('adminUsers.actions')}</th>}</tr></thead><tbody>
+       {usersQuery.isLoading && <tr><td colSpan={6 + (invitesEnabled ? 1 : 0) + (canResetPassword ? 1 : 0)} className="p-4 text-muted-foreground">{t('loading')}</td></tr>}
+       {!usersQuery.isLoading && users.length === 0 && <tr><td colSpan={6 + (invitesEnabled ? 1 : 0) + (canResetPassword ? 1 : 0)} className="p-4 text-muted-foreground">{t('adminUsers.usersEmpty')}</td></tr>}
+       {users.map(item => {
+         const statusLocked = item.id === user?.id || (item.globalGroup === 'ROOT' && !canUseRoot)
+         const statusDisabled = statusLocked || statusSavingId === item.id
+         const statusLabel = item.isActive ? t('adminUsers.deactivateUser', { name: item.name }) : t('adminUsers.activateUser', { name: item.name })
+         return <tr key={item.id} className="border-b border-border last:border-0"><td className="p-4 pr-0 w-12"><button type="button" onClick={event => openPhotoDialog(item, event.currentTarget)} aria-label={t('adminUsers.photoOf', { name: item.name })} className="inline-flex rounded-full transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"><UserAvatar user={item} size="sm" /></button></td><td className="p-4 font-medium">{item.name}</td><td className="p-4 text-muted-foreground">{item.email}</td><td className="p-4"><select aria-label={t('adminUsers.userGroup', { name: item.name })} disabled={item.id === user?.id} value={item.globalGroup} onChange={e => void changeGroup(item.id, e.target.value as GlobalGroup)} className="rounded-lg border border-input bg-background px-2 py-1">{groups.filter(g => canUseRoot || g !== 'ROOT').map(g => <option key={g} value={g}>{groupLabels[g]}</option>)}</select></td><td className="p-4"><div className="flex items-center gap-2"><span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-semibold ${item.isActive ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-border bg-muted text-muted-foreground'}`}>{item.isActive ? t('adminUsers.statusActive') : t('adminUsers.statusInactive')}</span><button type="button" role="switch" aria-checked={item.isActive} aria-label={statusLabel} title={statusLabel} disabled={statusDisabled} onClick={() => void changeStatus(item, !item.isActive)} className={`relative inline-flex h-5 w-9 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${item.isActive ? 'bg-primary' : 'bg-muted-foreground/40'}`}><span aria-hidden="true" className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${item.isActive ? 'translate-x-[18px]' : 'translate-x-0.5'}`} /></button></div></td><td className="p-4 whitespace-nowrap text-muted-foreground">{item.lastLoginAt ? <time dateTime={item.lastLoginAt}>{formatDateTime(item.lastLoginAt)}</time> : t('adminUsers.neverLoggedIn')}</td>{invitesEnabled && <td className="p-4 align-top">{item.invitation ? <div className="space-y-1.5"><span className="inline-block rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-semibold">{t(`adminUsers.invitationStatus.${item.invitation.status}`, { defaultValue: item.invitation.status })}</span>{(item.invitation.status === 'PENDING' || item.invitation.status === 'SENT' || item.invitation.status === 'FAILED') && <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void resendInvite(item)} className="rounded-md border border-input px-2 py-1 text-xs font-semibold hover:bg-accent">{t('adminUsers.resendInvite')}</button><button type="button" onClick={() => void revokeInvite(item)} className="rounded-md border border-input px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent">{t('adminUsers.revokeInvite')}</button></div>}</div> : <span className="text-muted-foreground">—</span>}</td>}{canResetPassword && <td className="p-4"><button type="button" onClick={() => { setCopied(false); setResetTarget(item) }} className="rounded-lg border border-input px-3 py-1.5 text-xs font-semibold hover:bg-accent">{t('adminUsers.resetPassword')}</button></td>}</tr>
+       })}
      </tbody></table></div>
      <div className="flex flex-wrap items-center justify-between gap-3">
        <p className="text-sm text-muted-foreground">{t('adminUsers.showing', { from, to, total })}</p>

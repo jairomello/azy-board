@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Client } from 'pg'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { shouldRunPostgresTests } from './pgTestSupport'
 
@@ -188,6 +188,42 @@ describe.skipIf(!runPostgres)('Migrations PostgreSQL', () => {
       await client.query("INSERT INTO tenants (id, name, slug) VALUES ('t1', 'T1', 't1')")
       const result = await client.query("SELECT created_at FROM tenants WHERE id = 't1'")
       expect((result.rows[0] as Record<string, unknown>).created_at).toBeTruthy()
+    } finally {
+      await client.end()
+    }
+  })
+
+  test('migração de ciclo de vida e presença mantém usuários ativos e impõe FKs/cascata', async () => {
+    const client = await getClient()
+    try {
+      await resetDatabase(client)
+      const migrationsDir = join(import.meta.dir, 'migrations')
+      const files = readdirSync(migrationsDir).filter(name => name.endsWith('.sql')).sort()
+      for (const file of files) await client.query(readFileSync(join(migrationsDir, file), 'utf8'))
+
+      const columns = await client.query("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users'")
+      const columnNames = columns.rows.map(row => (row as { column_name: string }).column_name)
+      for (const name of ['is_active', 'last_login_at', 'sessions_invalidated_at']) expect(columnNames).toContain(name)
+
+      const tables = await client.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+      expect(tables.rows.map(row => (row as { tablename: string }).tablename)).toContain('project_presence')
+      const index = await client.query("SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'project_presence_tenant_project_last_seen_idx'")
+      expect(index.rows[0]?.indexdef).toContain('(tenant_id, project_id, last_seen_at)')
+
+      await client.query("INSERT INTO tenants (id, name, slug) VALUES ('t1', 'T1', 't1'), ('t2', 'T2', 't2')")
+      await client.query("INSERT INTO users (id, tenant_id, email, password_hash, name) VALUES ('u1', 't1', 'u1@test.com', 'hash', 'U1'), ('u2', 't1', 'u2@test.com', 'hash', 'U2')")
+      const user = await client.query("SELECT is_active, last_login_at, sessions_invalidated_at FROM users WHERE id = 'u1'")
+      expect(user.rows[0]).toMatchObject({ is_active: true, last_login_at: null, sessions_invalidated_at: null })
+      await client.query("INSERT INTO projects (id, tenant_id, name) VALUES ('p1', 't1', 'P1'), ('p2', 't2', 'P2')")
+
+      await client.query("INSERT INTO project_presence (tenant_id, project_id, user_id, last_seen_at) VALUES ('t1', 'p1', 'u1', '2026-12-16T12:00:00.000Z')")
+      await expect(client.query("INSERT INTO project_presence (tenant_id, project_id, user_id, last_seen_at) VALUES ('t1', 'p1', 'u1', '2026-12-16T12:00:10.000Z')")).rejects.toThrow()
+      await expect(client.query("INSERT INTO project_presence (tenant_id, project_id, user_id, last_seen_at) VALUES ('t1', 'p2', 'u1', '2026-12-16T12:00:00.000Z')")).rejects.toThrow()
+      await client.query("DELETE FROM users WHERE id = 'u1'")
+      expect((await client.query('SELECT count(*)::int AS count FROM project_presence')).rows[0]).toMatchObject({ count: 0 })
+      await client.query("INSERT INTO project_presence (tenant_id, project_id, user_id, last_seen_at) VALUES ('t1', 'p1', 'u2', '2026-12-16T12:00:00.000Z')")
+      await client.query("DELETE FROM projects WHERE id = 'p1'")
+      expect((await client.query('SELECT count(*)::int AS count FROM project_presence')).rows[0]).toMatchObject({ count: 0 })
     } finally {
       await client.end()
     }

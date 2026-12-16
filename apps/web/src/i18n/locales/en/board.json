@@ -501,5 +501,10 @@
     "summaryReplies": "{{value}} replies",
     "summaryLikes": "{{value}} likes",
     "showReplies": "View {{value}} replies"
+  },
+  "presence": {
+    "onlineCount": "Online users: {{count}}",
+    "onlineNames": "Online: {{names}}",
+    "moreUsers": "and {{count}} more user(s)"
   }
 }

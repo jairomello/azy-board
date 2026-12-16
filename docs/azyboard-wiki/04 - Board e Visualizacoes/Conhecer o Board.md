@@ -30,6 +30,7 @@ O Board é dividido em cinco áreas:
 
 - A barra lateral mantém as áreas do projeto acessíveis a qualquer momento; em telas estreitas ela vira um menu de gaveta.
 - O cabeçalho contextual confirma o projeto atual e reúne o seletor de idioma, o alternador de tema e o menu do perfil (conta, projetos ocultos e sair).
+- Quando o projeto está aberto, o cabeçalho também mostra um badge com os avatares das pessoas online naquele projeto. A relação completa de nomes fica disponível na dica e para leitores de tela; com mais de cinco pessoas, aparecem cinco avatares e um indicador `+N`.
 - O botão flutuante do Azy Agent fica disponível em todas as telas protegidas.
 
 ## Barra de comandos
@@ -149,6 +150,16 @@ As colunas e a história fixa permanecem disponíveis para a criação dos prime
 
 As colunas e os épicos existentes permanecem disponíveis para a criação dos primeiros cards.
 
+## Presença no projeto
+
+Enquanto uma tela de projeto (Board, Dashboard ou Configurações) está aberta, a aplicação envia uma batida de presença e atualiza a lista de pessoas online a cada 15 segundos; ao abrir a tela ou voltar o foco/visibilidade, a atualização é imediata.
+
+- A presença vale para o projeto como um todo, não por filtro ou card, e inclui a própria pessoa.
+- Quem fica 60 segundos sem batida sai da lista automaticamente; fechar a aba não exige chamada de saída.
+- Falhas de rede na presença são silenciosas e não bloqueiam o Board; o próximo ciclo tenta novamente.
+- O badge aparece apenas em telas de projeto; Admin, Conta e a lista de Projetos não registram presença.
+- Páginas e perfis de outro tenant não veem a presença do projeto, e usuários desativados não aparecem.
+
 ## Permissões
 
 | Ação | Admin | Membro | Visualizador |
@@ -158,6 +169,7 @@ As colunas e os épicos existentes permanecem disponíveis para a criação dos 
 | Criar e editar itens | Sim | Sim | Não |
 | Mover e ordenar cards | Sim | Sim | Não |
 | Configurar colunas | Sim | Não | Não |
+| Ver e aparecer na presença do projeto | Sim | Sim | Sim |
 
 ## Exemplo prático
 
@@ -184,5 +196,9 @@ O ancestry path de cada item permite localizar os ancestrais épico e história.
 ### Interação
 
 O Board utiliza contextos de drag-and-drop para cards e colunas. Mutações bem-sucedidas são persistidas pela API e comunicadas aos participantes conectados.
+
+### Presença
+
+O `AppShell` consulta `POST /api/projects/:projectId/presence` e `GET /api/projects/:projectId/presence` a cada 15 segundos enquanto a tela de projeto está montada. O servidor guarda uma linha por tenant/projeto/usuário em `project_presence` (chave composta, FKs com cascata e índice por `last_seen_at`), considera online quem teve batida nos últimos 60 segundos e omite usuários inativos. O `POST` remove de forma best-effort linhas do mesmo projeto com mais de 24 horas; a identidade e o tenant vêm sempre da sessão, nunca do corpo ou da query. A presença é deliberadamente separada do WebSocket de sincronização.
 
 </details>

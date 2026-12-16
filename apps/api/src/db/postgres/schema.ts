@@ -56,6 +56,10 @@ export const users = pgTable('users', {
   // Fuso IANA do usuário para janela comercial e boletim; null usa o default do tenant.
   timezone: text('timezone'),
   autoThemeByTime: boolean('auto_theme_by_time').notNull().default(false),
+  // Ciclo de vida da conta: status ativo/inativo, último login humano e corte de sessões antigas.
+  isActive: boolean('is_active').notNull().default(true),
+  lastLoginAt: text('last_login_at'),
+  sessionsInvalidatedAt: text('sessions_invalidated_at'),
   createdAt: text('created_at').notNull().default(defaultNowIso()),
 }, (table) => ({
   tenantIdUnique: uniqueIndex('users_tenant_id_id_unique').on(table.tenantId, table.id),
@@ -1173,6 +1177,21 @@ export const userInvitations = pgTable('user_invitations', {
   tenantEmail: index('user_invitations_tenant_email_idx').on(table.tenantId, table.email),
   statusCheck: check('user_invitations_status_check', sql`${table.status} IN ('PENDING','SENT','FAILED','ACCEPTED','EXPIRED','REVOKED')`),
   attemptsCheck: check('user_invitations_attempts_check', sql`${table.emailAttempts} >= 0`),
+}))
+
+// ---------------------------------------------------------------------------
+// PROJECT_PRESENCE — presença leve por projeto (uma linha por usuário/projeto)
+// [TENANT] Presente sempre isolada por tenant e projeto; FKs compostas e cascata
+// são declaradas na migration PostgreSQL.
+// ---------------------------------------------------------------------------
+export const projectPresence = pgTable('project_presence', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').notNull(),
+  userId: text('user_id').notNull(),
+  lastSeenAt: text('last_seen_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.tenantId, table.projectId, table.userId] }),
+  activeLookup: index('project_presence_tenant_project_last_seen_idx').on(table.tenantId, table.projectId, table.lastSeenAt),
 }))
 
 export const notificationIncidents = pgTable('notification_incidents', {

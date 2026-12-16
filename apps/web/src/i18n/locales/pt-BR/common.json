@@ -306,7 +306,17 @@
     "revokeInvite": "Revogar convite",
     "inviteResent": "Convite reenviado para {{name}}.",
     "inviteRevoked": "Convite de {{name}} revogado.",
-    "inviteActionFailed": "Não foi possível concluir a ação do convite"
+    "inviteActionFailed": "Não foi possível concluir a ação do convite",
+    "statusColumn": "Status",
+    "statusActive": "Ativo",
+    "statusInactive": "Desativado",
+    "lastLoginColumn": "Último login",
+    "neverLoggedIn": "Nunca acessou",
+    "activateUser": "Ativar {{name}}",
+    "deactivateUser": "Desativar {{name}}",
+    "userActivated": "{{name}} ativado.",
+    "userDeactivated": "{{name}} desativado.",
+    "statusUpdateFailed": "Não foi possível atualizar o status"
   },
   "tree": {
     "collapseNode": "Recolher {{label}}",

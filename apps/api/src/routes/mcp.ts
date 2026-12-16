@@ -101,7 +101,7 @@ async function resolveOAuthPrincipal(rawToken: string, projectId: string | undef
     : grant.resource === general
   if (!audienceOk) return null
   const user = await persistence.identity.findUser({ tenantId: grant.tenantId, actorUserId: grant.userId, actorKind: 'SYSTEM' }, grant.userId)
-  if (!user || user.tenantId !== grant.tenantId || !isGlobalGroup(user.globalGroup)) return null
+  if (!user || user.tenantId !== grant.tenantId || !user.isActive || !isGlobalGroup(user.globalGroup)) return null
   await persistence.oauth.touchGrant(grant.id, now)
   return {
     ctx: { userId: user.id, tenantId: user.tenantId, email: user.email, globalGroup: user.globalGroup },

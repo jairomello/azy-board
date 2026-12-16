@@ -27,8 +27,8 @@ mockModule('../hooks/useAssistantCacheInvalidation', () => ({ useAssistantCacheI
 const { default: AdminUsersPage } = await import('./AdminUsersPage')
 
 const managedUsers = [
-  { id: 'root-1', name: 'Root', email: 'root@test.local', globalGroup: 'ROOT', avatarUrl: null },
-  { id: 'user-2', name: 'Lorenzo Garcia', email: 'lorenzo@test.local', globalGroup: 'ADMIN', avatarUrl: null },
+  { id: 'root-1', name: 'Root', email: 'root@test.local', globalGroup: 'ROOT', avatarUrl: null, isActive: true, lastLoginAt: null },
+  { id: 'user-2', name: 'Lorenzo Garcia', email: 'lorenzo@test.local', globalGroup: 'ADMIN', avatarUrl: null, isActive: true, lastLoginAt: null },
 ]
 
 const fetchOriginal = globalThis.fetch

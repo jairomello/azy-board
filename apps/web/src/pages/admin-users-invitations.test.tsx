@@ -42,6 +42,7 @@ beforeEach(async () => {
       return jsonResponse({
         data: [{
           id: 'u1', name: 'Pessoa Um', email: 'um@test.local', globalGroup: 'TEAM_MEMBER', avatarUrl: null,
+          isActive: true, lastLoginAt: null,
           invitation: { status: 'PENDING', expiresAt: '2026-12-20T00:00:00.000Z', createdAt: '2026-12-13T00:00:00.000Z' },
         }],
         page: 1, limit: 25, total: 1, hasMore: false,

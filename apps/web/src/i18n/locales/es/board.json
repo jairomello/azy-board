@@ -501,5 +501,10 @@
     "summaryReplies": "{{value}} respuestas",
     "summaryLikes": "{{value}} me gusta",
     "showReplies": "Ver {{value}} respuestas"
+  },
+  "presence": {
+    "onlineCount": "Usuarios en línea: {{count}}",
+    "onlineNames": "En línea: {{names}}",
+    "moreUsers": "y {{count}} usuario(s) más"
   }
 }

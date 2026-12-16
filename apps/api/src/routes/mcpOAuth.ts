@@ -222,7 +222,7 @@ async function issueTokens(grantId: string, scope: string) {
 
 async function activeUser(tenantId: string, userId: string): Promise<boolean> {
   const user = await persistence.identity.findUser(SYSTEM(tenantId, userId), userId)
-  return Boolean(user && user.tenantId === tenantId && isGlobalGroup(user.globalGroup))
+  return Boolean(user && user.tenantId === tenantId && user.isActive && isGlobalGroup(user.globalGroup))
 }
 
 mcpOAuthRouter.post('/token', async (c) => {

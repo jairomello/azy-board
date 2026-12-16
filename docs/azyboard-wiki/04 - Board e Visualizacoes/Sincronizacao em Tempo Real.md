@@ -100,6 +100,10 @@ O cliente abre um WebSocket autenticado para o projeto atual. O servidor mantém
 
 Mutações REST emitem eventos tipados, como item criado, atualizado, movido, excluído, atribuído, checklist atualizado, mudança de sprint ou de metadados do projeto (colunas, módulos, tags, versões, membros, squads, centros de custo). Cada evento carrega uma numeração crescente por projeto. O frontend associa handlers aos tipos que alteram seu estado local.
 
+### Presença leve
+
+A presença de quem está com o projeto aberto não depende do WebSocket: o cabeçalho envia batidas e consulta os usuários online a cada 15 segundos, com expiração de 60 segundos, usando a tabela `project_presence` e os endpoints `/api/projects/:projectId/presence`. Falhas nessa consulta não afetam a sincronização nem o uso do Board.
+
 ### Reconexão
 
 Em caso de fechamento ou erro, o cliente tenta novamente com backoff exponencial até o limite configurado. Ao reconectar, o cliente envia o cursor do último evento recebido e o servidor reenvia os eventos seguintes (buffer limitado por projeto); se o replay não for possível, o cliente recebe a ordem de ressincronização e refaz as consultas ativas pela camada de cache. Heartbeats mantêm as conexões vivas e conexões mudas são descartadas/reconectadas.

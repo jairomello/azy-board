@@ -36,9 +36,9 @@ mockModule('../components/AvatarCropDialog', () => ({
 const { default: AdminUsersPage } = await import('./AdminUsersPage')
 
 const managedUsers = [
-  { id: 'admin-1', name: 'Admin Um', email: 'admin@test.local', globalGroup: 'ADMIN', avatarUrl: null },
-  { id: 'user-2', name: 'Pessoa Dois', email: 'pessoa2@test.local', globalGroup: 'TEAM_MEMBER', avatarUrl: null },
-  { id: 'user-3', name: 'Pessoa Três', email: 'pessoa3@test.local', globalGroup: 'TEAM_MEMBER', avatarUrl: '/api/users/user-3/avatar?v=abc' },
+  { id: 'admin-1', name: 'Admin Um', email: 'admin@test.local', globalGroup: 'ADMIN', avatarUrl: null, isActive: true, lastLoginAt: null },
+  { id: 'user-2', name: 'Pessoa Dois', email: 'pessoa2@test.local', globalGroup: 'TEAM_MEMBER', avatarUrl: null, isActive: true, lastLoginAt: null },
+  { id: 'user-3', name: 'Pessoa Três', email: 'pessoa3@test.local', globalGroup: 'TEAM_MEMBER', avatarUrl: '/api/users/user-3/avatar?v=abc', isActive: true, lastLoginAt: null },
 ]
 
 const requests: Array<{ method: string; path: string }> = []

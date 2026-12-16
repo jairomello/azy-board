@@ -51,6 +51,12 @@ Para tentar novamente:
 2. Verifique a senha e o estado das teclas de maiúsculas.
 3. Envie o formulário novamente.
 
+## Conta desativada
+
+Se a conta foi desativada por um administrador, o login é recusado mesmo com a senha correta e a tela informa que a conta está desativada. O login integrado (Microsoft/Google) e o aceite de convite também são bloqueados para contas inativas.
+
+Uma sessão já aberta deixa de funcionar na próxima requisição e leva de volta ao login. Reativar a conta devolve o acesso por login e pelas credenciais não revogadas, mas não reabilita o cookie de sessão antigo: é necessário entrar novamente.
+
 ## Sessão existente
 
 Ao abrir ou recarregar a aplicação, uma sessão ainda válida é reconhecida automaticamente. Durante essa verificação, a aplicação apresenta um indicador de carregamento e só depois libera a área protegida.
@@ -76,7 +82,7 @@ Encerrar a sessão não remove preferências locais nem altera projetos ou itens
 
 - E-mail e senha são obrigatórios.
 - Cada sessão pertence a uma única conta e organização.
-- A sessão dura uma hora e não há renovação automática: expirado o prazo, uma nova autenticação é necessária.
+- A sessão usa a duração configurada na instalação (padrão de 24 horas, com duração estendida ao marcar "Lembrar-me" e limite absoluto configurável); expirada, uma nova autenticação é necessária.
 - Somente projetos associados à conta autenticada são apresentados.
 - Abrir uma rota protegida sem autenticação leva à tela de login.
 - Sair da aplicação invalida a sessão atual no navegador.
@@ -89,6 +95,7 @@ O login não depende do papel no projeto. Depois da autenticação, as ações d
 |---|---|
 | Conta válida | Acesso à lista de projetos permitidos. |
 | Conta válida sem projetos | Acesso à lista vazia e à criação de projeto. |
+| Conta desativada | Login recusado; sessões existentes encerradas e novo login exigido após reativação. |
 | Credenciais inválidas | Permanência na tela de login. |
 | Sessão ausente ou expirada | Redirecionamento para autenticação. |
 
@@ -118,6 +125,8 @@ Ao iniciar, o contexto de autenticação consulta a identidade da sessão atual.
 ### Segurança
 
 O tenant é obtido do token assinado, não de dados enviados livremente pela interface. Depois da autenticação, as rotas de projeto ainda verificam a membership e o papel exigido por cada operação.
+
+Cada requisição reconsulta o usuário persistido: contas com `is_active = false` são rejeitadas com `401`, mesmo que o JWT ainda esteja dentro da validade. O middleware também compara o `authTime` do token com `sessions_invalidated_at` para que um cookie emitido antes da desativação não volte a valer depois da reativação. O login local de uma conta inativa com senha correta responde `403 ACCOUNT_DISABLED` sem emitir cookie.
 
 </details>
 

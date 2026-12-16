@@ -36,6 +36,9 @@ erDiagram
         text avatar_url
         text theme
         text language
+        boolean is_active
+        text last_login_at
+        text sessions_invalidated_at
         text created_at
     }
     API_KEYS {
@@ -88,6 +91,9 @@ Representa uma conta humana.
 | `theme` | Sim | `light` ou `dark`. |
 | `light_shell_theme` | Não | Preset do tema claro: `petroleum`, `ocean`, `emerald`, `graphite` ou `classic`. |
 | `language` | Sim | `pt-BR`, `en` ou `es`. |
+| `is_active` | Sim | Estado ativo/inativo da conta; padrão ativo. Conta inativa não autentica nem usa API Keys/MCP OAuth. |
+| `last_login_at` | Não | Instante UTC do último login humano bem-sucedido (local, integrado ou aceite de convite). |
+| `sessions_invalidated_at` | Não | Instante de corte gravado na desativação; sessões emitidas antes dele não voltam a valer ao reativar. |
 | `created_at` | Sim | Data de criação. |
 
 O usuário pode ser autor, responsável, gerente de projeto, autor de atividade e proprietário de API Keys. O grupo global define o escopo de navegação e administração.

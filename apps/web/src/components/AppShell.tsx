@@ -24,10 +24,12 @@ import {
 import { LanguageSelector } from './LanguageSelector'
 import { ProfileDropdown } from './ProfileDropdown'
 import { NotificationBell } from './NotificationBell'
+import { ProjectPresenceBadge } from './ProjectPresenceBadge'
 import { ThemeToggle } from './ThemeToggle'
 import { BrandLogo } from './BrandLogo'
 import { useAuth } from '../contexts/AuthContext'
 import { useAssistantCacheInvalidation } from '../hooks/useAssistantCacheInvalidation'
+import { useProjectPresence } from '../hooks/useProjectPresence'
 import { canAccessAdmin, canAccessProjectSettings } from '../permissions'
 import { useTranslation } from 'react-i18next'
 import { useAssistant, type AssistantSelectedItem } from '../contexts/AssistantContext'
@@ -131,6 +133,8 @@ export function AppShell({
   const { setPageContext } = useAssistant()
   // Ponto único: mutações do assistente invalidam o cache das telas de dados.
   useAssistantCacheInvalidation(projectId)
+  // Presença por projeto: só registra/consulta quando a tela é de um projeto.
+  const presenceUsers = useProjectPresence(projectId)
   const { t: tCommon } = useTranslation('common')
   const { t: tDashboard } = useTranslation('dashboard')
   const { t: tAssistant } = useTranslation('assistant')
@@ -525,6 +529,7 @@ export function AppShell({
           </div>
         </div>
         <div className="flex items-center gap-2 [&_.shell-control]:border-white/15 [&_.shell-control]:bg-white/10 [&_.shell-control]:text-shell-muted [&_.shell-control:hover]:text-shell-foreground">
+          <ProjectPresenceBadge users={presenceUsers} />
           {headerSearch}
           <NotificationBell />
           <div className="hidden md:block"><LanguageSelector /></div>

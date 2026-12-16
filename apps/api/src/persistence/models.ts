@@ -69,12 +69,22 @@ export interface UserCredentialRecord {
   lightShellTheme: LightShellTheme
   language: Language
   autoThemeByTime: boolean
+  // Ciclo de vida da conta: status, último login humano e corte de sessões antigas.
+  isActive: boolean
+  lastLoginAt: string | null
+  sessionsInvalidatedAt: string | null
   // Card T45 — identidade externa vinculada (nullable para usuários locais).
   externalIdp?: 'MICROSOFT' | 'GOOGLE' | null
   externalSubject?: string | null
 }
 
-export type PublicUserRecord = Omit<UserCredentialRecord, 'passwordHash'>
+export type PublicUserRecord = Omit<UserCredentialRecord, 'passwordHash' | 'sessionsInvalidatedAt'>
+
+export interface PresenceUserRecord {
+  id: string
+  name: string
+  avatarUrl: string | null
+}
 
 export interface TenantRecord {
   id: string

@@ -17,6 +17,7 @@ import { shadowMarkdownRouter } from './routes/shadowMarkdown'
 import { apiKeysRouter, userApiKeysRouter } from './routes/apiKeys'
 import { versionsRouter } from './routes/versions'
 import { boardPreferencesRouter } from './routes/boardPreferences'
+import { presenceRouter } from './routes/presence'
 import { exportRouter } from './routes/export'
 import { usersRouter } from './routes/users'
 import { tenantFeaturesRouter } from './routes/tenantFeatures'
@@ -160,6 +161,7 @@ api.route('/projects/:projectId/api-keys', apiKeysRouter)
 api.route('/api-keys', userApiKeysRouter)
 api.route('/projects/:projectId/versions', versionsRouter)
 api.route('/projects/:projectId/board-preferences', boardPreferencesRouter)
+api.route('/projects/:projectId/presence', presenceRouter)
 api.route('/projects/:projectId', exportRouter)
 api.route('/users', usersRouter)
 api.route('/skills', skillsRouter)

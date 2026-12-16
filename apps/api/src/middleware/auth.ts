@@ -61,7 +61,12 @@ async function resolveSessionContext(c: Context<HonoEnv>): Promise<RequestContex
     const persisted = await persistence.identity.findUser({
       tenantId: payload.tenantId, actorUserId: payload.sub, actorKind: 'SYSTEM',
     }, payload.sub)
-    if (!persisted || !isGlobalGroup(persisted.globalGroup)) return null
+    if (!persisted || !persisted.isActive || !isGlobalGroup(persisted.globalGroup)) return null
+    if (persisted.sessionsInvalidatedAt) {
+      const invalidatedAt = Date.parse(persisted.sessionsInvalidatedAt)
+      // [SECURITY] Sessão emitida antes do corte não volta a valer nem após reativação.
+      if (Number.isFinite(invalidatedAt) && session.authTime * 1000 < invalidatedAt) return null
+    }
     if (session.renew) {
       const renewed = await signJwt({
         sub: persisted.id, tenantId: persisted.tenantId, email: persisted.email, role: 'user', globalGroup: persisted.globalGroup,
@@ -153,7 +158,7 @@ export async function authMiddleware(c: Context<HonoEnv>, next: Next) {
         const owner = await persistence.identity.findUser({
           tenantId: keyRecord.tenantId, actorUserId: keyRecord.ownerId, actorKind: 'SYSTEM',
         }, keyRecord.ownerId)
-        if (owner && owner.tenantId === keyRecord.tenantId && isGlobalGroup(owner.globalGroup)) {
+        if (owner && owner.tenantId === keyRecord.tenantId && owner.isActive && isGlobalGroup(owner.globalGroup)) {
           // [TENANT] tenant_id da API Key garante que agente opera no tenant correto
           ctx = { userId: owner.id, tenantId: keyRecord.tenantId, email: owner.email, globalGroup: owner.globalGroup }
           c.set('apiKeyId', keyRecord.id)

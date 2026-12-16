@@ -168,11 +168,14 @@ function mapUser(row: PgRow): UserCredentialRecord {
     lightShellTheme: row.light_shell_theme as UserCredentialRecord['lightShellTheme'],
     language: row.language as UserCredentialRecord['language'],
     autoThemeByTime: row.auto_theme_by_time as boolean,
+    isActive: (row.is_active as boolean | undefined) ?? true,
+    lastLoginAt: (row.last_login_at as string | null | undefined) ?? null,
+    sessionsInvalidatedAt: (row.sessions_invalidated_at as string | null | undefined) ?? null,
   }
 }
 
 function mapPublicUser(row: PgRow): PublicUserRecord {
-  const { passwordHash: _, ...rest } = mapUser(row)
+  const { passwordHash: _, sessionsInvalidatedAt: _sessionsInvalidatedAt, ...rest } = mapUser(row)
   return rest
 }
 
@@ -1740,6 +1743,18 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
       async updateUserGroup(context: PersistenceContext, userId: string, group: string): Promise<void> {
         await q('UPDATE users SET global_group = $1 WHERE tenant_id = $2 AND id = $3', [group, context.tenantId, userId])
       },
+      async updateUserStatus(context: PersistenceContext, userId: string, active: boolean, changedAt: string): Promise<void> {
+        // [TENANT] Status sempre escopado por tenant e usuário; desativar corta sessões antigas.
+        if (active) {
+          await q('UPDATE users SET is_active = true WHERE tenant_id = $1 AND id = $2', [context.tenantId, userId])
+        } else {
+          await q('UPDATE users SET is_active = false, sessions_invalidated_at = $3 WHERE tenant_id = $1 AND id = $2', [context.tenantId, userId, changedAt])
+        }
+      },
+      async recordUserLogin(context: PersistenceContext, userId: string, loggedInAt: string): Promise<void> {
+        // [TENANT] Último login humano gravado apenas no usuário do tenant ativo. [DB-SWAP] Coluna `last_login_at`.
+        await q('UPDATE users SET last_login_at = $3 WHERE tenant_id = $1 AND id = $2', [context.tenantId, userId, loggedInAt])
+      },
       async updateUserPreferences(context: PersistenceContext, userId: string, patch: UserPreferencesPatch): Promise<PublicUserRecord | null> {
         const sets: string[] = []
         const params: unknown[] = [context.tenantId, userId]
@@ -2013,6 +2028,32 @@ export function createPostgresPersistencePorts(pool: Pool): PersistencePorts {
     notificationMaintenance: createPostgresNotificationMaintenancePort(pool),
     notificationIncidents: createPostgresNotificationIncidentPort(pool),
     userInvitations: createPostgresUserInvitationPort(pool),
+    presence: {
+      async heartbeat(context, projectId, seenAt, pruneBefore) {
+        const userId = context.actorUserId
+        if (!userId) throw new Error('PRESENCE_USER_REQUIRED')
+        // [TENANT] Limpeza e upsert restritos ao tenant e projeto da sessão.
+        await q('DELETE FROM project_presence WHERE tenant_id = $1 AND project_id = $2 AND last_seen_at < $3', [context.tenantId, projectId, pruneBefore])
+        await q(`INSERT INTO project_presence (tenant_id, project_id, user_id, last_seen_at)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (tenant_id, project_id, user_id) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at`,
+          [context.tenantId, projectId, userId, seenAt])
+      },
+      async listOnline(context, projectId, since) {
+        // [TENANT] Presença e usuário filtrados pelo tenant e projeto da sessão; só contas ativas.
+        const rows = await q(`SELECT u.id, u.name, u.avatar_url
+          FROM project_presence p
+          INNER JOIN users u ON u.tenant_id = p.tenant_id AND u.id = p.user_id
+          WHERE p.tenant_id = $1 AND p.project_id = $2 AND p.last_seen_at >= $3 AND u.is_active = true
+          ORDER BY ${nameSortKeySql('u.name')}, u.id`,
+          [context.tenantId, projectId, since])
+        return rows.map(row => ({
+          id: String(row.id),
+          name: String(row.name),
+          avatarUrl: (row.avatar_url as string | null) ?? null,
+        }))
+      },
+    },
     notificationPreferences: createPostgresNotificationPreferencesPort(pool),
     notificationProjectFilters: createPostgresNotificationProjectFilterPort(pool),
     notificationEvents: {

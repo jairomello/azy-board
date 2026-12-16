@@ -133,6 +133,8 @@ export async function acceptInvitationLocal(token: string, password: string, con
     throw new InvitationError('INVITATION_INVALID')
   }
   if (resolveAuthConfig().provider !== 'LOCAL') throw new InvitationError('INVITATION_OAUTH_REQUIRED')
+  const target = await persistence.identity.findUser({ tenantId: invitation.tenantId, actorUserId: null, actorKind: 'SYSTEM' }, invitation.userId)
+  if (!target || !target.isActive) throw new InvitationError('ACCOUNT_DISABLED')
   const issues = invitationPasswordIssues(password, confirmPassword, invitation.email)
   if (issues.length) throw new InvitationError(`INVITATION_PASSWORD_INVALID:${issues.join('; ')}`)
   const context: PersistenceContext = { tenantId: invitation.tenantId, actorUserId: invitation.userId, actorKind: 'USER', globalGroup: null }

@@ -473,3 +473,51 @@ describe('migration de dependências entre itens (Card T46)', () => {
     sqlite.close()
   })
 })
+
+describe('migração de ciclo de vida do usuário e presença', () => {
+  const migrationsFolder = fileURLToPath(new URL('./migrations', import.meta.url))
+
+  test('aplica em base vazia, é idempotente e cria colunas, tabela, FKs e índice', () => {
+    const sqlite = new Database(':memory:')
+    const database = drizzle(sqlite, { schema })
+    migrate(database, { migrationsFolder })
+    migrate(database, { migrationsFolder })
+
+    const userColumns = sqlite.query("PRAGMA table_info('users')").all() as Array<{ name: string }>
+    for (const name of ['is_active', 'last_login_at', 'sessions_invalidated_at']) {
+      expect(userColumns.map(column => column.name)).toContain(name)
+    }
+    const tables = sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>
+    expect(tables.map(table => table.name)).toContain('project_presence')
+    const indexes = sqlite.query("PRAGMA index_list('project_presence')").all() as Array<{ name: string }>
+    expect(indexes.map(index => index.name)).toContain('project_presence_tenant_project_last_seen_idx')
+    const fks = sqlite.query("PRAGMA foreign_key_list('project_presence')").all() as Array<{ table: string; from: string }>
+    expect(fks.some(fk => fk.table === 'projects' && fk.from === 'project_id')).toBe(true)
+    expect(fks.some(fk => fk.table === 'users' && fk.from === 'user_id')).toBe(true)
+    expect(sqlite.query('PRAGMA foreign_key_check').all()).toEqual([])
+    sqlite.close()
+  })
+
+  test('migra usuários existentes como ativos e campos novos nulos', async () => {
+    const sqlite = new Database(':memory:')
+    const database = drizzle(sqlite, { schema })
+    const fullJournal = JSON.parse(await Bun.file(`${migrationsFolder}/meta/_journal.json`).text()) as { version: string; dialect: string; entries: Array<{ idx: number; tag: string }> }
+    const prior = fullJournal.entries.filter(entry => entry.idx <= 64)
+    const pre = `/tmp/azyboard-user-lifecycle-${crypto.randomUUID()}`
+    await mkdir(`${pre}/meta`, { recursive: true })
+    for (const entry of prior) await Bun.write(`${pre}/${entry.tag}.sql`, await Bun.file(`${migrationsFolder}/${entry.tag}.sql`).text())
+    await Bun.write(`${pre}/meta/_journal.json`, JSON.stringify({ ...fullJournal, entries: prior }))
+    migrate(database, { migrationsFolder: pre })
+
+    const now = new Date().toISOString()
+    sqlite.query("INSERT INTO tenants (id, name, slug, created_at) VALUES ('life-tenant', 'Life', 'life', ?)").run(now)
+    sqlite.query(`INSERT INTO users (id, tenant_id, email, password_hash, name, global_group, theme, light_shell_theme, language, auto_theme_by_time, created_at)
+      VALUES ('life-user', 'life-tenant', 'life@test.local', 'hash', 'Life', 'TEAM_MEMBER', 'light', 'petroleum', 'pt-BR', 0, ?)`).run(now)
+
+    migrate(database, { migrationsFolder })
+    const migrated = sqlite.query("SELECT is_active, last_login_at, sessions_invalidated_at FROM users WHERE id = 'life-user'").get() as { is_active: number; last_login_at: string | null; sessions_invalidated_at: string | null }
+    expect(migrated).toEqual({ is_active: 1, last_login_at: null, sessions_invalidated_at: null })
+    expect(sqlite.query('PRAGMA foreign_key_check').all()).toEqual([])
+    sqlite.close()
+  })
+})

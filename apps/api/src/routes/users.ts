@@ -9,7 +9,7 @@ import { requireNotificationsEnabled } from '../middleware/notificationsGate'
 import { hasGlobalGroup, hashPassword, isGlobalGroup, verifyPassword } from '../services/auth'
 import { createInvitationForUser, revokeInvitationForUser, sendInvitationEmailNow } from '../services/notifications/invitations'
 import { normalizeEmail } from '../utils/email'
-import { changePasswordSchema, createUserSchema, groupSchema, parseJson, preferencesSchema } from '../validation'
+import { changePasswordSchema, createUserSchema, groupSchema, parseJson, preferencesSchema, userStatusSchema } from '../validation'
 import { avatarStore } from '../services/avatarStore'
 import { AvatarValidationError, MAX_AVATAR_SIZE, normalizeAvatar } from '../services/avatarImage'
 import { resolveAuthConfig } from '../services/authConfig'
@@ -54,6 +54,7 @@ usersRouter.get('/', requireGlobalGroup('ADMIN'), async (c) => {
   return c.json({
     data: result.items.map(user => ({
       id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl, globalGroup: user.globalGroup,
+      isActive: user.isActive, lastLoginAt: user.lastLoginAt,
       ...(invitations ? { invitation: invitationSummary(invitations.get(user.id) ?? null) } : {}),
     })),
     page, limit, total: result.total, hasMore: end < result.total,
@@ -162,6 +163,27 @@ usersRouter.patch('/:userId/group', requireGlobalGroup('ADMIN'), async (c) => {
   if (!target) return c.json({ error: 'Usuário não encontrado' }, 404)
   await persistence.identity.updateUserGroup(userPersistenceContext(ctx), userId, body.globalGroup)
   return c.json({ ok: true, globalGroup: body.globalGroup })
+})
+
+// PATCH /users/:userId/status — Admin/Root ativam ou desativam uma conta do tenant.
+usersRouter.patch('/:userId/status', requireGlobalGroup('ADMIN'), async (c) => {
+  const ctx = c.get('ctx') as RequestContext
+  const userId = c.req.param('userId')
+  if (!userId) return c.json({ error: 'Usuário não especificado' }, 400)
+  const parsed = await parseJson(c, userStatusSchema)
+  if (!parsed.ok) return parsed.response
+  const body = parsed.data
+  if (userId === ctx.userId) return c.json({ error: 'Não é permitido alterar o próprio status' }, 403)
+  const context = userPersistenceContext(ctx)
+  // [TENANT] Alvo restrito ao tenant da sessão (anti-IDOR).
+  const target = await persistence.identity.findUser(context, userId)
+  if (!target) return c.json({ error: 'Usuário não encontrado' }, 404)
+  if (target.globalGroup === 'ROOT' && ctx.globalGroup !== 'ROOT') {
+    return c.json({ error: 'Grupo não permitido' }, 403)
+  }
+  await persistence.identity.updateUserStatus(context, userId, body.active, new Date().toISOString())
+  logger.info('status de usuário alterado', { actorUserId: ctx.userId, targetUserId: userId, active: body.active })
+  return c.json({ ok: true, userId, active: body.active })
 })
 
 /**

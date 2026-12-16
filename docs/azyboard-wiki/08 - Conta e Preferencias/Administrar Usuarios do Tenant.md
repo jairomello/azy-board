@@ -17,7 +17,7 @@ A URL da tela é `/admin/users`. Contas `TEAM_MEMBER` e `MANAGER` não veem o me
 
 ## Consultar os usuários
 
-A listagem apresenta as contas do tenant atual com nome, e-mail e grupo global. O grupo global é o nível de privilégio da conta, na ordem cumulativa:
+A listagem apresenta as contas do tenant atual com nome, e-mail, grupo global, estado (**Ativo** ou **Desativado**) e o **Último login**. Quando a pessoa nunca entrou, a coluna mostra **Nunca acessou**. O grupo global é o nível de privilégio da conta, na ordem cumulativa:
 
 | Grupo | Escopo |
 |---|---|
@@ -34,6 +34,25 @@ A listagem apresenta as contas do tenant atual com nome, e-mail e grupo global. 
 4. Confirme.
 
 A senha inicial é definida no momento da criação; não existe fluxo de autoatendimento de recuperação de senha. Compartilhe a credencial inicial por canal seguro e oriente a pessoa a guardá-la.
+
+## Ativar e desativar usuários
+
+Cada linha da listagem tem um controle de status:
+
+1. Localize a conta desejada.
+2. Acione o controle **Desativar** ou **Ativar**.
+3. Confirme pelo aviso de sucesso exibido na tela.
+
+Regras e efeitos:
+
+- Desativar preserva a conta, memberships, tarefas atribuídas, comentários e histórico; apenas o acesso é bloqueado.
+- Uma conta desativada não consegue entrar pelo login local nem pelo login integrado (Microsoft/Google) e não pode concluir o aceite de um convite.
+- As sessões humanas existentes são encerradas na próxima requisição e um cookie antigo não volta a funcionar quando a conta é reativada — é necessário um novo login.
+- Enquanto a conta estiver desativada, API Keys e conexões MCP OAuth dessa pessoa são recusadas; ao reativar, as credenciais não revogadas voltam a funcionar e o acesso por login é restaurado.
+- Ninguém pode desativar a própria conta.
+- Um Admin não consegue ativar nem desativar uma conta `ROOT`.
+- Operações em usuários são limitadas ao tenant ativo; tentar alterar uma conta de outro tenant retorna erro sem revelar sua existência.
+- Toda alternância de status é registrada em log de auditoria com executor, usuário alvo e novo estado, sem dados sensíveis.
 
 ## Ajustar o grupo global
 
@@ -52,6 +71,7 @@ Regras aplicadas:
 
 - A listagem e as mutações são limitadas ao tenant da conta autenticada.
 - Alterar o grupo global afeta imediatamente as áreas visíveis na navegação e as autorizações do servidor.
+- O último login registra apenas a criação de uma nova sessão humana (login local, login integrado ou aceite de convite local); navegação, renovação de sessão e ações administrativas não alteram o valor.
 - Remover o acesso de uma pessoa a projetos específicos continua sendo feito pelas configurações de cada projeto, em **Membros**.
 
 ## Funcionalidades relacionadas
@@ -63,6 +83,8 @@ Regras aplicadas:
 <details>
 <summary><strong>Como funciona tecnicamente</strong></summary>
 
-As rotas de administração exigem grupo global `ADMIN` ou superior (`GET /users`, `POST /users`, `PATCH /users/:id/group`). A atribuição de `ROOT` por um Admin é recusada com `403`; apenas o Root pode criar ou promover outra conta `ROOT`. O grupo global integra o token de sessão e é reavaliado a cada requisição.
+As rotas de administração exigem grupo global `ADMIN` ou superior (`GET /users`, `POST /users`, `PATCH /users/:id/group`, `PATCH /users/:id/status`). A atribuição de `ROOT` por um Admin é recusada com `403`; apenas o Root pode criar ou promover outra conta `ROOT`. O grupo global integra o token de sessão e é reavaliado a cada requisição.
+
+O status fica persistido em `users.is_active`, com padrão ativo; o último login humano em `users.last_login_at`; e a desativação grava `users.sessions_invalidated_at` para que sessões emitidas antes do corte não voltem a valer após a reativação. `GET /users` devolve `isActive` e `lastLoginAt`, e `PATCH /users/:id/status` recebe `{ "active": true | false }`. O servidor bloqueia a própria conta, Admin em `ROOT` e alvos de outro tenant, e rela as regras de status em login, middleware de sessão, API Keys e MCP OAuth.
 
 </details>

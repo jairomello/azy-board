@@ -81,6 +81,7 @@ import type {
   ProjectVersionRecord,
   PublicUserRecord,
   PersistenceContext,
+  PresenceUserRecord,
   ProjectProgressAggregateRow,
   ProjectRecord,
   ProjectMemberDetails,
@@ -203,6 +204,10 @@ export interface IdentityPort {
   listUsersPage(context: PersistenceContext, query: UserListQuery): Promise<UserListPage>
   createUser(context: PersistenceContext, input: NewUserRecord): Promise<UserCredentialRecord>
   updateUserGroup(context: PersistenceContext, userId: string, group: GlobalGroup): Promise<void>
+  /** Ativa/desativa a conta; desativar grava também o corte de sessões antigas. */
+  updateUserStatus(context: PersistenceContext, userId: string, active: boolean, changedAt: string): Promise<void>
+  /** Grava o instante do último login humano bem-sucedido, sempre no tenant ativo. */
+  recordUserLogin(context: PersistenceContext, userId: string, loggedInAt: string): Promise<void>
   updateUserPreferences(context: PersistenceContext, userId: string, patch: UserPreferencesPatch): Promise<PublicUserRecord | null>
   // Card T54 — atualiza o nome de exibição do próprio usuário, sempre escopado
   // por (tenant_id, userId); o e-mail (login) não é alterável por este caminho.
@@ -239,6 +244,13 @@ export interface LoginAttemptPort {
   record(input: { ip: string; emailCanonical: string; outcome: 'SUCCESS' | 'FAILURE' | 'THROTTLED'; createdAt: string }): Promise<void>
   resetIdentityFailures(emailCanonical: string): Promise<void>
   pruneBefore(createdBefore: string): Promise<void>
+}
+
+export interface PresencePort {
+  /** Registra/renova a presença do ator do contexto e remove linhas antigas do projeto. */
+  heartbeat(context: PersistenceContext, projectId: string, seenAt: string, pruneBefore: string): Promise<void>
+  /** Lista usuários ativos com batida a partir de `since`, sem duplicatas. */
+  listOnline(context: PersistenceContext, projectId: string, since: string): Promise<PresenceUserRecord[]>
 }
 
 export interface IdempotencyRecordRef {
@@ -1058,6 +1070,7 @@ export interface PersistencePorts extends PersistenceTransaction {
   notificationMaintenance: NotificationMaintenancePort
   notificationIncidents: NotificationIncidentPort
   userInvitations: UserInvitationPort
+  presence: PresencePort
   tenants: TenantPort
   apiKeys: ApiKeyPort
   loginAttempts: LoginAttemptPort

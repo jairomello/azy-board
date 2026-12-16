@@ -130,9 +130,15 @@ invitationsRouter.post('/:token/accept', async (c) => {
   try {
     const accepted = await acceptInvitationLocal(token, parsed.data.password ?? '', parsed.data.confirmPassword ?? '')
     const user = await persistence.identity.findUserByCanonicalEmail(accepted.email)
-    if (!user) return invalidInvitation(c)
+    if (!user || !user.isActive) return invalidInvitation(c)
 
     const ttlSeconds = sessionTtlSeconds(false)
+    // [TENANT] Aceite local que abre sessão também registra o último login humano.
+    await persistence.identity.recordUserLogin(
+      { tenantId: user.tenantId, actorUserId: user.id, actorKind: 'USER', globalGroup: user.globalGroup },
+      user.id,
+      new Date().toISOString(),
+    )
     const sessionToken = await signJwt({
       sub: user.id, tenantId: user.tenantId, email: user.email, role: 'user', globalGroup: user.globalGroup,
     }, { ttlSeconds, remembered: false })
@@ -148,6 +154,9 @@ invitationsRouter.post('/:token/accept', async (c) => {
     })
   } catch (error) {
     if (!(error instanceof InvitationError)) throw error
+    if (error.code === 'ACCOUNT_DISABLED') {
+      return c.json({ error: 'Conta desativada', code: 'ACCOUNT_DISABLED', retryable: false }, 403)
+    }
     if (error.code === 'INVITATION_OAUTH_REQUIRED') {
       return c.json({ error: 'Este convite é aceito pelo login corporativo', code: 'INVITATION_OAUTH_REQUIRED', retryable: false }, 409)
     }

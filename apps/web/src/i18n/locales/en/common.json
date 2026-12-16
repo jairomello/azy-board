@@ -306,7 +306,17 @@
     "revokeInvite": "Revoke invitation",
     "inviteResent": "Invitation resent to {{name}}.",
     "inviteRevoked": "Invitation for {{name}} revoked.",
-    "inviteActionFailed": "Could not complete the invitation action"
+    "inviteActionFailed": "Could not complete the invitation action",
+    "statusColumn": "Status",
+    "statusActive": "Active",
+    "statusInactive": "Deactivated",
+    "lastLoginColumn": "Last login",
+    "neverLoggedIn": "Never signed in",
+    "activateUser": "Activate {{name}}",
+    "deactivateUser": "Deactivate {{name}}",
+    "userActivated": "{{name}} activated.",
+    "userDeactivated": "{{name}} deactivated.",
+    "statusUpdateFailed": "Could not update the status"
   },
   "tree": {
     "collapseNode": "Collapse {{label}}",

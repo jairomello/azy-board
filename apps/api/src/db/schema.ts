@@ -63,6 +63,10 @@ export const users = sqliteTable('users', {
   timezone: text('timezone'),
   // Card T4: quando verdadeiro, o tema claro/escuro segue o horário local do dispositivo.
   autoThemeByTime: integer('auto_theme_by_time', { mode: 'boolean' }).notNull().default(false),
+  // Ciclo de vida da conta: status ativo/inativo, último login humano e corte de sessões antigas.
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  lastLoginAt: text('last_login_at'),
+  sessionsInvalidatedAt: text('sessions_invalidated_at'),
   createdAt: text('created_at').notNull().default(defaultNowIso()),
 }, (table) => ({
   // [TENANT] Habilita FKs compostas de tabelas filhas para users(tenant_id, id)
@@ -1624,6 +1628,24 @@ export const userInvitations = sqliteTable('user_invitations', {
   userFk: foreignKey(() => ({ columns: [table.tenantId, table.userId], foreignColumns: [users.tenantId, users.id] })).onDelete('cascade'),
   statusCheck: check('user_invitations_status_check', sql`${table.status} IN ('PENDING','SENT','FAILED','ACCEPTED','EXPIRED','REVOKED')`),
   attemptsCheck: check('user_invitations_attempts_check', sql`${table.emailAttempts} >= 0`),
+}))
+
+// ---------------------------------------------------------------------------
+// PROJECT_PRESENCE — presença leve por projeto (uma linha por usuário/projeto)
+// [TENANT] Presente sempre isolada por tenant e projeto; TTL é aplicado pela
+// última batida (`last_seen_at`) e a linha é removida em cascata com projeto/usuário.
+// [DB-SWAP] Em PostgreSQL, tabela equivalente com PK composta e FKs por tenant.
+// ---------------------------------------------------------------------------
+export const projectPresence = sqliteTable('project_presence', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').notNull(),
+  userId: text('user_id').notNull(),
+  lastSeenAt: text('last_seen_at').notNull().default(defaultNowIso()),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.tenantId, table.projectId, table.userId] }),
+  projectFk: foreignKey(() => ({ columns: [table.tenantId, table.projectId], foreignColumns: [projects.tenantId, projects.id] })).onDelete('cascade'),
+  userFk: foreignKey(() => ({ columns: [table.tenantId, table.userId], foreignColumns: [users.tenantId, users.id] })).onDelete('cascade'),
+  activeLookup: index('project_presence_tenant_project_last_seen_idx').on(table.tenantId, table.projectId, table.lastSeenAt),
 }))
 
 export const notificationIncidents = sqliteTable('notification_incidents', {

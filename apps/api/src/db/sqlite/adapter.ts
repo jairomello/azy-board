@@ -81,7 +81,7 @@ import type { DrizzleDb } from '../index'
 import {
   apiKeys, assistantApprovals, assistantConversations, assistantCredentials, assistantEvents, assistantMessages, assistantRuns, assistantSettings, assistantToolCalls, exportMappings, projectIntegrations, integrationMessages,
    attachments, checklistItems, checklists, columns, idempotencyRecords, itemDependencies, itemEvents, itemLinks, itemLogs, itemSprints, itemTags, 
-  items, loginAttempts, memberships, modules, projectAnalyticsCoverage, projectCostCenters, projectMetricsDaily, projectVersions, projects, squads, sprintCycleItems, sprintCycles, sprints,
+  items, loginAttempts, memberships, modules, projectAnalyticsCoverage, projectCostCenters, projectMetricsDaily, projectPresence, projectVersions, projects, squads, sprintCycleItems, sprintCycles, sprints,
   storageCleanupJobs, tags, tenantAttachmentSettings, tenantEmailSettings, tenantNotificationSettings, tenants, userAvatars, users,
   oauthAuthorizationCodes, oauthClients, oauthGrants, oauthTokens,
   userProjectPreferences,
@@ -156,11 +156,12 @@ function mapUser(row: typeof users.$inferSelect): UserCredentialRecord {
     id: row.id, tenantId: row.tenantId, email: row.email, passwordHash: row.passwordHash,
     name: row.name, globalGroup: row.globalGroup, avatarUrl: row.avatarUrl, theme: row.theme,
     lightShellTheme: row.lightShellTheme, language: row.language, autoThemeByTime: row.autoThemeByTime,
+    isActive: row.isActive, lastLoginAt: row.lastLoginAt, sessionsInvalidatedAt: row.sessionsInvalidatedAt,
   }
 }
 
 function mapPublicUser(row: typeof users.$inferSelect) {
-  const { passwordHash: _passwordHash, ...publicUser } = mapUser(row)
+  const { passwordHash: _passwordHash, sessionsInvalidatedAt: _sessionsInvalidatedAt, ...publicUser } = mapUser(row)
   return publicUser
 }
 
@@ -956,6 +957,17 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
         await database.update(users).set({ globalGroup: group })
           .where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
       },
+      async updateUserStatus(context, userId, active, changedAt) {
+        // [TENANT] Status sempre escopado por tenant e usuário; desativar corta sessões antigas.
+        await database.update(users)
+          .set(active ? { isActive: true } : { isActive: false, sessionsInvalidatedAt: changedAt })
+          .where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
+      },
+      async recordUserLogin(context, userId, loggedInAt) {
+        // [TENANT] Último login humano gravado apenas no usuário do tenant ativo.
+        await database.update(users).set({ lastLoginAt: loggedInAt })
+          .where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
+      },
       async updateUserPreferences(context, userId, patch: UserPreferencesPatch) {
         await database.update(users).set(patch).where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
         const row = await database.query.users.findFirst({ where: and(eq(users.tenantId, context.tenantId), eq(users.id, userId)) })
@@ -1086,6 +1098,38 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
     notificationMaintenance: createSqliteNotificationMaintenancePort(sqlite),
     notificationIncidents: createSqliteNotificationIncidentPort(sqlite),
     userInvitations: createSqliteUserInvitationPort(sqlite),
+    presence: {
+      async heartbeat(context, projectId, seenAt, pruneBefore) {
+        const userId = context.actorUserId
+        if (!userId) throw new Error('PRESENCE_USER_REQUIRED')
+        // [TENANT] Limpeza e upsert restritos ao tenant e projeto da sessão.
+        await database.delete(projectPresence).where(and(
+          eq(projectPresence.tenantId, context.tenantId),
+          eq(projectPresence.projectId, projectId),
+          lt(projectPresence.lastSeenAt, pruneBefore),
+        ))
+        await database.insert(projectPresence)
+          .values({ tenantId: context.tenantId, projectId, userId, lastSeenAt: seenAt })
+          .onConflictDoUpdate({
+            target: [projectPresence.tenantId, projectPresence.projectId, projectPresence.userId],
+            set: { lastSeenAt: seenAt },
+          })
+      },
+      async listOnline(context, projectId, since) {
+        // [TENANT] Presença e usuário filtrados pelo tenant e projeto da sessão; só contas ativas.
+        const rows = await database.select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+          .from(projectPresence)
+          .innerJoin(users, and(eq(users.tenantId, projectPresence.tenantId), eq(users.id, projectPresence.userId)))
+          .where(and(
+            eq(projectPresence.tenantId, context.tenantId),
+            eq(projectPresence.projectId, projectId),
+            gte(projectPresence.lastSeenAt, since),
+            eq(users.isActive, true),
+          ))
+          .orderBy(sql.raw(nameSortKey('users.name')), asc(users.id))
+        return rows
+      },
+    },
     notificationPreferences: createSqliteNotificationPreferencesPort(sqlite),
     notificationProjectFilters: createSqliteNotificationProjectFilterPort(sqlite),
     notificationEvents: {

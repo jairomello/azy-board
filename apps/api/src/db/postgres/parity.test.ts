@@ -248,6 +248,86 @@ describe.skipIf(!runPostgres)('Paridade SIMPLE ↔ ADVANCED', () => {
     }
   })
 
+  test('status, último login e presença têm o mesmo comportamento nos dois adapters', async () => {
+    const sqlite = await setupSqlite()
+    const pg = await setupPostgres()
+    try {
+      const tenantSqlite = await sqlite.ports.tenants.createTenant({ name: 'Life', slug: `life-sqlite-${crypto.randomUUID()}` })
+      const tenantPg = await pg.ports.tenants.createTenant({ name: 'Life', slug: `life-pg-${crypto.randomUUID()}` })
+      const systemSqlite = { tenantId: tenantSqlite.id, actorUserId: null, actorKind: 'SYSTEM' as const }
+      const systemPg = { tenantId: tenantPg.id, actorUserId: null, actorKind: 'SYSTEM' as const }
+      const userSqlite = await sqlite.ports.identity.createUser(systemSqlite, { email: `l1-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Ana', globalGroup: 'TEAM_MEMBER' })
+      const userPg = await pg.ports.identity.createUser(systemPg, { email: `l1-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Ana', globalGroup: 'TEAM_MEMBER' })
+      expect(userSqlite).toMatchObject({ isActive: true, lastLoginAt: null, sessionsInvalidatedAt: null })
+      expect(userPg).toMatchObject({ isActive: true, lastLoginAt: null, sessionsInvalidatedAt: null })
+
+      const ctxSqlite = { tenantId: tenantSqlite.id, actorUserId: userSqlite.id, actorKind: 'USER' as const }
+      const ctxPg = { tenantId: tenantPg.id, actorUserId: userPg.id, actorKind: 'USER' as const }
+      const loginAt = '2026-12-16T10:00:00.000Z'
+      await sqlite.ports.identity.recordUserLogin(ctxSqlite, userSqlite.id, loginAt)
+      await pg.ports.identity.recordUserLogin(ctxPg, userPg.id, loginAt)
+      expect((await sqlite.ports.identity.findUser(ctxSqlite, userSqlite.id))?.lastLoginAt).toBe(loginAt)
+      expect((await pg.ports.identity.findUser(ctxPg, userPg.id))?.lastLoginAt).toBe(loginAt)
+      // Contexto de outro tenant não altera o último login.
+      await sqlite.ports.identity.recordUserLogin({ ...ctxSqlite, tenantId: 'outro' }, userSqlite.id, '2030-01-01T00:00:00.000Z')
+      expect((await sqlite.ports.identity.findUser(ctxSqlite, userSqlite.id))?.lastLoginAt).toBe(loginAt)
+
+      const disabledAt = '2026-12-16T11:00:00.000Z'
+      await sqlite.ports.identity.updateUserStatus(ctxSqlite, userSqlite.id, false, disabledAt)
+      await pg.ports.identity.updateUserStatus(ctxPg, userPg.id, false, disabledAt)
+      expect(await sqlite.ports.identity.findUser(ctxSqlite, userSqlite.id)).toMatchObject({ isActive: false, sessionsInvalidatedAt: disabledAt })
+      expect(await pg.ports.identity.findUser(ctxPg, userPg.id)).toMatchObject({ isActive: false, sessionsInvalidatedAt: disabledAt })
+      await sqlite.ports.identity.updateUserStatus(ctxSqlite, userSqlite.id, true, '2026-12-16T12:00:00.000Z')
+      await pg.ports.identity.updateUserStatus(ctxPg, userPg.id, true, '2026-12-16T12:00:00.000Z')
+      expect(await sqlite.ports.identity.findUser(ctxSqlite, userSqlite.id)).toMatchObject({ isActive: true, sessionsInvalidatedAt: disabledAt })
+      expect(await pg.ports.identity.findUser(ctxPg, userPg.id)).toMatchObject({ isActive: true, sessionsInvalidatedAt: disabledAt })
+
+      const projectSqlite = await sqlite.ports.projects.createProject(ctxSqlite, { name: 'Presença', boardMode: 'HIERARCHICAL' })
+      const projectPg = await pg.ports.projects.createProject(ctxPg, { name: 'Presença', boardMode: 'HIERARCHICAL' })
+      const otherSqlite = await sqlite.ports.identity.createUser(systemSqlite, { email: `l2-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Bruno', globalGroup: 'TEAM_MEMBER' })
+      const otherPg = await pg.ports.identity.createUser(systemPg, { email: `l2-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Bruno', globalGroup: 'TEAM_MEMBER' })
+      const otherCtxSqlite = { tenantId: tenantSqlite.id, actorUserId: otherSqlite.id, actorKind: 'USER' as const }
+      const otherCtxPg = { tenantId: tenantPg.id, actorUserId: otherPg.id, actorKind: 'USER' as const }
+
+      const seenAt = '2026-12-16T13:00:00.000Z'
+      const since = '2026-12-16T12:59:00.000Z'
+      const pruneBefore = '2026-12-15T13:00:00.000Z'
+      await sqlite.ports.presence.heartbeat(ctxSqlite, projectSqlite.id, seenAt, pruneBefore)
+      await pg.ports.presence.heartbeat(ctxPg, projectPg.id, seenAt, pruneBefore)
+      await sqlite.ports.presence.heartbeat(ctxSqlite, projectSqlite.id, seenAt, pruneBefore)
+      await pg.ports.presence.heartbeat(ctxPg, projectPg.id, seenAt, pruneBefore)
+      await sqlite.ports.presence.heartbeat(otherCtxSqlite, projectSqlite.id, seenAt, pruneBefore)
+      await pg.ports.presence.heartbeat(otherCtxPg, projectPg.id, seenAt, pruneBefore)
+
+      const listSqlite = await sqlite.ports.presence.listOnline(ctxSqlite, projectSqlite.id, since)
+      const listPg = await pg.ports.presence.listOnline(ctxPg, projectPg.id, since)
+      expect(listSqlite).toEqual([{ id: userSqlite.id, name: 'Ana', avatarUrl: null }, { id: otherSqlite.id, name: 'Bruno', avatarUrl: null }])
+      expect(listPg).toEqual([{ id: userPg.id, name: 'Ana', avatarUrl: null }, { id: otherPg.id, name: 'Bruno', avatarUrl: null }])
+
+      await sqlite.ports.identity.updateUserStatus(ctxSqlite, otherSqlite.id, false, disabledAt)
+      await pg.ports.identity.updateUserStatus(ctxPg, otherPg.id, false, disabledAt)
+      expect((await sqlite.ports.presence.listOnline(ctxSqlite, projectSqlite.id, since)).map(user => user.name)).toEqual(['Ana'])
+      expect((await pg.ports.presence.listOnline(ctxPg, projectPg.id, since)).map(user => user.name)).toEqual(['Ana'])
+
+      // Limpeza best-effort: batida com corte remove a linha antiga do mesmo projeto.
+      const cleanupSqlite = await sqlite.ports.identity.createUser(systemSqlite, { email: `l3-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Carla', globalGroup: 'TEAM_MEMBER' })
+      const cleanupPg = await pg.ports.identity.createUser(systemPg, { email: `l3-${crypto.randomUUID()}@test.local`, passwordHash: 'h', name: 'Carla', globalGroup: 'TEAM_MEMBER' })
+      const cleanupCtxSqlite = { tenantId: tenantSqlite.id, actorUserId: cleanupSqlite.id, actorKind: 'USER' as const }
+      const cleanupCtxPg = { tenantId: tenantPg.id, actorUserId: cleanupPg.id, actorKind: 'USER' as const }
+      const futurePrune = '2026-12-16T12:30:00.000Z'
+      const earlier = '2026-12-16T12:00:00.000Z'
+      await sqlite.ports.presence.heartbeat(cleanupCtxSqlite, projectSqlite.id, earlier, pruneBefore)
+      await pg.ports.presence.heartbeat(cleanupCtxPg, projectPg.id, earlier, pruneBefore)
+      await sqlite.ports.presence.heartbeat(ctxSqlite, projectSqlite.id, seenAt, futurePrune)
+      await pg.ports.presence.heartbeat(ctxPg, projectPg.id, seenAt, futurePrune)
+      expect(await sqlite.ports.presence.listOnline(ctxSqlite, projectSqlite.id, '2020-01-01T00:00:00.000Z')).toEqual([{ id: userSqlite.id, name: 'Ana', avatarUrl: null }])
+      expect(await pg.ports.presence.listOnline(ctxPg, projectPg.id, '2020-01-01T00:00:00.000Z')).toEqual([{ id: userPg.id, name: 'Ana', avatarUrl: null }])
+    } finally {
+      sqlite.cleanup()
+      await pg.cleanup()
+    }
+  })
+
   test('modelos do agente têm a mesma ordem, disponibilidade e revogação nos dois adapters', async () => {    const sqlite = await setupSqlite()
     const pg = await setupPostgres()
     try {

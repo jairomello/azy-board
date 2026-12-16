@@ -104,9 +104,19 @@ authRouter.post('/login', async (c) => {
     await recordLoginAttempt(ip, emailCanonical, 'FAILURE')
     return c.json({ error: 'Credenciais inválidas' }, 401)
   }
+  if (!user.isActive) {
+    await recordLoginAttempt(ip, emailCanonical, 'FAILURE')
+    return c.json({ error: 'Conta desativada', code: 'ACCOUNT_DISABLED', retryable: false }, 403)
+  }
 
   await recordLoginAttempt(ip, emailCanonical, 'SUCCESS')
   await resetIdentityFailures(emailCanonical)
+  // [TENANT] Último login humano gravado no usuário da identidade global resolvida.
+  await persistence.identity.recordUserLogin(
+    { tenantId: user.tenantId, actorUserId: user.id, actorKind: 'USER', globalGroup: user.globalGroup },
+    user.id,
+    new Date().toISOString(),
+  )
 
   // [SESSION] "lembrar-me" escolhe a duração estendida e o claim rmb; o maxAge acompanha.
   const remembered = body.remember === true
@@ -195,6 +205,10 @@ authRouter.get('/oauth/:provider/callback', async (c) => {
     await recordLoginAttempt('oauth', emailCanonical, 'FAILURE')
     return c.json({ error: 'Identidade não cadastrada nesta instalação — contate o administrador', code: 'IDENTITY_NOT_FOUND', retryable: false }, 403)
   }
+  if (!user.isActive) {
+    await recordLoginAttempt('oauth', emailCanonical, 'FAILURE')
+    return c.json({ error: 'Conta desativada', code: 'ACCOUNT_DISABLED', retryable: false }, 403)
+  }
 
   // Vincula (ou valida) o par (provedor, subject) do usuário; nunca cria conta.
   try {
@@ -222,6 +236,12 @@ authRouter.get('/oauth/:provider/callback', async (c) => {
   }
 
   const ttlSeconds = sessionTtlSeconds(false)
+  // [TENANT] Último login humano gravado no usuário da identidade global resolvida.
+  await persistence.identity.recordUserLogin(
+    { tenantId: user.tenantId, actorUserId: user.id, actorKind: 'USER', globalGroup: user.globalGroup },
+    user.id,
+    new Date().toISOString(),
+  )
   const token = await signJwt({
     sub: user.id, tenantId: user.tenantId, email: user.email, role: 'user', globalGroup: user.globalGroup,
   }, { ttlSeconds, remembered: false })

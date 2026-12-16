@@ -228,6 +228,11 @@ e `/mcp` (por prefixo) para a API.
   credencial exposta.
 - Conexões OAuth e API Keys herdam as permissões da pessoa proprietária; elas
   não concedem privilégios adicionais.
+- Se o proprietário for desativado em **Admin → Usuários**, as API Keys e
+  conexões MCP OAuth dele deixam de autenticar enquanto a conta estiver
+  inativa (inclusive novas trocas de código e renovações de token). Reativar a
+  conta restaura o uso das credenciais não revogadas; para o acesso humano é
+  exigido novo login.
 
 ## Funcionalidades relacionadas
 

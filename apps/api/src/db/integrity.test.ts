@@ -227,3 +227,29 @@ describe('integridade dos campos avançados de checklist (Card T5)', () => {
     sqlite.close()
   })
 })
+
+describe('integridade de ciclo de vida e presença', () => {
+  test('presença é única por usuário/projeto, rejeita vínculo cross-tenant e cascateia', () => {
+    const { sqlite } = migratedDatabase()
+    seedTenant(sqlite, 'tenant-a')
+    seedTenant(sqlite, 'tenant-b')
+    seedUser(sqlite, 'user-a', 'tenant-a', 'a@test.local')
+    seedProject(sqlite, 'project-a', 'tenant-a')
+    seedProject(sqlite, 'project-b', 'tenant-b')
+    const insertPresence = sqlite.query('INSERT INTO project_presence (tenant_id, project_id, user_id, last_seen_at) VALUES (?, ?, ?, ?)')
+    insertPresence.run('tenant-a', 'project-a', 'user-a', now)
+    expect(() => insertPresence.run('tenant-a', 'project-a', 'user-a', now)).toThrow()
+    // Projeto de outro tenant não aceita presença no tenant do usuário.
+    expect(() => insertPresence.run('tenant-a', 'project-b', 'user-a', now)).toThrow()
+
+    sqlite.query("DELETE FROM users WHERE id = 'user-a'").run()
+    expect((sqlite.query('SELECT COUNT(*) AS count FROM project_presence').get() as { count: number }).count).toBe(0)
+
+    seedUser(sqlite, 'user-a2', 'tenant-a', 'a2@test.local')
+    insertPresence.run('tenant-a', 'project-a', 'user-a2', now)
+    sqlite.query("DELETE FROM projects WHERE id = 'project-a'").run()
+    expect((sqlite.query('SELECT COUNT(*) AS count FROM project_presence').get() as { count: number }).count).toBe(0)
+    expect(auditIntegrity(sqlite)).toEqual([])
+    sqlite.close()
+  })
+})

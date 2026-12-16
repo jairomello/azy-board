@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
 
 process.env.DATABASE_URL = ':memory:'
@@ -204,6 +205,39 @@ describe('convites de usuário', () => {
     const { invitation, token } = await createInvitationForUser({ tenantId, actorUserId: null, actorKind: 'SYSTEM' }, user, null)
     expect(invitation.tokenHash).toBe(hashInvitationToken(token))
     expect(invitation.tokenHash).not.toBe(token)
+  })
+
+  test('usuário inativo não conclui aceite local e o convite permanece pendente', async () => {
+    const email = uniqueEmail()
+    const created = await api('/users', 'POST', { name: 'Inativo Convite', email, sendInvite: true })
+    const userId = (await created.json() as { id: string }).id
+    const pending = await pendingInvitationFor(userId)
+    const token = generateInvitationToken()
+    await persistence.userInvitations.updateToken(
+      { tenantId, actorUserId: null, actorKind: 'SYSTEM' },
+      pending!.id,
+      hashInvitationToken(token),
+      new Date().toISOString(),
+    )
+    await persistence.identity.updateUserStatus({ tenantId, actorUserId: null, actorKind: 'SYSTEM' }, userId, false, new Date().toISOString())
+
+    const blocked = await app.fetch(new Request(`http://test.local/api/invitations/${token}/accept`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'OutraSenha!456', confirmPassword: 'OutraSenha!456' }),
+    }))
+    expect(blocked.status).toBe(403)
+    expect(await blocked.json()).toMatchObject({ error: { code: 'ACCOUNT_DISABLED' } })
+    expect((await pendingInvitationFor(userId))?.status).not.toBe('ACCEPTED')
+
+    await persistence.identity.updateUserStatus({ tenantId, actorUserId: null, actorKind: 'SYSTEM' }, userId, true, new Date().toISOString())
+    const accepted = await app.fetch(new Request(`http://test.local/api/invitations/${token}/accept`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'OutraSenha!456', confirmPassword: 'OutraSenha!456' }),
+    }))
+    expect(accepted.status).toBe(200)
+    expect(accepted.headers.get('set-cookie')).toContain('session=')
+    const stored = await db.query.users.findFirst({ where: eq(schema.users.id, userId) })
+    expect(stored?.lastLoginAt).toBeTruthy()
   })
 })
 

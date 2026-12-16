@@ -13,7 +13,7 @@ const { migrate } = await import('drizzle-orm/bun-sqlite/migrator')
 
 await migrate(db, { migrationsFolder: fileURLToPath(new URL('./db/migrations', import.meta.url)) })
 
-interface ListedUser { id: string; name: string; email: string; globalGroup: string }
+interface ListedUser { id: string; name: string; email: string; globalGroup: string; isActive: boolean; lastLoginAt: string | null }
 interface ListedPage { data: ListedUser[]; page: number; limit: number; total: number; hasMore: boolean }
 
 async function token(userId: string, tenantId: string) {
@@ -74,6 +74,8 @@ describe('GET /users — listagem administrativa paginada', () => {
     // Nenhum usuário de outro tenant e nenhum hash de senha no payload.
     expect(body.data.some(user => user.name === 'Forasteiro')).toBe(false)
     expect(body.data.every(user => !('passwordHash' in user))).toBe(true)
+    // Campos de ciclo de vida presentes desde o primeiro login (nulos/ativos por padrão).
+    expect(body.data.every(user => user.isActive === true && user.lastLoginAt === null)).toBe(true)
   })
 
   test('pagina por página e sinaliza hasMore', async () => {

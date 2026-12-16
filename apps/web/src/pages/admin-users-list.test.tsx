@@ -25,6 +25,8 @@ const allUsers = Array.from({ length: 30 }, (_, index) => ({
   email: `pessoa${index + 1}@test.local`,
   globalGroup: index % 3 === 0 ? 'ADMIN' : 'TEAM_MEMBER',
   avatarUrl: null,
+  isActive: true,
+  lastLoginAt: null,
 }))
 
 const requests: URLSearchParams[] = []
