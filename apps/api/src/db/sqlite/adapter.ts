@@ -4,6 +4,7 @@ import { DEFAULT_GOVERNANCE } from '@azy-board/assistant-contracts'
 import { DEFAULT_NOTIFICATION_SETTINGS } from '@azy-board/domain'
 import type { ColumnBaseStatus, ItemDependencyType, ItemType, TaskStatus } from '@azy-board/domain'
 import type { Database } from 'bun:sqlite'
+import { DEFAULT_CARD_OPEN_MODE, isCardOpenMode, parseStoredKeyboardShortcuts, serializeKeyboardShortcuts } from '@azy-board/ui-contracts'
 import { foldNameForSearch, likeContainsPattern, nameSortKeySql, SQLITE_NAME_FOLD_FUNCTION, sqliteNameSortKeySql } from '../nameNormalization'
 import type {
   AttachmentRecord,
@@ -157,6 +158,9 @@ function mapUser(row: typeof users.$inferSelect): UserCredentialRecord {
     name: row.name, globalGroup: row.globalGroup, avatarUrl: row.avatarUrl, theme: row.theme,
     lightShellTheme: row.lightShellTheme, language: row.language, autoThemeByTime: row.autoThemeByTime,
     isActive: row.isActive, lastLoginAt: row.lastLoginAt, sessionsInvalidatedAt: row.sessionsInvalidatedAt,
+    // P2 — nulo/inválido no banco vira o padrão (usuário que nunca escolheu).
+    cardOpenMode: isCardOpenMode(row.cardOpenMode) ? row.cardOpenMode : DEFAULT_CARD_OPEN_MODE,
+    keyboardShortcuts: parseStoredKeyboardShortcuts(row.keyboardShortcuts),
   }
 }
 
@@ -969,7 +973,10 @@ export function createSqlitePersistencePorts(database: DrizzleDb, sqlite: Databa
           .where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
       },
       async updateUserPreferences(context, userId, patch: UserPreferencesPatch) {
-        await database.update(users).set(patch).where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
+        const { keyboardShortcuts, ...rest } = patch
+        // P2 — atalhos vão como JSON só com o que difere do padrão (nulo = padrão).
+        const values = keyboardShortcuts === undefined ? rest : { ...rest, keyboardShortcuts: serializeKeyboardShortcuts(keyboardShortcuts) }
+        await database.update(users).set(values).where(and(eq(users.tenantId, context.tenantId), eq(users.id, userId)))
         const row = await database.query.users.findFirst({ where: and(eq(users.tenantId, context.tenantId), eq(users.id, userId)) })
         return row ? mapPublicUser(row) : null
       },

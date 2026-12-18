@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono'
 import type { HonoEnv } from '../types/hono'
 import type { RequestContext } from '@azy-board/api-contracts'
 import type { GlobalGroup } from '@azy-board/domain'
-import { isLightShellTheme, type Language, type LightShellTheme, type Theme } from '@azy-board/ui-contracts'
+import { isLightShellTheme, normalizeKeyboardShortcuts, type Language, type LightShellTheme, type Theme } from '@azy-board/ui-contracts'
 import { authMiddleware, requireGlobalGroup } from '../middleware/auth'
 import { requireNotificationsEnabled } from '../middleware/notificationsGate'
 import { hasGlobalGroup, hashPassword, isGlobalGroup, verifyPassword } from '../services/auth'
@@ -14,12 +14,14 @@ import { avatarStore } from '../services/avatarStore'
 import { AvatarValidationError, MAX_AVATAR_SIZE, normalizeAvatar } from '../services/avatarImage'
 import { resolveAuthConfig } from '../services/authConfig'
 import { persistence } from '../persistence/runtime'
+import type { UserPreferencesPatch } from '../persistence/ports'
 import { userPersistenceContext } from '../persistence/context'
 import { logger } from '../services/logger'
 
 const THEMES = new Set<Theme>(['light', 'dark'])
 const LANGUAGES = new Set<Language>(['pt-BR', 'en', 'es'])
-const ALLOWED_FIELDS = new Set(['name', 'theme', 'lightShellTheme', 'language', 'autoThemeByTime'])
+// P2 — cardOpenMode e keyboardShortcuts entram como preferências guardadas no servidor.
+const ALLOWED_FIELDS = new Set(['name', 'theme', 'lightShellTheme', 'language', 'autoThemeByTime', 'cardOpenMode', 'keyboardShortcuts'])
 
 export const usersRouter = new Hono<HonoEnv>()
 usersRouter.use('*', authMiddleware)
@@ -30,7 +32,8 @@ function loadSelfUser(tenantId: string, userId: string) {
     .then(user => user ? {
       id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl,
       theme: user.theme, lightShellTheme: user.lightShellTheme, language: user.language,
-      autoThemeByTime: user.autoThemeByTime, globalGroup: user.globalGroup,
+      autoThemeByTime: user.autoThemeByTime, cardOpenMode: user.cardOpenMode, keyboardShortcuts: user.keyboardShortcuts,
+      globalGroup: user.globalGroup,
     } : null)
 }
 
@@ -254,16 +257,14 @@ usersRouter.patch('/me', async (c) => {
     if (!named) return c.json({ error: 'Usuário não encontrado' }, 404)
   }
 
-  const updates: Partial<{
-    theme: Theme
-    lightShellTheme: LightShellTheme
-    language: Language
-    autoThemeByTime: boolean
-  }> = {}
+  const updates: UserPreferencesPatch = {}
   if (body.theme !== undefined) updates.theme = body.theme as Theme
   if (body.lightShellTheme !== undefined) updates.lightShellTheme = body.lightShellTheme as LightShellTheme
   if (body.language !== undefined) updates.language = body.language as Language
   if (body.autoThemeByTime !== undefined) updates.autoThemeByTime = body.autoThemeByTime
+  if (body.cardOpenMode !== undefined) updates.cardOpenMode = body.cardOpenMode
+  // Guarda só o que difere do padrão: quem não personalizou recebe padrões futuros.
+  if (body.keyboardShortcuts !== undefined) updates.keyboardShortcuts = normalizeKeyboardShortcuts(body.keyboardShortcuts)
 
   // [TENANT] O alvo é derivado exclusivamente da sessão e filtrado por usuário + tenant.
   const user = Object.keys(updates).length > 0
@@ -274,6 +275,7 @@ usersRouter.patch('/me', async (c) => {
   return c.json({ user: {
     id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl,
     theme: user.theme, lightShellTheme: user.lightShellTheme, language: user.language, autoThemeByTime: user.autoThemeByTime,
+    cardOpenMode: user.cardOpenMode, keyboardShortcuts: user.keyboardShortcuts,
   } })
 })
 

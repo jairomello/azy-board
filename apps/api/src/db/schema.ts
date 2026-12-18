@@ -67,6 +67,11 @@ export const users = sqliteTable('users', {
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   lastLoginAt: text('last_login_at'),
   sessionsInvalidatedAt: text('sessions_invalidated_at'),
+  // P2 — como abrir o detalhe do card (modal centralizado ou cortina lateral).
+  cardOpenMode: text('card_open_mode', { enum: ['modal', 'drawer'] }).notNull().default('modal'),
+  // P2 — atalhos de teclado: JSON `{ enabled, keys }` só com o que difere do
+  // padrão; nulo = padrão (packages/ui-contracts/src/userPreferences.ts).
+  keyboardShortcuts: text('keyboard_shortcuts'),
   createdAt: text('created_at').notNull().default(defaultNowIso()),
 }, (table) => ({
   // [TENANT] Habilita FKs compostas de tabelas filhas para users(tenant_id, id)

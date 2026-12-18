@@ -7,6 +7,8 @@ import { eq } from 'drizzle-orm'
 // A7-08: PATCH /users/me aceita exatamente os ALLOWED_FIELDS atuais (name, theme,
 // lightShellTheme, language, autoThemeByTime), valida cada um, recusa corpo vazio e
 // campo desconhecido, e persiste cada preferência no usuário da sessão.
+// P2: mudou de propósito — ALLOWED_FIELDS ganhou cardOpenMode e keyboardShortcuts;
+// os casos deles ficam em users-me-preferencias-servidor.test.ts.
 
 process.env.DATABASE_URL = ':memory:'
 
@@ -67,7 +69,9 @@ describe('PATCH /users/me — campos aceitos (caracterização)', () => {
     const resposta = await patchMe(session, { theme: 'light', language: 'pt-BR', autoThemeByTime: false })
     expect(resposta.status).toBe(200)
     const json = await resposta.json() as { user: Record<string, unknown> }
-    expect(Object.keys(json.user).sort()).toEqual(['autoThemeByTime', 'avatarUrl', 'email', 'id', 'language', 'lightShellTheme', 'name', 'theme'])
+    // P2: mudou de propósito — a resposta passa a trazer cardOpenMode e keyboardShortcuts
+    // (preferências guardadas no servidor, change ux-board-preferencias-usuario).
+    expect(Object.keys(json.user).sort()).toEqual(['autoThemeByTime', 'avatarUrl', 'cardOpenMode', 'email', 'id', 'keyboardShortcuts', 'language', 'lightShellTheme', 'name', 'theme'])
     expect(json.user).toMatchObject({ theme: 'light', language: 'pt-BR', autoThemeByTime: false })
   })
 

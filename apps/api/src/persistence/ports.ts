@@ -154,7 +154,7 @@ export type ProjectMembershipPatch = Partial<Pick<MembershipRecord, 'role' | 'sq
   expectedSquadId?: string | null
   expectedRole?: MembershipRecord['role']
 }
-export type UserPreferencesPatch = Partial<Pick<UserCredentialRecord, 'theme' | 'lightShellTheme' | 'language' | 'autoThemeByTime'>>
+export type UserPreferencesPatch = Partial<Pick<UserCredentialRecord, 'theme' | 'lightShellTheme' | 'language' | 'autoThemeByTime' | 'cardOpenMode' | 'keyboardShortcuts'>>
 export type NewApiKeyRecord = Pick<ApiKeyRecord, 'ownerId' | 'name' | 'keyHash'> & Partial<Pick<ApiKeyRecord, 'aiModelName' | 'projectScope' | 'permissionScope' | 'expiresAt'>>
 export type NewProjectRecord = Pick<ProjectRecord, 'name' | 'boardMode'> & Partial<Omit<ProjectRecord, 'id' | 'tenantId' | 'name' | 'boardMode' | 'createdAt'>>
 export type ProjectPatch = Partial<Omit<ProjectRecord, 'id' | 'tenantId' | 'createdAt'>>

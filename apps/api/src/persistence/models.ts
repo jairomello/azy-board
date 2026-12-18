@@ -1,7 +1,7 @@
 /** Modelos internos de persistência; não expõem tabelas nem tipos Drizzle. */
 import type { AssistantApprovalStatus, AssistantEventType, AssistantRunStatus } from '@azy-board/assistant-contracts'
 import type { ActivityActorType, ActivitySource, BoardMode, ColumnBaseStatus, GlobalGroup, ItemDependencyType, ItemType, MemberRole, Priority, SprintStatus, StatusMappingMode, TaskStatus } from '@azy-board/domain'
-import type { Language, LightShellTheme, Theme } from '@azy-board/ui-contracts'
+import type { CardOpenMode, KeyboardShortcutsPreference, Language, LightShellTheme, Theme } from '@azy-board/ui-contracts'
 
 export interface PersistenceContext {
   tenantId: string
@@ -73,6 +73,9 @@ export interface UserCredentialRecord {
   isActive: boolean
   lastLoginAt: string | null
   sessionsInvalidatedAt: string | null
+  // P2 — preferências no servidor; `keyboardShortcuts.keys` guarda só overrides.
+  cardOpenMode: CardOpenMode
+  keyboardShortcuts: KeyboardShortcutsPreference
   // Card T45 — identidade externa vinculada (nullable para usuários locais).
   externalIdp?: 'MICROSOFT' | 'GOOGLE' | null
   externalSubject?: string | null

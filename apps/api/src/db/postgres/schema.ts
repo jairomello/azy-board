@@ -60,6 +60,9 @@ export const users = pgTable('users', {
   isActive: boolean('is_active').notNull().default(true),
   lastLoginAt: text('last_login_at'),
   sessionsInvalidatedAt: text('sessions_invalidated_at'),
+  // P2 — modo de abertura do card e atalhos (JSON só com overrides; nulo = padrão).
+  cardOpenMode: text('card_open_mode').notNull().default('modal'),
+  keyboardShortcuts: text('keyboard_shortcuts'),
   createdAt: text('created_at').notNull().default(defaultNowIso()),
 }, (table) => ({
   tenantIdUnique: uniqueIndex('users_tenant_id_id_unique').on(table.tenantId, table.id),
@@ -69,6 +72,7 @@ export const users = pgTable('users', {
   themeCheck: check('users_theme_check', sql`${table.theme} IN ('light','dark')`),
   shellThemeCheck: check('users_shell_theme_check', sql`${table.lightShellTheme} IN ('petroleum','ocean','emerald','graphite','classic','ruby','amber','amethyst','rose','silver')`),
   languageCheck: check('users_language_check', sql`${table.language} IN ('pt-BR','en','es')`),
+  cardOpenModeCheck: check('users_card_open_mode_check', sql`${table.cardOpenMode} IN ('modal','drawer')`),
 }))
 
 // ---------------------------------------------------------------------------
