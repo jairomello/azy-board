@@ -18,7 +18,7 @@ mockModule('../lib/api', () => ({
   isAbortError: () => false,
   api: {
     get: async () => ({ user: st.me }),
-    post: async () => ({}),
+    post: async (caminho: string) => caminho === '/auth/login' ? { user: st.me } : {},
     patch: (_c: string, corpo: Record<string, unknown>) => {
       if (!st.manual) return Promise.resolve({ user: { ...st.server, ...corpo } })
       return new Promise((res, rej) => st.pend.push({ corpo, ok: u => res({ user: u }), falha: rej }))
@@ -71,10 +71,17 @@ describe('P2 — ordem das respostas, perfil, logout e estabilidade', () => {
     const antes = efeitos
     await act(async () => { await auth!.updatePreferences({ theme: 'dark' }) })
     const h = renderHook(() => useUserPreferences(), { wrapper })
+    await waitFor(() => expect(h.result.current.cardOpenMode).toBe('modal'))
     const s1 = h.result.current.setCardOpenMode
+    const k1 = h.result.current.setShortcutKey
     h.rerender()
-    expect({ efeitosExtrasPorTrocarTema: efeitos - antes, setterEstavel: s1 === h.result.current.setCardOpenMode })
-      .toEqual({ efeitosExtrasPorTrocarTema: 0, setterEstavel: true })
+    // Os setters não mudam nem depois de trocar o próprio modo e os atalhos.
+    await act(async () => { await h.result.current.setCardOpenMode('drawer') })
+    await act(async () => { await h.result.current.setShortcutKey('create', 'N') })
+    expect({
+      efeitosExtrasPorTrocarTema: efeitos - antes,
+      setterEstavel: s1 === h.result.current.setCardOpenMode && k1 === h.result.current.setShortcutKey,
+    }).toEqual({ efeitosExtrasPorTrocarTema: 0, setterEstavel: true })
   })
 
   test('logout volta modo e atalhos ao padrão e apaga a cópia local', async () => {
@@ -185,5 +192,59 @@ describe('P2 — ordem das respostas, perfil, logout e estabilidade', () => {
     await act(async () => { st.pend[1]!.falha(new Error('timeout')); await p2.catch(() => {}) })
     expect({ modo: h.result.current.a.cardOpenMode, copia: localStorage.getItem('card-open-mode'), tema: localStorage.getItem('theme') })
       .toEqual({ modo: 'modal', copia: 'modal', tema: 'dark' })
+  })
+  test('troca enviada não leva teclas de trocas posteriores ainda na fila', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve(), p3: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setShortcutKey('create', 'N') })
+    act(() => { p2 = h.result.current.p.setShortcutKey('move', 'K') })
+    act(() => { p3 = h.result.current.p.setShortcutKey('help', '/') })
+    await act(async () => { st.pend[0]!.ok({ ...base, keyboardShortcuts: { enabled: true, keys: { create: 'N' } } }); await p1 })
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    expect(st.pend[1]!.corpo).toEqual({ keyboardShortcuts: { enabled: true, keys: { create: 'N', move: 'K' } } })
+    await act(async () => { st.pend[1]!.ok({ ...base, keyboardShortcuts: { enabled: true, keys: { create: 'N', move: 'K' } } }); await p2 })
+    await waitFor(() => expect(st.pend).toHaveLength(3))
+    expect(st.pend[2]!.corpo).toEqual({ keyboardShortcuts: { enabled: true, keys: { create: 'N', move: 'K', help: '/' } } })
+    await act(async () => { st.pend[2]!.ok({ ...base, keyboardShortcuts: { enabled: true, keys: { create: 'N', move: 'K', help: '/' } } }); await p3 })
+  })
+
+  test('tecla inválida é recusada na hora, sem esperar a fila', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let pNome: Promise<void> = Promise.resolve()
+    act(() => { pNome = h.result.current.a.updateName('Ana B') })
+    let erro: unknown = null
+    // 'F' já é o padrão de filters: recusada antes de a troca de nome terminar.
+    await act(async () => { await h.result.current.p.setShortcutKey('create', 'F').catch(e => { erro = e }) })
+    expect((erro as Error | null)?.name).toBe('KeyboardShortcutValidationError')
+    expect(st.pend).toHaveLength(1)
+    await act(async () => { st.pend[0]!.ok({ ...base, name: 'Ana B' }); await pNome })
+    expect(st.pend).toHaveLength(1)
+  })
+
+  test('alteração pendente da conta que saiu não reaparece depois de novo login', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    act(() => { void h.result.current.p.setCardOpenMode('drawer').catch(() => {}) })
+    await act(async () => { await h.result.current.a.logout() })
+    await act(async () => { await h.result.current.a.login('a@x.com', 'senha') })
+    act(() => { void h.result.current.p.setShortcutKey('move', 'K').catch(() => {}) })
+    // Só a troca da conta nova está pendente: o modo da conta antiga não volta.
+    expect(h.result.current.a.cardOpenMode).toBe('modal')
+    expect(h.result.current.a.keyboardShortcuts.keys).toEqual({ move: 'K' })
+  })
+
+  test('resposta do nome não esconde troca de modo ainda na fila', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let pNome: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { pNome = h.result.current.a.updateName('Ana B') })
+    act(() => { p2 = h.result.current.p.setCardOpenMode('drawer') })
+    await act(async () => { st.pend[0]!.ok({ ...base, name: 'Ana B' }); await pNome })
+    expect({ modo: h.result.current.a.cardOpenMode, nome: h.result.current.a.user?.name }).toEqual({ modo: 'drawer', nome: 'Ana B' })
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    await act(async () => { st.pend[1]!.ok({ ...base, name: 'Ana B', cardOpenMode: 'drawer' }); await p2 })
+    expect(h.result.current.a.cardOpenMode).toBe('drawer')
   })
 })
