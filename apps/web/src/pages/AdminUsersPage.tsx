@@ -69,13 +69,17 @@ export default function AdminUsersPage() {
   const canResetPassword = user?.globalGroup === 'ROOT'
   // Mutações no padrão reconciliado: o cache só muda após o sucesso (invalidação + refetch).
   async function invalidate() { await queryClient.invalidateQueries({ queryKey: key }) }
+  // Só um termo novo volta para a primeira página. Sem essa guarda, o debounce rodava
+  // também na montagem e desfazia um "Próximo" clicado antes de ele vencer.
   useEffect(() => {
+    const term = search.trim()
+    if (term === debouncedSearch) return
     const timer = setTimeout(() => {
-      setDebouncedSearch(search.trim())
+      setDebouncedSearch(term)
       setPage(1)
     }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [search])
+  }, [search, debouncedSearch])
   async function create(e: React.FormEvent) {
     e.preventDefault(); setError(''); setMessage('')
     const invite = form.sendInvite && invitesEnabled
