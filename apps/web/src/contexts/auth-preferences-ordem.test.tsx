@@ -34,24 +34,6 @@ beforeEach(() => { localStorage.clear(); st.me = { ...base }; st.server = { ...b
 // P2 — casos levantados na refutação: cada teste afirma o comportamento correto
 // e reprovava no código anterior à correção.
 describe('P2 — ordem das respostas, perfil, logout e estabilidade', () => {
-  test('falha atrasada de uma alteração antiga não desfaz a mais nova, já aceita pelo servidor', async () => {
-    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
-    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
-    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
-    act(() => { p1 = h.result.current.p.setKeyboardShortcutsEnabled(false) })      // req1: {false,{}}
-    act(() => { p2 = h.result.current.p.setShortcutKey('create', 'N') })           // req2: {false,{create:N}}
-    expect(st.pend.map(x => x.corpo)).toEqual([
-      { keyboardShortcuts: { enabled: false, keys: {} } },
-      { keyboardShortcuts: { enabled: false, keys: { create: 'N' } } },
-    ])
-    // servidor grava req2 (objeto completo) e responde; req1 cai por timeout depois
-    const servidor = { ...base, keyboardShortcuts: { enabled: false, keys: { create: 'N' } } }
-    await act(async () => { st.pend[1]!.ok(servidor); await p2 })
-    await act(async () => { st.pend[0]!.falha(new Error('timeout')); await p1.catch(() => {}) })
-    // o servidor tem {false,{create:N}}; o navegador deveria mostrar isso
-    expect(h.result.current.a.keyboardShortcuts).toEqual({ enabled: false, keys: { create: 'N' } })
-  })
-
   test('resposta do PATCH /users/me de updateName atualiza o modo exposto e a cópia', async () => {
     st.manual = false
     st.server = { ...base, cardOpenMode: 'drawer' } // mudou em outro dispositivo
@@ -104,40 +86,6 @@ describe('P2 — ordem das respostas, perfil, logout e estabilidade', () => {
       .toEqual({ modo: 'modal', copia: null, atalhos: null })
   })
 
-  test('resposta antiga (tema) chegando depois não apaga atalho já confirmado', async () => {
-    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
-    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
-    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
-    act(() => { p1 = h.result.current.a.updatePreferences({ theme: 'dark' }) })
-    act(() => { p2 = h.result.current.p.setShortcutKey('create', 'N') })
-    await act(async () => { st.pend[1]!.ok({ ...base, theme: 'dark', keyboardShortcuts: { enabled: true, keys: { create: 'N' } } }); await p2 })
-    await act(async () => { st.pend[0]!.ok({ ...base, theme: 'dark' }); await p1 })
-    expect(h.result.current.a.keyboardShortcuts.keys).toEqual({ create: 'N' })
-  })
-  test('troca de tema mais nova falha com troca de modo ainda pendente: vale a resposta do modo', async () => {
-    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
-    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
-    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
-    act(() => { p1 = h.result.current.p.setCardOpenMode('drawer') })
-    act(() => { p2 = h.result.current.a.updatePreferences({ theme: 'dark' }) })
-    await act(async () => { st.pend[1]!.falha(new Error('timeout')); await p2.catch(() => {}) })
-    // A troca de modo segue pendente: nada volta ainda.
-    expect(h.result.current.a.cardOpenMode).toBe('drawer')
-    await act(async () => { st.pend[0]!.ok({ ...base, cardOpenMode: 'drawer' }); await p1 })
-    expect({ modo: h.result.current.a.cardOpenMode, copia: localStorage.getItem('card-open-mode') }).toEqual({ modo: 'drawer', copia: 'drawer' })
-  })
-
-  test('as duas falham: modo volta ao último valor confirmado', async () => {
-    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
-    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
-    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
-    act(() => { p1 = h.result.current.p.setCardOpenMode('drawer') })
-    act(() => { p2 = h.result.current.a.updatePreferences({ theme: 'dark' }) })
-    await act(async () => { st.pend[1]!.falha(new Error('timeout')); await p2.catch(() => {}) })
-    await act(async () => { st.pend[0]!.falha(new Error('timeout')); await p1.catch(() => {}) })
-    expect({ modo: h.result.current.a.cardOpenMode, copia: localStorage.getItem('card-open-mode') }).toEqual({ modo: 'modal', copia: 'modal' })
-  })
-
   test('resposta que chega depois do logout não reaplica as preferências da conta que saiu', async () => {
     const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
     await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
@@ -146,5 +94,96 @@ describe('P2 — ordem das respostas, perfil, logout e estabilidade', () => {
     await act(async () => { await h.result.current.a.logout() })
     await act(async () => { st.pend[0]!.ok({ ...base, cardOpenMode: 'drawer' }); await p1 })
     expect({ modo: h.result.current.a.cardOpenMode, copia: localStorage.getItem('card-open-mode') }).toEqual({ modo: 'modal', copia: null })
+  })
+  test('fila: a segunda alteração só sai depois da primeira e é calculada sobre o confirmado', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setKeyboardShortcutsEnabled(false) })
+    act(() => { p2 = h.result.current.p.setShortcutKey('create', 'N') })
+    // Só a primeira foi enviada; a tela já mostra as duas.
+    expect(st.pend.map(x => x.corpo)).toEqual([{ keyboardShortcuts: { enabled: false, keys: {} } }])
+    expect(h.result.current.a.keyboardShortcuts).toEqual({ enabled: false, keys: { create: 'N' } })
+    await act(async () => { st.pend[0]!.falha(new Error('timeout')); await p1.catch(() => {}) })
+    // A que falhou sai na hora; a segunda é enviada sobre o confirmado (ligado).
+    expect(h.result.current.a.keyboardShortcuts).toEqual({ enabled: true, keys: { create: 'N' } })
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    expect(st.pend[1]!.corpo).toEqual({ keyboardShortcuts: { enabled: true, keys: { create: 'N' } } })
+    await act(async () => { st.pend[1]!.ok({ ...base, keyboardShortcuts: { enabled: true, keys: { create: 'N' } } }); await p2 })
+    expect(h.result.current.a.keyboardShortcuts).toEqual({ enabled: true, keys: { create: 'N' } })
+  })
+
+  test('troca de tecla que falha volta na hora, mesmo com nome na fila, e não vai escondida na troca seguinte', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), pNome: Promise<void> = Promise.resolve(), p3: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setShortcutKey('create', 'N') })
+    act(() => { pNome = h.result.current.a.updateName('Ana B') })
+    await act(async () => { st.pend[0]!.falha(new Error('500')); await p1.catch(() => {}) })
+    expect({ atalhos: h.result.current.a.keyboardShortcuts.keys, copia: localStorage.getItem('keyboard-shortcuts') })
+      .toEqual({ atalhos: {}, copia: JSON.stringify({ enabled: true, keys: {} }) })
+    act(() => { p3 = h.result.current.p.setShortcutKey('move', 'K') })
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    await act(async () => { st.pend[1]!.ok({ ...base, name: 'Ana B' }); await pNome })
+    await waitFor(() => expect(st.pend).toHaveLength(3))
+    expect(st.pend[2]!.corpo).toEqual({ keyboardShortcuts: { enabled: true, keys: { move: 'K' } } })
+    await act(async () => { st.pend[2]!.ok({ ...base, name: 'Ana B', keyboardShortcuts: { enabled: true, keys: { move: 'K' } } }); await p3 })
+    expect(h.result.current.a.keyboardShortcuts.keys).toEqual({ move: 'K' })
+  })
+
+  test('modo e nome em seguida: o nome só sai depois do modo, e a tela termina igual ao servidor', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setCardOpenMode('drawer') })
+    act(() => { p2 = h.result.current.a.updateName('Ana B') })
+    // O servidor não tem como gravar o nome antes do modo: ele ainda não foi enviado.
+    expect(st.pend).toHaveLength(1)
+    await act(async () => { st.pend[0]!.ok({ ...base, cardOpenMode: 'drawer' }); await p1 })
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    await act(async () => { st.pend[1]!.ok({ ...base, name: 'Ana B', cardOpenMode: 'drawer' }); await p2 })
+    expect({ modo: h.result.current.a.cardOpenMode, copia: localStorage.getItem('card-open-mode'), nome: h.result.current.a.user?.name })
+      .toEqual({ modo: 'drawer', copia: 'drawer', nome: 'Ana B' })
+  })
+
+  test('tema e nome em seguida: user.theme termina com o tema gravado', async () => {
+    const h = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(h.result.current.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.updatePreferences({ theme: 'dark' }) })
+    act(() => { p2 = h.result.current.updateName('Ana B') })
+    await act(async () => { st.pend[0]!.ok({ ...base, theme: 'dark' }); await p1 })
+    // Nome ainda na fila: o tema otimista continua valendo.
+    expect(h.result.current.user?.theme).toBe('dark')
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    await act(async () => { st.pend[1]!.ok({ ...base, theme: 'dark', name: 'Ana B' }); await p2 })
+    expect({ userTheme: h.result.current.user?.theme, localTheme: localStorage.getItem('theme') }).toEqual({ userTheme: 'dark', localTheme: 'dark' })
+  })
+
+  test('resposta do tema com atalho ainda na fila não esconde o atalho otimista', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.a.updatePreferences({ theme: 'dark' }) })
+    act(() => { p2 = h.result.current.p.setShortcutKey('create', 'N') })
+    await act(async () => { st.pend[0]!.ok({ ...base, theme: 'dark' }); await p1 })
+    expect(h.result.current.a.keyboardShortcuts.keys).toEqual({ create: 'N' })
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    await act(async () => { st.pend[1]!.ok({ ...base, theme: 'dark', keyboardShortcuts: { enabled: true, keys: { create: 'N' } } }); await p2 })
+    expect(h.result.current.a.keyboardShortcuts.keys).toEqual({ create: 'N' })
+  })
+
+  test('modo e tema falham em sequência: modo volta ao confirmado e o tema local é mantido', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setCardOpenMode('drawer') })
+    act(() => { p2 = h.result.current.a.updatePreferences({ theme: 'dark' }) })
+    await act(async () => { st.pend[0]!.falha(new Error('timeout')); await p1.catch(() => {}) })
+    expect(h.result.current.a.cardOpenMode).toBe('modal')
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    await act(async () => { st.pend[1]!.falha(new Error('timeout')); await p2.catch(() => {}) })
+    expect({ modo: h.result.current.a.cardOpenMode, copia: localStorage.getItem('card-open-mode'), tema: localStorage.getItem('theme') })
+      .toEqual({ modo: 'modal', copia: 'modal', tema: 'dark' })
   })
 })

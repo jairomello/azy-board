@@ -71,6 +71,10 @@ interface AuthContextValue {
   setShowHiddenProjects: (valor: boolean) => void
 }
 
+type ServerPreferences = Pick<User, 'cardOpenMode' | 'keyboardShortcuts'>
+/** P2 — alteração otimista pendente: aplicada sobre o confirmado até o servidor responder. */
+interface PendingChange { apply: (current: ServerPreferences) => ServerPreferences }
+
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -83,53 +87,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [keyboardShortcuts, setKeyboardShortcuts] = useState<KeyboardShortcutsPreference>(readKeyboardShortcutsCopy)
   // P2 — valor atual dos atalhos (inclui o otimista), lido sem esperar o render.
   const currentShortcuts = useRef(keyboardShortcuts)
-  // P2 — ordem das requisições que devolvem o usuário (preferências, nome e
-  // foto). Cada uma recebe um número. A resposta da mais recente é aplicada por
-  // inteiro; respostas e falhas de requisições antigas não mexem na tela. Quando
-  // não sobra nenhuma pendente, o modo de abertura e os atalhos ficam iguais ao
-  // último valor confirmado pelo servidor (o da requisição mais nova que deu
-  // certo) — é assim que uma falha volta ao valor anterior sem desfazer uma
-  // alteração mais nova já gravada. O logout troca a geração: respostas da conta
-  // que saiu são ignoradas.
-  const requestSeq = useRef(0)
+  // P2 — requisições que devolvem o usuário (preferências, nome e foto) vão ao
+  // servidor uma de cada vez, em fila: assim o servidor grava na mesma ordem em
+  // que a tela pediu, e a última resposta é sempre o estado mais novo dele.
+  // O modo de abertura e os atalhos expostos são o último valor confirmado pelo
+  // servidor com as alterações ainda pendentes aplicadas por cima (otimistas).
+  // Uma alteração que falha sai da fila na hora: a tela volta ao confirmado (com
+  // as outras pendentes), mesmo que ainda haja nome ou foto em voo. O logout
+  // troca a geração: o que estava na fila da conta que saiu não é enviado e
+  // respostas dela são ignoradas.
   const generation = useRef(0)
-  const pending = useRef(new Set<number>())
-  const confirmedSeq = useRef(0)
-  const confirmed = useRef<Pick<User, 'cardOpenMode' | 'keyboardShortcuts'>>({ cardOpenMode, keyboardShortcuts })
+  const queueTail = useRef<Promise<unknown>>(Promise.resolve())
+  const queued = useRef(0)
+  const pendingChanges = useRef<PendingChange[]>([])
+  const confirmed = useRef<ServerPreferences>({ cardOpenMode, keyboardShortcuts })
 
-  interface UserRequest { seq: number; generation: number }
+  function displayedPreferences(): ServerPreferences {
+    return pendingChanges.current.reduce((current, change) => change.apply(current), confirmed.current)
+  }
 
-  function beginUserRequest(): UserRequest {
-    requestSeq.current += 1
-    pending.current.add(requestSeq.current)
-    return { seq: requestSeq.current, generation: generation.current }
+  /** Expõe (estado e cópia local) o confirmado com as pendentes por cima. */
+  function showPreferences() {
+    const shown = displayedPreferences()
+    void applyPreferences(shown)
+    setUser(current => current ? { ...current, ...shown } : current)
   }
 
   /** Login e /auth/me: o valor do servidor passa a ser o confirmado. */
-  function adoptServerUser(server: Pick<User, 'cardOpenMode' | 'keyboardShortcuts'>) {
-    requestSeq.current += 1
-    confirmedSeq.current = requestSeq.current
+  function adoptServerUser(server: ServerPreferences) {
     confirmed.current = { cardOpenMode: server.cardOpenMode, keyboardShortcuts: server.keyboardShortcuts }
   }
 
   /**
-   * Encerra uma requisição (`server` ausente = falhou). Devolve `latest` quando
-   * a resposta é da requisição mais recente e deve ser aplicada por inteiro.
+   * Põe uma requisição na fila. `change` é a alteração otimista do modo/atalhos
+   * (exposta já); `send` recebe o confirmado no momento do envio. Resolve com o
+   * usuário do servidor e `last` = nenhuma outra requisição na fila depois dela.
    */
-  function finishUserRequest(request: UserRequest, server?: User): 'latest' | 'older' | 'stale' {
-    if (request.generation !== generation.current) return 'stale'
-    pending.current.delete(request.seq)
-    if (server && request.seq > confirmedSeq.current) {
-      confirmedSeq.current = request.seq
-      confirmed.current = { cardOpenMode: server.cardOpenMode, keyboardShortcuts: server.keyboardShortcuts }
+  function sendInOrder(change: PendingChange | null, send: (base: ServerPreferences) => Promise<{ user: User }>) {
+    const gen = generation.current
+    queued.current += 1
+    if (change) {
+      pendingChanges.current.push(change)
+      showPreferences()
     }
-    if (server && request.seq === requestSeq.current) return 'latest'
-    if (pending.current.size === 0) {
-      const settled: PreferenceUpdate = { ...confirmed.current }
-      void applyPreferences(settled)
-      setUser(current => current ? { ...current, ...settled } : current)
+    const drop = () => {
+      queued.current -= 1
+      if (change) pendingChanges.current = pendingChanges.current.filter(item => item !== change)
     }
-    return 'older'
+    const run = async (): Promise<{ user: User; last: boolean } | null> => {
+      if (gen !== generation.current) return null
+      let data: { user: User }
+      try {
+        data = await send(confirmed.current)
+      } catch (error) {
+        if (gen === generation.current) {
+          drop()
+          showPreferences()
+        }
+        throw error
+      }
+      if (gen !== generation.current) return null
+      const normalized = normalizeUser(data.user)
+      adoptServerUser(normalized)
+      drop()
+      return { user: normalized, last: queued.current === 0 }
+    }
+    // Fila vazia: envia na hora; senão, espera a anterior terminar.
+    const result = queued.current === 1 ? run() : queueTail.current.then(run, run)
+    queueTail.current = result.catch(() => undefined)
+    return result
   }
 
   // A preferência vale só para a sessão: o sessionStorage é zerado a cada login e logout.
@@ -244,7 +270,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // P2 — o modo de abertura e os atalhos eram da conta que saiu: voltam ao
     // padrão, a cópia local é apagada e respostas ainda em voo são ignoradas.
     generation.current += 1
-    pending.current.clear()
+    queueTail.current = Promise.resolve()
+    queued.current = 0
+    pendingChanges.current = []
     adoptServerUser({ cardOpenMode: DEFAULT_CARD_OPEN_MODE, keyboardShortcuts: parseStoredKeyboardShortcuts(null) })
     void applyPreferences({ ...confirmed.current })
     clearUserPreferencesCopy()
@@ -258,21 +286,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * passam a ser os do servidor; se não, só o nome e a foto entram.
    */
   async function profileRequest(send: () => Promise<{ user: User }>) {
-    const request = beginUserRequest()
-    let data: { user: User }
-    try {
-      data = await send()
-    } catch (error) {
-      finishUserRequest(request)
-      throw error
-    }
-    const normalized = normalizeUser(data.user)
-    const outcome = finishUserRequest(request, normalized)
-    if (outcome === 'latest') {
-      setUser(normalized)
-      void applyPreferences({ cardOpenMode: normalized.cardOpenMode, keyboardShortcuts: normalized.keyboardShortcuts })
-    } else if (outcome === 'older') {
-      setUser(current => current ? { ...current, name: normalized.name, avatarUrl: normalized.avatarUrl } : current)
+    const result = await sendInOrder(null, send)
+    if (!result) return
+    if (result.last) {
+      setUser(result.user)
+      void applyPreferences({ cardOpenMode: result.user.cardOpenMode, keyboardShortcuts: result.user.keyboardShortcuts })
+    } else {
+      // Outras requisições na fila: entram nome e foto; modo e atalhos seguem o confirmado + pendentes.
+      setUser(current => current ? { ...current, name: result.user.name, avatarUrl: result.user.avatarUrl } : current)
+      showPreferences()
     }
   }
 
@@ -294,32 +316,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function updatePreferences(preferences: PreferenceUpdate) {
-    void applyPreferences(preferences)
-    setUser(current => current ? { ...current, ...preferences } : current)
-    if (!user) return
-
-    const request = beginUserRequest()
-    let data: { user: User }
-    try {
-      data = await api.patch<{ user: User }>('/users/me', preferences)
-    } catch (error) {
-      // P2 — o servidor é a fonte da verdade do modo de abertura e dos atalhos:
-      // na falha, quando não sobra requisição pendente, os dois voltam ao último
-      // valor confirmado (tela e cópia local). Tema e idioma mantêm o
-      // comportamento de hoje (preferência local mantida).
-      finishUserRequest(request)
-      throw error
+    const { cardOpenMode: mode, keyboardShortcuts: shortcuts, ...rest } = preferences
+    // Tema e idioma: valem na hora e, se a chamada falhar, a preferência local é
+    // mantida (comportamento de antes do P2).
+    void applyPreferences(rest)
+    setUser(current => current ? { ...current, ...rest } : current)
+    if (!user) {
+      if (mode !== undefined || shortcuts !== undefined) void applyPreferences({ cardOpenMode: mode, keyboardShortcuts: shortcuts })
+      return
     }
-    const normalized = normalizeUser(data.user)
-    // Resposta atrasada de uma requisição antiga não sobrescreve a tela.
-    if (finishUserRequest(request, normalized) !== 'latest') return
-    setUser(normalized)
-    void applyPreferences(normalized)
+    const touchesServerPreferences = mode !== undefined || shortcuts !== undefined
+    const change: PendingChange | null = touchesServerPreferences
+      ? {
+          apply: current => ({
+            cardOpenMode: mode ?? current.cardOpenMode,
+            keyboardShortcuts: shortcuts !== undefined ? parseStoredKeyboardShortcuts(shortcuts) : current.keyboardShortcuts,
+          }),
+        }
+      : null
+    const result = await sendInOrder(change, () => api.patch<{ user: User }>('/users/me', preferences))
+    if (result) finishPreferenceResponse(result)
+  }
+
+  /** Resposta de preferências: com a fila vazia, vale o usuário do servidor por inteiro. */
+  function finishPreferenceResponse(result: { user: User; last: boolean }) {
+    if (result.last) {
+      setUser(result.user)
+      void applyPreferences(result.user)
+    } else {
+      showPreferences()
+    }
   }
 
   async function updateKeyboardShortcuts(compute: (current: KeyboardShortcutsPreference) => KeyboardShortcutsPreference) {
-    const next = compute(currentShortcuts.current)
-    await updatePreferences({ keyboardShortcuts: next })
+    // Valida já sobre o que está na tela (recusa sem chamar a API)...
+    const preview = compute(displayedPreferences().keyboardShortcuts)
+    if (!user) {
+      void applyPreferences({ keyboardShortcuts: preview })
+      return
+    }
+    // ...e recalcula na hora de enviar, sobre o confirmado: uma troca anterior que
+    // falhou não vai escondida no corpo desta.
+    const change: PendingChange = {
+      apply: current => {
+        try {
+          return { ...current, keyboardShortcuts: compute(current.keyboardShortcuts) }
+        } catch {
+          return current
+        }
+      },
+    }
+    const result = await sendInOrder(change, base => api.patch<{ user: User }>('/users/me', { keyboardShortcuts: compute(base.keyboardShortcuts) }))
+    if (result) finishPreferenceResponse(result)
   }
 
   return (

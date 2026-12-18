@@ -30,7 +30,7 @@
 
 ## 6. Refutação
 
-- [x] 6.1 Ordem das requisições no `AuthContext`: só a resposta mais recente é aplicada; falha volta ao último valor confirmado quando não sobra pendente; logout ignora respostas da conta que saiu.
+- [x] 6.1 Ordem das requisições no `AuthContext`: fila (uma requisição de usuário por vez, na ordem pedida); exposto = confirmado + pendentes; falha sai na hora; troca de atalho recalculada no envio; logout descarta a fila e ignora respostas da conta que saiu.
 - [x] 6.2 Respostas de nome e foto atualizam o modo e os atalhos expostos e a cópia local.
 - [x] 6.3 `useUserPreferences`: setters estáveis e trocas calculadas sobre o valor mais recente; atalhos iguais mantêm a referência.
 - [x] 6.4 Logout volta modo e atalhos ao padrão e apaga a cópia local.
