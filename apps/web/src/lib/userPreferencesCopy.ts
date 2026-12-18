@@ -22,6 +22,14 @@ function read(key: string): string | null {
   }
 }
 
+function remove(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Armazenamento indisponível: nada a limpar.
+  }
+}
+
 function write(key: string, value: string): void {
   try {
     localStorage.setItem(key, value)
@@ -45,4 +53,10 @@ export function readKeyboardShortcutsCopy(): KeyboardShortcutsPreference {
 
 export function writeKeyboardShortcutsCopy(preference: KeyboardShortcutsPreference): void {
   write(KEYBOARD_SHORTCUTS_STORAGE_KEY, JSON.stringify(preference))
+}
+
+/** Logout: a cópia é da conta que saiu e não deve ficar no navegador. */
+export function clearUserPreferencesCopy(): void {
+  remove(CARD_OPEN_MODE_STORAGE_KEY)
+  remove(KEYBOARD_SHORTCUTS_STORAGE_KEY)
 }

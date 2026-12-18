@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import { queryClient } from '../lib/queryClient'
 import { changeLanguageTo, withLanguageWait } from '../i18n'
@@ -11,7 +11,9 @@ import {
   DEFAULT_CARD_OPEN_MODE, DEFAULT_LIGHT_SHELL_THEME, isCardOpenMode, isLightShellTheme, parseStoredKeyboardShortcuts,
   type CardOpenMode, type KeyboardShortcutsPreference, type Language, type LightShellTheme, type Theme,
 } from '@azy-board/ui-contracts'
-import { readCardOpenModeCopy, readKeyboardShortcutsCopy, writeCardOpenModeCopy, writeKeyboardShortcutsCopy } from '../lib/userPreferencesCopy'
+import {
+  clearUserPreferencesCopy, readCardOpenModeCopy, readKeyboardShortcutsCopy, writeCardOpenModeCopy, writeKeyboardShortcutsCopy,
+} from '../lib/userPreferencesCopy'
 
 export interface AuthFeatures {
   notifications: boolean
@@ -56,6 +58,12 @@ interface AuthContextValue {
   cardOpenMode: CardOpenMode
   /** P2 — atalhos no formato salvo (só overrides); padrão (ou cópia local) até a API responder. */
   keyboardShortcuts: KeyboardShortcutsPreference
+  /**
+   * P2 — salva atalhos calculados a partir do valor mais recente (inclusive o
+   * otimista ainda não confirmado), para duas trocas seguidas não se apagarem.
+   * Se `compute` lançar, a promessa é rejeitada e nada é enviado.
+   */
+  updateKeyboardShortcuts: (compute: (current: KeyboardShortcutsPreference) => KeyboardShortcutsPreference) => Promise<void>
   updateName: (name: string) => Promise<void>
   updateAvatar: (file: Blob) => Promise<void>
   removeAvatar: () => Promise<void>
@@ -73,6 +81,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // P2 — começam pela cópia local (abrir rápido) e passam a refletir o servidor.
   const [cardOpenMode, setCardOpenMode] = useState<CardOpenMode>(readCardOpenModeCopy)
   const [keyboardShortcuts, setKeyboardShortcuts] = useState<KeyboardShortcutsPreference>(readKeyboardShortcutsCopy)
+  // P2 — valor atual dos atalhos (inclui o otimista), lido sem esperar o render.
+  const currentShortcuts = useRef(keyboardShortcuts)
+  // P2 — ordem das requisições que devolvem o usuário (preferências, nome e
+  // foto). Cada uma recebe um número. A resposta da mais recente é aplicada por
+  // inteiro; respostas e falhas de requisições antigas não mexem na tela. Quando
+  // não sobra nenhuma pendente, o modo de abertura e os atalhos ficam iguais ao
+  // último valor confirmado pelo servidor (o da requisição mais nova que deu
+  // certo) — é assim que uma falha volta ao valor anterior sem desfazer uma
+  // alteração mais nova já gravada. O logout troca a geração: respostas da conta
+  // que saiu são ignoradas.
+  const requestSeq = useRef(0)
+  const generation = useRef(0)
+  const pending = useRef(new Set<number>())
+  const confirmedSeq = useRef(0)
+  const confirmed = useRef<Pick<User, 'cardOpenMode' | 'keyboardShortcuts'>>({ cardOpenMode, keyboardShortcuts })
+
+  interface UserRequest { seq: number; generation: number }
+
+  function beginUserRequest(): UserRequest {
+    requestSeq.current += 1
+    pending.current.add(requestSeq.current)
+    return { seq: requestSeq.current, generation: generation.current }
+  }
+
+  /** Login e /auth/me: o valor do servidor passa a ser o confirmado. */
+  function adoptServerUser(server: Pick<User, 'cardOpenMode' | 'keyboardShortcuts'>) {
+    requestSeq.current += 1
+    confirmedSeq.current = requestSeq.current
+    confirmed.current = { cardOpenMode: server.cardOpenMode, keyboardShortcuts: server.keyboardShortcuts }
+  }
+
+  /**
+   * Encerra uma requisição (`server` ausente = falhou). Devolve `latest` quando
+   * a resposta é da requisição mais recente e deve ser aplicada por inteiro.
+   */
+  function finishUserRequest(request: UserRequest, server?: User): 'latest' | 'older' | 'stale' {
+    if (request.generation !== generation.current) return 'stale'
+    pending.current.delete(request.seq)
+    if (server && request.seq > confirmedSeq.current) {
+      confirmedSeq.current = request.seq
+      confirmed.current = { cardOpenMode: server.cardOpenMode, keyboardShortcuts: server.keyboardShortcuts }
+    }
+    if (server && request.seq === requestSeq.current) return 'latest'
+    if (pending.current.size === 0) {
+      const settled: PreferenceUpdate = { ...confirmed.current }
+      void applyPreferences(settled)
+      setUser(current => current ? { ...current, ...settled } : current)
+    }
+    return 'older'
+  }
 
   // A preferência vale só para a sessão: o sessionStorage é zerado a cada login e logout.
   function setShowHiddenProjects(valor: boolean) {
@@ -110,7 +168,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (preferences.keyboardShortcuts !== undefined) {
       const shortcuts = parseStoredKeyboardShortcuts(preferences.keyboardShortcuts)
       writeKeyboardShortcutsCopy(shortcuts)
-      setKeyboardShortcuts(shortcuts)
+      // Mesma configuração mantém a mesma referência: trocar o tema não pode
+      // disparar de novo efeitos que dependem dos atalhos.
+      if (JSON.stringify(shortcuts) !== JSON.stringify(currentShortcuts.current)) {
+        currentShortcuts.current = shortcuts
+        setKeyboardShortcuts(shortcuts)
+      }
     }
     // Card T4: aplica o tema efetivo considerando o modo automático por horário.
     applyTheme(getEffectiveTheme({ auto: readAutoThemeByTime(), manual: readManualTheme() }))
@@ -140,6 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.get<{ user: User; features?: AuthFeatures }>('/auth/me')
       .then(async data => {
         const normalized = normalizeUser(data.user)
+        adoptServerUser(normalized)
         setFeatures({ notifications: data.features?.notifications === true })
         // PB2 — o idioma salvo no servidor pode ainda não estar baixado: a tela
         // de carregamento segue até ele chegar (no máximo LANGUAGE_WAIT_MS), para
@@ -157,6 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (remember) gravarEmailLembrado(email)
     else limparEmailLembrado()
     const normalized = normalizeUser(data.user)
+    adoptServerUser(normalized)
     // Todo login começa sem mostrar projetos ocultos.
     resetarProjetosOcultos()
     setFeatures({ notifications: data.features?.notifications === true })
@@ -176,13 +241,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setFeatures({ notifications: false })
     // Isolamento entre identidades: descarta o cache da conta anterior.
     queryClient.clear()
+    // P2 — o modo de abertura e os atalhos eram da conta que saiu: voltam ao
+    // padrão, a cópia local é apagada e respostas ainda em voo são ignoradas.
+    generation.current += 1
+    pending.current.clear()
+    adoptServerUser({ cardOpenMode: DEFAULT_CARD_OPEN_MODE, keyboardShortcuts: parseStoredKeyboardShortcuts(null) })
+    void applyPreferences({ ...confirmed.current })
+    clearUserPreferencesCopy()
   }
 
   // Foto de perfil: sobe o recorte comprimido e reflete o usuário atualizado.
   // Card T54: edita o nome de exibição e reflete o usuário devolvido pelo servidor.
+  /**
+   * P2 — respostas de nome e foto também trazem o usuário do servidor: se forem
+   * as mais recentes, o modo de abertura e os atalhos expostos (e a cópia local)
+   * passam a ser os do servidor; se não, só o nome e a foto entram.
+   */
+  async function profileRequest(send: () => Promise<{ user: User }>) {
+    const request = beginUserRequest()
+    let data: { user: User }
+    try {
+      data = await send()
+    } catch (error) {
+      finishUserRequest(request)
+      throw error
+    }
+    const normalized = normalizeUser(data.user)
+    const outcome = finishUserRequest(request, normalized)
+    if (outcome === 'latest') {
+      setUser(normalized)
+      void applyPreferences({ cardOpenMode: normalized.cardOpenMode, keyboardShortcuts: normalized.keyboardShortcuts })
+    } else if (outcome === 'older') {
+      setUser(current => current ? { ...current, name: normalized.name, avatarUrl: normalized.avatarUrl } : current)
+    }
+  }
+
   async function updateName(name: string) {
-    const data = await api.patch<{ user: User }>('/users/me', { name })
-    setUser(normalizeUser(data.user))
+    await profileRequest(() => api.patch<{ user: User }>('/users/me', { name }))
     // Listagens administrativas exibem o nome; invalida o cache para não manter o antigo
     // (chave escopada pela identidade, igual a queryKeys.adminUsers).
     void queryClient.invalidateQueries({ queryKey: ['auth', user?.id ?? 'anonymous', 'adminUsers'] })
@@ -191,45 +286,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function updateAvatar(file: Blob) {
     const form = new FormData()
     form.append('file', file, 'avatar.webp')
-    const data = await api.upload<{ user: User }>('/users/me/avatar', form)
-    setUser(normalizeUser(data.user))
+    await profileRequest(() => api.upload<{ user: User }>('/users/me/avatar', form))
   }
 
   async function removeAvatar() {
-    const data = await api.delete<{ user: User }>('/users/me/avatar')
-    setUser(normalizeUser(data.user))
+    await profileRequest(() => api.delete<{ user: User }>('/users/me/avatar'))
   }
 
   async function updatePreferences(preferences: PreferenceUpdate) {
-    const previous = { cardOpenMode, keyboardShortcuts }
     void applyPreferences(preferences)
     setUser(current => current ? { ...current, ...preferences } : current)
     if (!user) return
 
+    const request = beginUserRequest()
     let data: { user: User }
     try {
       data = await api.patch<{ user: User }>('/users/me', preferences)
     } catch (error) {
       // P2 — o servidor é a fonte da verdade do modo de abertura e dos atalhos:
-      // se ele recusar, volta ao valor anterior (servidor e cópia local iguais).
-      // Tema e idioma mantêm o comportamento de hoje (preferência local mantida).
-      const revert: PreferenceUpdate = {}
-      if (preferences.cardOpenMode !== undefined) revert.cardOpenMode = previous.cardOpenMode
-      if (preferences.keyboardShortcuts !== undefined) revert.keyboardShortcuts = previous.keyboardShortcuts
-      if (Object.keys(revert).length > 0) {
-        void applyPreferences(revert)
-        setUser(current => current ? { ...current, ...revert } : current)
-      }
+      // na falha, quando não sobra requisição pendente, os dois voltam ao último
+      // valor confirmado (tela e cópia local). Tema e idioma mantêm o
+      // comportamento de hoje (preferência local mantida).
+      finishUserRequest(request)
       throw error
     }
     const normalized = normalizeUser(data.user)
+    // Resposta atrasada de uma requisição antiga não sobrescreve a tela.
+    if (finishUserRequest(request, normalized) !== 'latest') return
     setUser(normalized)
     void applyPreferences(normalized)
   }
 
+  async function updateKeyboardShortcuts(compute: (current: KeyboardShortcutsPreference) => KeyboardShortcutsPreference) {
+    const next = compute(currentShortcuts.current)
+    await updatePreferences({ keyboardShortcuts: next })
+  }
+
   return (
     <AuthContext.Provider value={{
-      features, user, loading, login, logout, updatePreferences, cardOpenMode, keyboardShortcuts,
+      features, user, loading, login, logout, updatePreferences, cardOpenMode, keyboardShortcuts, updateKeyboardShortcuts,
       updateName, updateAvatar, removeAvatar, showHiddenProjects, setShowHiddenProjects }}>
       {children}
     </AuthContext.Provider>

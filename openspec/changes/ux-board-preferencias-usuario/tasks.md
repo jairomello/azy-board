@@ -27,3 +27,12 @@
 - [x] 5.2 Caracterização de `PATCH /users/me` atualizada só na lista exata de campos devolvidos ("P2: mudou de propósito").
 - [x] 5.3 Prova de mutação no código novo.
 - [x] 5.4 `bun run check`, `bun run test:migrations`, `bun run openspec:validate`, `bun run check:docs`, `bun run check:i18n`, `bun run check:frontend-tests`, `bun run check:persistence`, `bun run check:api-boundary`, `bun run test:e2e`.
+
+## 6. Refutação
+
+- [x] 6.1 Ordem das requisições no `AuthContext`: só a resposta mais recente é aplicada; falha volta ao último valor confirmado quando não sobra pendente; logout ignora respostas da conta que saiu.
+- [x] 6.2 Respostas de nome e foto atualizam o modo e os atalhos expostos e a cópia local.
+- [x] 6.3 `useUserPreferences`: setters estáveis e trocas calculadas sobre o valor mais recente; atalhos iguais mantêm a referência.
+- [x] 6.4 Logout volta modo e atalhos ao padrão e apaga a cópia local.
+- [x] 6.5 Leitura com conflito descarta só a ação culpada (sem cascata).
+- [x] 6.6 Testes: `auth-preferences-ordem.test.tsx`, `userPreferencesCopy.test.ts` (armazenamento bloqueado) e caso novo em `userPreferences.test.ts`.

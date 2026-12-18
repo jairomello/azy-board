@@ -4,7 +4,7 @@
 
 ### Requirement: Modo de abertura do card guardado no servidor
 
-O sistema SHALL guardar no usuário autenticado a preferência `cardOpenMode`, que define como o detalhe do card abre: `modal` (centralizado, comportamento atual) ou `drawer` (cortina lateral). O padrão SHALL ser `modal`. A preferência SHALL ser salva por `PATCH /api/users/me` e devolvida no login, em `/api/auth/me`, na resposta de `PATCH /api/users/me` e nas respostas de foto de perfil. O web SHALL manter uma cópia em `localStorage['card-open-mode']` para usar antes de a API responder; o servidor SHALL prevalecer sobre a cópia.
+O sistema SHALL guardar no usuário autenticado a preferência `cardOpenMode`, que define como o detalhe do card abre: `modal` (centralizado, comportamento atual) ou `drawer` (cortina lateral). O padrão SHALL ser `modal`. A preferência SHALL ser salva por `PATCH /api/users/me` e devolvida no login, no aceite de convite, em `/api/auth/me`, na resposta de `PATCH /api/users/me` e nas respostas de foto de perfil. O web SHALL manter uma cópia em `localStorage['card-open-mode']` para usar antes de a API responder; o servidor SHALL prevalecer sobre a cópia.
 
 #### Scenario: Usuário que nunca escolheu
 - **WHEN** um usuário criado antes desta preferência entra ou restaura a sessão
@@ -25,7 +25,7 @@ O sistema SHALL guardar no usuário autenticado a preferência `cardOpenMode`, q
 - **AND** cópia local inválida ou armazenamento indisponível não interrompem a aplicação
 
 #### Scenario: Resposta do servidor grava a cópia local
-- **WHEN** o login, `/api/auth/me` ou `PATCH /api/users/me` respondem
+- **WHEN** o login, `/api/auth/me`, `PATCH /api/users/me` (inclusive a troca de nome) ou a troca de foto de perfil respondem
 - **THEN** o valor do servidor passa a ser o exposto e é gravado em `localStorage['card-open-mode']`
 - **AND** valor ausente ou inválido vindo do servidor vira `modal`
 
@@ -33,10 +33,16 @@ O sistema SHALL guardar no usuário autenticado a preferência `cardOpenMode`, q
 - **WHEN** o usuário altera o modo de abertura
 - **THEN** o novo valor vale imediatamente, antes da resposta, e a resposta do servidor é reaplicada por cima
 - **AND** se o servidor recusar ou a chamada falhar, o valor anterior volta (estado e cópia local) e a falha é repassada a quem chamou
+- **AND** com várias alterações em voo, só a resposta da mais recente é aplicada por inteiro; respostas e falhas de alterações antigas não desfazem uma mais nova
+- **AND** quando não sobra nenhuma alteração pendente, o valor exposto é o último confirmado pelo servidor (o da alteração mais nova que deu certo)
 
 #### Scenario: Corpo continua fechado
 - **WHEN** `PATCH /api/users/me` recebe `cardOpenMode` junto de um campo desconhecido
 - **THEN** a API responde 400 e nada é gravado
+
+#### Scenario: Logout
+- **WHEN** o usuário sai
+- **THEN** o modo de abertura e os atalhos expostos voltam ao padrão, a cópia local dos dois é apagada e respostas ainda em voo da conta que saiu são ignoradas
 
 ### Requirement: Atalhos de teclado guardados no servidor
 
@@ -76,12 +82,19 @@ O sistema SHALL guardar no usuário autenticado a preferência `keyboardShortcut
 #### Scenario: Dado inválido vindo do servidor ou da cópia
 - **WHEN** a preferência lida traz ação desconhecida, tecla inválida ou conflito
 - **THEN** essas entradas são descartadas e a ação afetada usa o padrão
+- **AND** em conflito, só a ação culpada volta ao padrão: a que trocou para a tecla padrão de outra ou, entre duas trocadas para a mesma tecla, a que vem depois na lista de ações; trocas válidas não caem em cascata
 
 #### Scenario: Alteração otimista com volta em caso de falha
 - **WHEN** o usuário altera os atalhos
 - **THEN** o novo valor vale imediatamente e a resposta do servidor é reaplicada por cima
 - **AND** se o servidor recusar ou a chamada falhar, o valor anterior volta (estado e cópia local) e a falha é repassada a quem chamou
+- **AND** com várias alterações em voo, só a resposta da mais recente é aplicada por inteiro; respostas e falhas de alterações antigas não desfazem uma mais nova
+- **AND** quando não sobra nenhuma alteração pendente, o valor exposto é o último confirmado pelo servidor (o da alteração mais nova que deu certo)
 
 #### Scenario: Validação antes de enviar
 - **WHEN** a interface pede uma tecla inválida ou já usada por outra ação
 - **THEN** o pedido é recusado no navegador com o mesmo validador do servidor, sem chamar a API
+
+#### Scenario: Duas trocas seguidas
+- **WHEN** a interface troca a tecla de duas ações em seguida, antes da primeira resposta
+- **THEN** a segunda troca é calculada sobre o valor já alterado pela primeira e nenhuma se perde

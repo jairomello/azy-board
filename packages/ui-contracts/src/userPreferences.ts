@@ -211,12 +211,12 @@ export function parseStoredKeyboardShortcuts(raw: unknown): KeyboardShortcutsPre
       if (isValidShortcutCombo(combo)) keys[action] = combo
     }
   }
-  // Descarta overrides em conflito até o mapa resolvido ficar sem repetição.
+  // Descarta só o override culpado de cada conflito (a ação afetada volta ao
+  // padrão) até o mapa resolvido ficar sem repetição. Não apaga o outro lado:
+  // isso faria um override válido colidir com um padrão e cair em cascata.
+  // Termina: cada volta remove ao menos um override (padrões nunca se repetem).
   for (let issues = duplicateIssues(keys); issues.length > 0; issues = duplicateIssues(keys)) {
-    for (const issue of issues) {
-      delete keys[issue.actionId as KeyboardShortcutAction]
-      if (issue.conflictsWith && keys[issue.conflictsWith] === issue.combo) delete keys[issue.conflictsWith]
-    }
+    delete keys[issues[0]!.actionId as KeyboardShortcutAction]
   }
   return normalizeKeyboardShortcuts({ enabled: value.enabled, keys })
 }

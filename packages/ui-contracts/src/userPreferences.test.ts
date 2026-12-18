@@ -157,7 +157,11 @@ describe('normalização, resolução e armazenamento', () => {
 
   test('ler o armazenado: override em conflito é descartado (o padrão prevalece)', () => {
     expect(parseStoredKeyboardShortcuts({ enabled: true, keys: { create: 'F' } })).toEqual({ enabled: true, keys: {} })
+    // Dois overrides com a mesma tecla: fica o da ação que vem antes na lista; a outra volta ao padrão.
     expect(parseStoredKeyboardShortcuts({ enabled: true, keys: { create: 'X', move: 'X', help: '/' } }))
-      .toEqual({ enabled: true, keys: { help: '/' } })
+      .toEqual({ enabled: true, keys: { create: 'X', help: '/' } })
+    // Só a ação em conflito cai: a troca válida entre create e filters continua.
+    expect(parseStoredKeyboardShortcuts({ enabled: true, keys: { create: 'F', filters: 'C', display: 'C' } }))
+      .toEqual({ enabled: true, keys: { create: 'F', filters: 'C' } })
   })
 })
