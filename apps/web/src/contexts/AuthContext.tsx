@@ -72,6 +72,15 @@ interface AuthContextValue {
 }
 
 type ServerPreferences = Pick<User, 'cardOpenMode' | 'keyboardShortcuts'>
+
+/**
+ * Junta o usuário devolvido pelo servidor ao atual: a resposta de
+ * PATCH /users/me não traz `globalGroup`, e substituir o objeto apagaria o
+ * grupo (menu de administração sumia até recarregar).
+ */
+function mergeServerUser(current: User | null, server: User): User {
+  return current ? { ...current, ...server } : server
+}
 /** P2 — alteração otimista pendente: aplicada sobre o confirmado até o servidor responder. */
 interface PendingChange { apply: (current: ServerPreferences) => ServerPreferences }
 
@@ -136,9 +145,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const run = async (): Promise<{ user: User; last: boolean } | null> => {
       if (gen !== generation.current) return null
-      let data: { user: User }
+      let normalized: User
       try {
-        data = await send(confirmed.current)
+        const data = await send(confirmed.current)
+        // Resposta sem usuário (corpo vazio, proxy com defeito) conta como falha:
+        // a fila não pode travar nem deixar o otimista aplicado para sempre.
+        if (!data?.user) throw new Error('Resposta sem o usuário')
+        normalized = normalizeUser(data.user)
       } catch (error) {
         if (gen === generation.current) {
           drop()
@@ -147,7 +160,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error
       }
       if (gen !== generation.current) return null
-      const normalized = normalizeUser(data.user)
       adoptServerUser(normalized)
       drop()
       return { user: normalized, last: queued.current === 0 }
@@ -289,7 +301,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await sendInOrder(null, send)
     if (!result) return
     if (result.last) {
-      setUser(result.user)
+      setUser(current => mergeServerUser(current, result.user))
       void applyPreferences({ cardOpenMode: result.user.cardOpenMode, keyboardShortcuts: result.user.keyboardShortcuts })
     } else {
       // Outras requisições na fila: entram nome e foto; modo e atalhos seguem o confirmado + pendentes.
@@ -341,7 +353,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Resposta de preferências: com a fila vazia, vale o usuário do servidor por inteiro. */
   function finishPreferenceResponse(result: { user: User; last: boolean }) {
     if (result.last) {
-      setUser(result.user)
+      setUser(current => mergeServerUser(current, result.user))
       void applyPreferences(result.user)
     } else {
       showPreferences()

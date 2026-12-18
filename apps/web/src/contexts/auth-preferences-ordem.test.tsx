@@ -10,7 +10,7 @@ const base: Usuario = {
   lightShellTheme: 'petroleum', language: 'pt-BR', autoThemeByTime: false, globalGroup: 'ADMIN',
   cardOpenMode: 'modal', keyboardShortcuts: { enabled: true, keys: {} },
 }
-type Pend = { corpo: Record<string, unknown>; ok: (u: Usuario) => void; falha: (e: Error) => void }
+type Pend = { corpo: Record<string, unknown>; ok: (u: Usuario) => void; bruto: (v: unknown) => void; falha: (e: Error) => void }
 const st: { me: Usuario; pend: Pend[]; manual: boolean; server: Usuario } = { me: base, pend: [], manual: true, server: base }
 const mockModule = (bunTest as unknown as { mock: { module: (s: string, f: () => unknown) => void } }).mock.module
 mockModule('../lib/api', () => ({
@@ -21,7 +21,7 @@ mockModule('../lib/api', () => ({
     post: async (caminho: string) => caminho === '/auth/login' ? { user: st.me } : {},
     patch: (_c: string, corpo: Record<string, unknown>) => {
       if (!st.manual) return Promise.resolve({ user: { ...st.server, ...corpo } })
-      return new Promise((res, rej) => st.pend.push({ corpo, ok: u => res({ user: u }), falha: rej }))
+      return new Promise((res, rej) => st.pend.push({ corpo, ok: u => res({ user: u }), bruto: v => res(v), falha: rej }))
     },
   },
 }))
@@ -246,5 +246,52 @@ describe('P2 — ordem das respostas, perfil, logout e estabilidade', () => {
     await waitFor(() => expect(st.pend).toHaveLength(2))
     await act(async () => { st.pend[1]!.ok({ ...base, name: 'Ana B', cardOpenMode: 'drawer' }); await p2 })
     expect(h.result.current.a.cardOpenMode).toBe('drawer')
+  })
+  test('resposta sem usuário conta como falha: a fila segue e o modo volta', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setCardOpenMode('drawer') })
+    let erro: unknown = null
+    await act(async () => { st.pend[0]!.bruto(undefined); await p1.catch(e => { erro = e }) })
+    expect(erro).toBeInstanceOf(Error)
+    expect({ modo: h.result.current.a.cardOpenMode, copia: localStorage.getItem('card-open-mode') }).toEqual({ modo: 'modal', copia: 'modal' })
+    act(() => { p2 = h.result.current.a.updateName('Ana B') })
+    await waitFor(() => expect(st.pend).toHaveLength(2))
+    await act(async () => { st.pend[1]!.ok({ ...base, name: 'Ana B', theme: 'dark' }); await p2 })
+    // A fila esvaziou: o usuário do servidor volta a ser aplicado por inteiro.
+    expect({ modo: h.result.current.a.cardOpenMode, nome: h.result.current.a.user?.name, tema: h.result.current.a.user?.theme })
+      .toEqual({ modo: 'modal', nome: 'Ana B', tema: 'dark' })
+  })
+
+  test('logout com uma em voo e outra na fila; login: a nova sai na hora e as antigas não interferem', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve(), p2: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setCardOpenMode('drawer') })
+    act(() => { p2 = h.result.current.p.setShortcutKey('create', 'N') })
+    await act(async () => { await h.result.current.a.logout() })
+    st.me = { ...base, id: 'u2' }
+    await act(async () => { await h.result.current.a.login('b@x.com', 'x') })
+    let p3: Promise<void> = Promise.resolve(), p4: Promise<void> = Promise.resolve()
+    act(() => { p3 = h.result.current.p.setShortcutKey('move', 'K') })
+    act(() => { p4 = h.result.current.p.setCardOpenMode('drawer') })
+    expect(st.pend.map(p => p.corpo)).toEqual([{ cardOpenMode: 'drawer' }, { keyboardShortcuts: { enabled: true, keys: { move: 'K' } } }])
+    await act(async () => { st.pend[0]!.falha(new Error('x')); await p1.catch(() => {}); await p2.catch(() => {}) })
+    expect({ k: h.result.current.a.keyboardShortcuts.keys, m: h.result.current.a.cardOpenMode }).toEqual({ k: { move: 'K' }, m: 'drawer' })
+    await act(async () => { st.pend[1]!.ok({ ...base, id: 'u2', keyboardShortcuts: { enabled: true, keys: { move: 'K' } } }); await p3 })
+    await waitFor(() => expect(st.pend).toHaveLength(3))
+    await act(async () => { st.pend[2]!.ok({ ...base, id: 'u2', cardOpenMode: 'drawer', keyboardShortcuts: { enabled: true, keys: { move: 'K' } } }); await p4 })
+    expect({ m: h.result.current.a.cardOpenMode, k: h.result.current.a.keyboardShortcuts.keys }).toEqual({ m: 'drawer', k: { move: 'K' } })
+  })
+
+  test('resposta do PATCH /users/me sem globalGroup não apaga o grupo do usuário', async () => {
+    const h = renderHook(() => ({ p: useUserPreferences(), a: useAuth() }), { wrapper })
+    await waitFor(() => expect(h.result.current.a.user).not.toBeNull())
+    let p1: Promise<void> = Promise.resolve()
+    act(() => { p1 = h.result.current.p.setCardOpenMode('drawer') })
+    const { globalGroup: _grupo, ...semGrupo } = base
+    await act(async () => { st.pend[0]!.ok({ ...semGrupo, cardOpenMode: 'drawer' }); await p1 })
+    expect(h.result.current.a.user?.globalGroup).toBe('ADMIN')
   })
 })
