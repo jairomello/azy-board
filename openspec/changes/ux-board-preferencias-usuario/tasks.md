@@ -36,3 +36,4 @@
 - [x] 6.4 Logout volta modo e atalhos ao padrão e apaga a cópia local.
 - [x] 6.5 Leitura com conflito descarta só a ação culpada (sem cascata).
 - [x] 6.6 Testes: `auth-preferences-ordem.test.tsx`, `userPreferencesCopy.test.ts` (armazenamento bloqueado) e caso novo em `userPreferences.test.ts`.
+- [x] 6.7 Snapshot `meta/0066_snapshot.json` do drizzle (sem ele o próximo `db:generate` recriava as colunas) e teste de guarda da última migração.

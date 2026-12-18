@@ -586,3 +586,18 @@ describe('migration das preferências do usuário no servidor (P2)', () => {
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS "?keyboard_shortcuts"? text(?! NOT NULL)/)
   })
 })
+
+describe('snapshot do drizzle da última migração', () => {
+  // Sem o snapshot da última migração, o próximo `db:generate` recria as colunas
+  // dela numa migração nova que falha com "duplicate column" (refutação do P2).
+  test('a última entrada do journal tem meta/<tag>_snapshot.json encadeado ao anterior', async () => {
+    const folder = fileURLToPath(new URL('./migrations', import.meta.url))
+    const journal = JSON.parse(await Bun.file(`${folder}/meta/_journal.json`).text()) as { entries: Array<{ idx: number; tag: string }> }
+    const [previous, last] = journal.entries.slice(-2)
+    const prefix = (tag: string) => tag.slice(0, 4)
+    const snapshot = Bun.file(`${folder}/meta/${prefix(last!.tag)}_snapshot.json`)
+    expect(await snapshot.exists()).toBe(true)
+    const previousSnapshot = JSON.parse(await Bun.file(`${folder}/meta/${prefix(previous!.tag)}_snapshot.json`).text()) as { id: string }
+    expect((JSON.parse(await snapshot.text()) as { prevId: string }).prevId).toBe(previousSnapshot.id)
+  })
+})
