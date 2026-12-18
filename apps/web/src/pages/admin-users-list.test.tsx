@@ -109,6 +109,20 @@ describe('AdminUsersPage — listagem paginada e filtros', () => {
     expect(requestedAfter(2)?.get('page')).toBe('2')
   })
 
+  test('avançar logo depois de abrir a página não volta para a primeira quando o debounce da busca vence', async () => {
+    // CI da main (merge do #45): o debounce da busca rodava na montagem e, ao vencer,
+    // fazia setPage(1) mesmo sem a busca ter mudado; o clique em Próximo dentro dessa
+    // janela era desfeito e a lista voltava para a página 1.
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Pessoa 01')
+    await user.click(screen.getByRole('button', { name: 'Próximo' }))
+    await screen.findByText('Pessoa 26')
+    await new Promise(resolve => setTimeout(resolve, 400))
+    expect(screen.getByText('Pessoa 26')).toBeInTheDocument()
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument()
+  })
+
   test('busca por nome ou e-mail volta para a primeira página e envia q', async () => {
     const user = userEvent.setup()
     renderPage()

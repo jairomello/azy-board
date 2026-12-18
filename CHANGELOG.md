@@ -11,6 +11,12 @@ Versioning: Semantic Versioning before the BSL change date (2032-04-26).
 
 ### Fixed
 
+- **Admin → Usuários deixa de voltar para a primeira página logo depois de
+  avançar.** O debounce da busca rodava também na montagem da tela e, ao vencer,
+  voltava para a página 1 mesmo sem a busca ter mudado; um clique em Próximo
+  dentro dessa janela era desfeito. Agora só um termo novo volta para a primeira
+  página. Era a causa da falha intermitente de `admin-users-list.test.tsx` no CI
+  da main.
 - **Modal do card lista os sete status e deixa de rotular Planejada e Em
   homologação como Cancelada.** O seletor de Status era um array fixo com cinco
   valores, embora o domínio e as colunas trabalhem com sete; o chip do cabeçalho
